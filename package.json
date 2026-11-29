@@ -1,6 +1,6 @@
 {
   "name": "crypt",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "description": "Co-op multiplayer dungeon crawler with melee and ranged classes, bombs, secret rooms, DnD-style skill checks and optional friendly fire. No dependencies.",
   "main": "server.js",
   "scripts": {

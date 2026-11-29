@@ -1433,6 +1433,14 @@ function cleanName(n) {
   return s || 'Hero';
 }
 
+// Class distribution of the current party, and the Autoselect rule: the class with the fewest players wins; ties go to the first in AUTO_ORDER.
+const AUTO_ORDER = [2, 0, 4, 3, 1, 5]; // Cleric, Warrior, Lancer, Ranger, Rogue, Mage
+function classCounts() { const n = CLASSES.map(() => 0); for (const p of players.values()) n[p.cls]++; return n; }
+function autoClass() {
+  const n = classCounts(); let best = AUTO_ORDER[0];
+  for (const c of AUTO_ORDER) if (n[c] < n[best]) best = c;
+  return best;
+}
 function onMessage(client, text) {
   if (text.length > 2000) return;
   let m;
@@ -1441,7 +1449,7 @@ function onMessage(client, text) {
 
   if (m.t === 'join' && !client.player) {
     if (players.size >= MAX_PLAYERS) { send(client, { t: 'full' }); return; }
-    const cls = Math.max(0, Math.min(CLASSES.length - 1, Number(m.cls) | 0));
+    const cls = m.cls === 'auto' ? autoClass() : Math.max(0, Math.min(CLASSES.length - 1, Number(m.cls) | 0));
     const p = {
       id: nextPid++, client, name: cleanName(m.name), cls,
       x: 0, y: 0, a: 0, hp: 1, state: 0, cd: 0, abcd: 0, hurt: 0, invuln: 0, downT: 0, rev: 0,
@@ -1542,6 +1550,9 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(data);
     });
+  } else if (url === '/party') { // the lobby shows who is already playing as what
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ n: classCounts(), total: players.size, max: MAX_PLAYERS }));
   } else { res.writeHead(404); res.end('Not found'); }
 });
 
