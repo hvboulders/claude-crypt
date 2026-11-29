@@ -146,7 +146,7 @@
 <div id="relics"></div>
 <div id="relicpop"></div>
 <div id="shopHint">Press <b>F</b> to open the shop</div>
-<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability<br>B: drop a bomb (rocks, cracked walls)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor)<br>Enter: chat · hold G: emotes · G + right-click: pin the map<br>M / click the minimap: big map · I: invite link</div>
+<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>B: drop a bomb (rocks, cracked walls)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor)<br>Enter: chat · hold G: emotes · G + right-click: pin the map<br>M / click the minimap: big map · I: invite link</div>
 
 <div id="lobby"><div class="box">
   <h1>CRYPT</h1>
@@ -162,11 +162,11 @@
 const TILE = 32, VIS_T = 8;
 const CLS = [
   { n: 'Warrior', col: '#ff6b5a', d: 'Tough front-liner. Wide sword sweeps. Ability: Whirlwind — a big spin that hits everything around you.', w: [22, 5, '#cfd3e6'] },
-  { n: 'Rogue', col: '#7ddc6f', d: 'Fast and fragile. Rapid dagger stabs, crits. Ability: Shadow Dash — dodge through enemy attacks.', w: [15, 3, '#e8f5e0'] },
-  { n: 'Cleric', col: '#ffe27a', d: 'The party\'s lifeline. Heavy mace. Ability: Healing Pulse — heals every ally nearby.', w: [20, 5, '#d9b86a'] },
+  { n: 'Rogue', col: '#7ddc6f', d: 'Fast and fragile. Rapid dagger stabs, crits. Ability: Shadowstep — a dash that dodges attacks, then rolls Stealth: pass and you vanish (a hidden Rogue hits for triple damage, and awake monsters lose track of you beyond 3 tiles).', w: [15, 3, '#e8f5e0'] },
+  { n: 'Cleric', col: '#ffe27a', d: 'The party\'s lifeline. Heavy mace. Ability: Prayer — a timing ring closes on you; press the ability key again as it meets the gold ring. Perfect heals more, farther and recharges faster; mistimed heals less.', w: [20, 5, '#d9b86a'] },
   { n: 'Ranger', col: '#5ac8ff', d: 'Ranged damage dealer. Shoots arrows from a safe distance, so stay behind the front line and kite. Ability: Volley — a fan of seven arrows.', w: [0, 0, '#fff'] },
-  { n: 'Lancer', col: '#ffa24d', d: 'Long-reach spear thrusts that outrange everything. Ability: Lunge — charge through enemies, piercing each one. Every enemy you hit extends the charge.', w: [34, 3, '#c9d4e8'] },
-  { n: 'Mage', col: '#b78cff', d: 'Fragile glass cannon. Arcane bolts burst on impact and splash nearby enemies. Ability: Frost Nova — damages and freezes everything around you.', w: [22, 3, '#8a5a2b'] },
+  { n: 'Lancer', col: '#ffa24d', d: 'Long-reach spear thrusts that outrange everything. Ability: Lunge — charge through enemies, piercing each one. Every enemy you hit extends the charge, and you can steer it with the mouse.', w: [34, 3, '#c9d4e8'] },
+  { n: 'Mage', col: '#b78cff', d: 'Fragile glass cannon. Arcane bolts burst on impact and splash nearby enemies. Ability: Elements — each cast uses the next one: Fireball (explodes, sets enemies alight), Chain Lightning (jumps between enemies and stuns) and Frost Nova (damages and freezes everything around you).', w: [22, 3, '#8a5a2b'] },
 ];
 const ECOL = ['#6bd36b', '#d8d8e0', '#9b6bd3', '#4f8f3a', '#c0392b', '#7a4fb0'];
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -274,20 +274,25 @@ function onMsg(m) {
     if (shopOpen) renderShop();
   } else if (m.t === 's') {
     const ids = new Set();
-    for (const [id, x, y, a, hp, mh, state, cls, abf, rev, nb, stl] of m.p) {
+    for (const [id, x, y, a, hp, mh, state, cls, abf, rev, nb, stl, qv, el] of m.p) {
       ids.add(id);
       let p = players.get(id);
       if (!p) { p = { x, y, a }; players.set(id, p); }
-      Object.assign(p, { tx: x, ty: y, ta: a, hp, mh, state, cls, abf, rev, bombs: nb, st: stl });
+      Object.assign(p, { tx: x, ty: y, ta: a, hp, mh, state, cls, abf, rev, bombs: nb, st: stl, elem: el | 0 });
+      const nowT = performance.now();
+      if (qv >= 0) { // praying: keep a local clock for the timing ring, set once and nudged by later snapshots
+        const implied = nowT - qv * QTE_MS;
+        if (p.qT0 == null) { if (!(p.qHold > nowT)) p.qT0 = implied; } else p.qT0 += (implied - p.qT0) * .15;
+      } else p.qT0 = null;
     }
     for (const id of [...players.keys()]) if (!ids.has(id)) players.delete(id);
     const eids = new Set();
-    for (const [id, type, x, y, hp, mh, a, wf, aw, fz, sx] of m.e) {
+    for (const [id, type, x, y, hp, mh, a, wf, aw, fz, sx, bn] of m.e) {
       eids.add(id);
       let e = enemies.get(id);
       if (!e) { e = { x, y, a }; enemies.set(id, e); }
       if (e.hp != null && hp < e.hp) e.hit = .14;
-      Object.assign(e, { tx: x, ty: y, ta: a, type, hp, mh, wf, aw, fz, sx: sx || 0 }); // sx: 1 stunned, 2 charging
+      Object.assign(e, { tx: x, ty: y, ta: a, type, hp, mh, wf, aw, fz, sx: sx || 0, bn: bn || 0 }); // sx: 1 stunned, 2 charging
     }
     eshots = m.eb || []; eshotsT = performance.now();
     for (const id of [...enemies.keys()]) if (!eids.has(id)) enemies.delete(id);
@@ -307,7 +312,20 @@ function onMsg(m) {
 function onEvent(e) {
   if (e.k === 'swing') fx.push({ type: 'swing', x: e.x, y: e.y, a: e.a, r: e.r, arc: e.arc, col: CLS[e.c].col, life: .16, max: .16 });
   else if (e.k === 'emote') { bubbles.set(e.pid, { em: e.e, until: performance.now() + 2800 }); feedEmote(e.pid, e.e, 'says'); }
-  else if (e.k === 'pulse') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#7dffa0', life: .5, max: .5 });
+  else if (e.k === 'pulse') { // a prayer starting (no q) or finishing: perfect gold, good green, poor grey
+    const col = e.q === 2 ? '#ffe27a' : e.q === 1 ? '#7dffa0' : e.q === 0 ? '#aab0c0' : '#bfe8ff';
+    fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col, life: .5, max: .5 });
+    if (e.q === 2) for (let i = 0; i < 16; i++) { const a = Math.random() * 6.283, sp = 40 + Math.random() * 90; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, life: .6, max: .6, col: i % 2 ? '#ffe27a' : '#fff6c8' }); }
+  } else if (e.k === 'zap') { // chain lightning: a jagged bolt along each hop, with a flash at every target
+    const line = [];
+    for (let i = 1; i < e.pts.length; i++) {
+      const [ax, ay] = e.pts[i - 1], [bx, by] = e.pts[i], dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1, n = Math.max(2, Math.round(d / 14)), nx = -dy / d, ny = dx / d;
+      if (i === 1) line.push([ax, ay]);
+      for (let k = 1; k <= n; k++) { const j = k === n ? 0 : (Math.random() - .5) * 11; line.push([ax + dx * k / n + nx * j, ay + dy * k / n + ny * j]); }
+    }
+    fx.push({ type: 'zap', line, nodes: e.pts.slice(1), life: .3, max: .3 });
+    for (const [x, y] of e.pts.slice(1)) for (let i = 0; i < 5; i++) { const a = Math.random() * 6.283, sp = 40 + Math.random() * 90; particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .3, max: .3, col: i % 2 ? '#cfe0ff' : '#ffffff' }); }
+  }
   else if (e.k === 'nova') { fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#9be9ff', life: .6, max: .6, fill: true }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * 110, vy: Math.sin(a) * 110, life: .5, max: .5, col: '#cfeeff', sz: 2 }); } }
   else if (e.k === 'burst') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#c9a6ff', life: .22, max: .22, fill: true });
   else if (e.k === 'trail') fx.push({ type: 'swing', x: e.x - Math.cos(e.a) * 14, y: e.y - Math.sin(e.a) * 14, a: e.a, r: 30, arc: .3, col: '#ffcf9a', life: .28, max: .28 });
@@ -335,7 +353,10 @@ function onEvent(e) {
     }
   } else if (e.k === 'roll') {
     const R = RES_TXT[e.res];
-    if (e.pid === myId) showRoll(e);
+    if (e.q) { // a quiet roll (the Rogue's Shadowstep): just a floater, no dice box and no feed line
+      const lab = { crit: 'Unseen!', ok: 'Hidden', fail: 'Seen', fumble: 'Clumsy!' }[e.res];
+      floaters.push({ x: e.x, y: e.y - 26, txt: `${e.cname} ${e.tot} vs ${e.dc}: ${lab}`, col: R[1], life: 1.5, big: 0 });
+    } else if (e.pid === myId) showRoll(e);
     else { const d = document.createElement('div'); d.textContent = `${e.name}: ${e.cname} ${e.d}${e.b < 0 ? '-' : '+'}${Math.abs(e.b)} = ${e.tot} \u2014 ${R[0]}. ${e.text}`; d.style.color = R[1]; addFeed(d); }
   } else if (e.k === 'relic') {
     showRelic(e);
@@ -484,6 +505,21 @@ function drawPinArrows(scale) { // pins outside the view get an arrow badge on t
 }
 addEventListener('mousemove', (e) => { if (wheelOpen) updateWheel(e.clientX, e.clientY); });
 function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function drawPrayerRings(now) { // a closing ring around every praying Cleric; only the Cleric themself gets the prompt
+  for (const [id, p] of players) {
+    const f = qteNow(p); if (f < 0) continue;
+    const R = (q) => 26 + (QTE_AT - q) * 61, off = Math.abs(f - QTE_AT);
+    ctx.save(); ctx.translate(p.x, p.y); ctx.lineWidth = 1;
+    ctx.globalAlpha = .9; ctx.fillStyle = 'rgba(20,18,10,.45)'; ctx.beginPath(); ctx.arc(0, 0, 46, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = 'rgba(125,255,160,.28)'; ctx.lineWidth = R(.55) - R(.95); ctx.beginPath(); ctx.arc(0, 0, (R(.55) + R(.95)) / 2, 0, 6.283); ctx.stroke(); // good band
+    ctx.strokeStyle = 'rgba(255,226,122,.4)'; ctx.lineWidth = R(.66) - R(.84); ctx.beginPath(); ctx.arc(0, 0, (R(.66) + R(.84)) / 2, 0, 6.283); ctx.stroke(); // perfect band
+    ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 26, 0, 6.283); ctx.stroke(); // the target
+    const col = off <= .09 ? '#ffe27a' : off <= .2 ? '#7dffa0' : '#e6ecff';
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, Math.max(3, R(f)), 0, 6.283); ctx.stroke();
+    if (id === myId) { ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.fillText('PRESS E', 0, 64); }
+    ctx.restore();
+  }
+}
 function drawBubbles(now) {
   for (const [id, b] of bubbles) {
     const p = players.get(id), left = b.until - now;
@@ -665,10 +701,11 @@ function revealMap(circles) {
 }
 
 // ---------- input ----------
-const keys = {}; const mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false, right: false };
+let abLatch = false; const keys = {}; const mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false, right: false };
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   keys[e.code] = true;
+  if (joined && e.code === 'KeyE' && !e.repeat) { abLatch = true; sendQte(); } // the latch makes sure even a very quick tap reaches the next input packet
   if (joined && wheelOpen && /^(Digit|Numpad)[1-8]$/.test(e.code)) { wheelSel = +e.code.slice(-1) - 1; closeWheel(true); return; }
   if (joined) {
     if (e.code === 'Enter' && !e.repeat) { e.preventDefault(); openChat(); }
@@ -693,16 +730,24 @@ cv.addEventListener('mousedown', (e) => {
     if (e.button === 2) { const sc = Math.min(innerWidth, innerHeight) / 480; sendPin(cam.x + (e.clientX - innerWidth / 2) / sc, cam.y + (e.clientY - innerHeight / 2) / sc); }
     else if (e.button === 0) closeWheel(true);
     return;
-  } if (e.button === 0) mouse.down = true; if (e.button === 2) mouse.right = true; });
+  } if (e.button === 0) mouse.down = true; if (e.button === 2) { mouse.right = true; abLatch = true; sendQte(); } });
 addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
+const QTE_MS = 1200, QTE_AT = .75; // the Cleric's prayer ring (mirrors the server)
+const qteNow = (p) => p && p.qT0 != null ? Math.max(0, Math.min(1.05, (performance.now() - p.qT0) / QTE_MS)) : -1;
+function sendQte() { // pressing the ability key again while praying: report how far the ring had closed
+  const me = players.get(myId), q = qteNow(me);
+  if (q < 0 || !ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ t: 'qte', q: +q.toFixed(3) }));
+  me.qT0 = null; me.qHold = performance.now() + 300; // hide the ring right away; the server's answer follows
+}
 const aimAngle = () => wheelOpen ? lastAim : (lastAim = Math.atan2(mouse.y - innerHeight / 2, mouse.x - innerWidth / 2)); // frozen while the emote wheel is open
 
 setInterval(() => {
   if (!joined || !ws || ws.readyState !== 1) return;
   const mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
   const my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-  ws.send(JSON.stringify({ t: 'in', mx, my, a: +aimAngle().toFixed(3), f: !wheelOpen && (mouse.down || keys.Space) ? 1 : 0, ab: !wheelOpen && (mouse.right || keys.KeyE) ? 1 : 0 }));
+  ws.send(JSON.stringify({ t: 'in', mx, my, a: +aimAngle().toFixed(3), f: !wheelOpen && (mouse.down || keys.Space) ? 1 : 0, ab: !wheelOpen && (mouse.right || keys.KeyE || abLatch) ? 1 : 0 })); abLatch = false;
 }, 33);
 
 // ---------- fog of war ----------
@@ -1469,7 +1514,16 @@ function frame(now) {
   const aAge = Math.min(0.08, (now - arrowsT) / 1000);
   ctx.lineCap = 'round';
   for (const [x0, y0, a, bolt] of arrows) {
-    const x = x0 + Math.cos(a) * 440 * aAge, y = y0 + Math.sin(a) * 440 * aAge;
+    const asp = bolt === 2 ? 300 : 440, x = x0 + Math.cos(a) * asp * aAge, y = y0 + Math.sin(a) * asp * aAge;
+    if (bolt === 2) { // fireball: a flickering orange core with a flame tail
+      const fl = 1 + .15 * Math.sin(now / 45 + x0);
+      ctx.strokeStyle = 'rgba(255,120,30,.45)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 22, y - Math.sin(a) * 22); ctx.lineTo(x, y); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,120,30,.28)'; ctx.beginPath(); ctx.arc(x, y, 13 * fl, 0, 6.283); ctx.fill();
+      ctx.fillStyle = '#ff8a2a'; ctx.beginPath(); ctx.arc(x, y, 7 * fl, 0, 6.283); ctx.fill();
+      ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.arc(x - 1, y - 1, 3.4, 0, 6.283); ctx.fill();
+      if (Math.random() < .6) particles.push({ x: x - Math.cos(a) * 8, y: y - Math.sin(a) * 8, vx: (Math.random() - .5) * 30, vy: -10 - Math.random() * 20, life: .3, max: .3, col: Math.random() < .5 ? '#ff7a2a' : '#ffd36a' });
+      continue;
+    }
     if (bolt) { // arcane bolt: a glowing violet orb with a short tail
       ctx.strokeStyle = 'rgba(183,140,255,.45)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 14, y - Math.sin(a) * 14); ctx.lineTo(x, y); ctx.stroke();
       ctx.fillStyle = '#b78cff'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.283); ctx.fill();
@@ -1531,6 +1585,13 @@ function frame(now) {
       ctx.beginPath(); ctx.moveTo(-r * .5, -r * .6); ctx.lineTo(r * .1, -r * .1); ctx.lineTo(r * .5, -r * .7); ctx.stroke();
     }
     ctx.restore();
+    if (e.bn) { // burning: little flames licking up from the body
+      for (let i = 0; i < 4; i++) {
+        const ph = (now / 380 + i * .25 + e.x * .01) % 1, fx0 = e.x + (i - 1.5) * r * .5 + Math.sin(now / 90 + i) * 1.5, fy0 = e.y + r * .2 - ph * r * 1.3, fs = (1 - ph) * (3 + r * .18);
+        ctx.globalAlpha = .85 * (1 - ph); ctx.fillStyle = i % 2 ? '#ffb13a' : '#ff6a2a'; ctx.beginPath(); ctx.arc(fx0, fy0, Math.max(1, fs), 0, 6.283); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
     if (e.sx === 1) { // stunned (a Boar that ran into a wall): little stars circling its head
       ctx.fillStyle = '#ffe27a'; for (let i = 0; i < 3; i++) { const a = now / 180 + i * 2.094, sx = e.x + Math.cos(a) * r * .8, sy = e.y - r * 1.15 + Math.sin(a) * r * .28; ctx.beginPath(); for (let k = 0; k < 5; k++) { const aa = -1.57 + k * 1.257, a2 = aa + .628; ctx.lineTo(sx + Math.cos(aa) * 3.2, sy + Math.sin(aa) * 3.2); ctx.lineTo(sx + Math.cos(a2) * 1.4, sy + Math.sin(a2) * 1.4); } ctx.fill(); }
     }
@@ -1585,8 +1646,9 @@ function frame(now) {
     }
     if (p.cls === 5) { // staff orb
       const tx = p.x + Math.cos(a) * (8 + c.w[0] + 3), ty = p.y + Math.sin(a) * (8 + c.w[0] + 3);
-      ctx.fillStyle = '#c9a6ff'; ctx.beginPath(); ctx.arc(tx, ty, 4.5 + Math.sin(now / 200), 0, 6.283); ctx.fill();
-      ctx.fillStyle = 'rgba(201,166,255,.25)'; ctx.beginPath(); ctx.arc(tx, ty, 9, 0, 6.283); ctx.fill();
+      const oc = ['#ff9a4a', '#bcd0ff', '#9be9ff'][p.elem | 0] || '#c9a6ff'; // the next element to be cast
+      ctx.fillStyle = oc; ctx.beginPath(); ctx.arc(tx, ty, 4.5 + Math.sin(now / 200), 0, 6.283); ctx.fill();
+      ctx.save(); ctx.globalAlpha *= .28; ctx.beginPath(); ctx.arc(tx, ty, 9, 0, 6.283); ctx.fill(); ctx.restore();
     }
     ctx.fillStyle = c.col; ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, 6.283); ctx.fill();
     ctx.lineWidth = id === myId ? 2.5 : 1.5; ctx.strokeStyle = id === myId ? '#fff' : 'rgba(0,0,0,.6)'; ctx.stroke();
@@ -1598,6 +1660,7 @@ function frame(now) {
     ctx.globalAlpha = 1;
   }
 
+  drawPrayerRings(now);
   drawBubbles(now);
   drawPins(now, scale);
   drawBombs(now); // above the players, so a bomb dropped at your feet stays visible
@@ -1612,6 +1675,12 @@ function frame(now) {
       ctx.beginPath(); if (f.arc < 6) ctx.moveTo(0, 0); ctx.arc(0, 0, f.r, -f.arc / 2, f.arc / 2); ctx.closePath(); ctx.fill();
       ctx.globalAlpha = t; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, f.r, -f.arc / 2, f.arc / 2); ctx.stroke();
       ctx.restore();
+    } else if (f.type === 'zap') {
+      ctx.globalAlpha = t; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.beginPath(); f.line.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.strokeStyle = 'rgba(130,170,255,.55)'; ctx.lineWidth = 7; ctx.stroke();
+      ctx.strokeStyle = '#f4f8ff'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = 'rgba(200,220,255,.6)'; for (const [x, y] of f.nodes) { ctx.beginPath(); ctx.arc(x, y, 6 + 6 * t, 0, 6.283); ctx.fill(); }
     } else if (f.type === 'boom') { /* drawn with the lights */ } else {
       ctx.globalAlpha = t * (f.fill ? .5 : .8);
       if (f.fill) { ctx.fillStyle = f.col; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill(); }
@@ -1729,8 +1798,11 @@ function updateHud(me, dt) {
     setText('hptxt', `${me.hp} / ${me.mh}`);
     const ready = 1 - me.abf;
     setCss('abbar', 'width', (100 * ready).toFixed(1) + '%'); setCss('abbar', 'background', ready >= 1 ? '#ffd34d' : '#6b6240');
-    const abn = ['Whirlwind', 'Shadow Dash', 'Healing Pulse', 'Volley', 'Lunge', 'Frost Nova'][me.cls];
-    setText('abtxt', ready >= 1 ? `${abn} ready — E / right-click` : `${abn} recharging`);
+    const MEL = [['Fireball', '#ff9a4a'], ['Chain Lightning', '#bcd0ff'], ['Frost Nova', '#9be9ff']], el = MEL[me.elem | 0] || MEL[0];
+    const abn = me.cls === 5 ? el[0] : ['Whirlwind', 'Shadowstep', 'Prayer', 'Volley', 'Lunge'][me.cls];
+    if (me.cls === 5 && ready >= 1) setCss('abbar', 'background', el[1]);
+    if (me.qT0 != null) setText('abtxt', 'Praying — press E / right-click when the ring meets the gold!');
+    else setText('abtxt', ready >= 1 ? `${abn} ready — E / right-click` + (me.cls === 5 ? ` · then ${MEL[((me.elem | 0) + 1) % 3][0]}` : '') : `${abn} recharging`);
     setText('bombtxt', `💣 ${me.bombs == null ? 0 : me.bombs}  ·  B: drop a bomb  ·  C: checks` + (me.st ? '  ·  🥷 hidden' : ''));
   }
   let msg = '';

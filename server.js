@@ -22,17 +22,26 @@ const VIS2 = VIS * VIS;
 
 const CLASSES = [
   { id: 'warrior', name: 'Warrior', hp: 140, spd: 120, dmg: 28, range: 40, arc: 1.75, cd: 0.5, kb: 130, abcd: 7 },   // sword + whirlwind
-  { id: 'rogue', name: 'Rogue', hp: 90, spd: 150, dmg: 14, range: 30, arc: 1.2, cd: 0.22, kb: 50, abcd: 3.5 },      // dagger + dash
+  { id: 'rogue', name: 'Rogue', hp: 90, spd: 150, dmg: 14, range: 30, arc: 1.2, cd: 0.22, kb: 50, abcd: 6 },        // dagger + shadowstep (dash that rolls Stealth)
   { id: 'cleric', name: 'Cleric', hp: 110, spd: 125, dmg: 18, range: 36, arc: 1.6, cd: 0.45, kb: 80, abcd: 9 },     // mace + healing pulse
   { id: 'ranger', name: 'Ranger', hp: 95, spd: 130, dmg: 18, range: 0, arc: 0, cd: 0.45, kb: 60, abcd: 6, ranged: true }, // bow + volley
   { id: 'lancer', name: 'Lancer', hp: 120, spd: 122, dmg: 24, range: 58, arc: 0.5, cd: 0.55, kb: 90, abcd: 6 },        // long spear + piercing lunge
-  { id: 'mage', name: 'Mage', hp: 80, spd: 125, dmg: 22, range: 0, arc: 0, cd: 0.7, kb: 40, abcd: 8, ranged: true, bolt: true }, // arcane bolt + frost nova
+  { id: 'mage', name: 'Mage', hp: 80, spd: 125, dmg: 22, range: 0, arc: 0, cd: 0.7, kb: 40, abcd: 6, ranged: true, bolt: true }, // arcane bolt + fire / lightning / ice cycle
 ];
 const CLS_LANCER = 4, CLS_MAGE = 5;
 // Lancer's lunge: a piercing charge that goes further for every enemy it hits
 const LUNGE_BASE = 110, LUNGE_PER_HIT = 65, LUNGE_MAX = 520, LUNGE_SPD = 560;
+const LUNGE_TURN = 5.2; // rad/s: how fast you can steer the Lancer's lunge with the mouse (about 300 degrees per second)
 // Mage: frost nova radius (mirrored in the client), how long it freezes, and the bolt's splash
 const NOVA_R = 100, NOVA_FREEZE = 2.5, BOLT_SPLASH = 38;
+// Mage ability cycle: every cast uses the next element (fire, lightning, ice) and then rotates
+const FIRE_SPD = 300, FIRE_LIFE = 1.15, FIRE_R = 64, BURN_TIME = 3, BURN_TICK = 0.5;
+const ZAP_RANGE = 300, ZAP_CONE = 0.75, ZAP_JUMP = 150, ZAP_JUMPS = 4, ZAP_STUN = 0.6;
+const ELEMENTS = ['Fireball', 'Chain Lightning', 'Frost Nova'];
+// Cleric prayer (a timing minigame): a ring closes on a target; press the ability key again when it lines up. All times are fractions of QTE_DUR.
+const QTE_DUR = 1.2, QTE_AT = 0.75, QTE_PERFECT = 0.09, QTE_GOOD = 0.2;
+// Hidden players (Stealth) are ignored by awake monsters farther away than this (tiles); bosses see further
+const STEALTH_SEE = 3, STEALTH_SEE_BOSS = 5;
 // DnD-style ability modifiers per class (index matches CLASSES) and the checks each class is trained in
 const CLASS_STATS = [
   { str: 3, dex: 0, con: 2, int: -1, wis: 0, cha: 1, prof: ['intimidate'] },            // warrior
@@ -111,7 +120,7 @@ const TELE = (T) => (T.shot ? 1 : T.charge ? 2 : T.summon ? 3 : 0); // how the c
 // succeeds spectacularly and a natural 1 always goes wrong, whatever the numbers say.
 const CHECKS = [
   { id: 'insight', name: 'Insight', ab: ['wis'], dc: 12, cd: 40, desc: 'Study the dungeon around you. Reveals nearby map and may point out a secret room. A natural 20 reveals far more.' },
-  { id: 'stealth', name: 'Stealth', ab: ['dex'], dc: 13, cd: 45, desc: 'Slip past sleeping monsters unnoticed. Your first attack from the shadows hits much harder.' },
+  { id: 'stealth', name: 'Stealth', ab: ['dex'], dc: 13, cd: 45, desc: 'Slip out of sight: sleeping monsters do not notice you and awake ones lose track unless you get close. Your first attack from the shadows hits much harder. (The Rogue does this with every Shadowstep.)' },
   { id: 'haggle', name: 'Persuasion', ab: ['cha'], dc: 12, once: true, ctx: 'shop', desc: 'Haggle with the shopkeeper, once per floor. A good roll gets you a deal. A disaster makes him attack.' },
   { id: 'intimidate', name: 'Intimidation', ab: ['str', 'cha'], dc: 15, once: true, ctx: 'shop', desc: 'Shake the shopkeeper down for gold, once per floor. If he is not scared, he fights you.' },
 ];
@@ -168,8 +177,8 @@ const CHECK_RUN = {
     run(p, res) {
       if (res === 'fail') return 'You are not sure anyone could miss you.';
       if (res === 'fumble') { wakeNear(p, 8); return 'You kick a loose stone. It echoes!'; }
-      p.stealth = res === 'crit' ? 40 : 25; p.sneakMul = res === 'crit' ? 3 : 2;
-      return res === 'crit' ? 'You melt into the shadows. Your next attack will be devastating.' : 'You slip into the shadows. Sleeping monsters will not notice you.';
+      p.stealth = res === 'crit' ? 40 : 25; p.sneakMul = (res === 'crit' ? 3 : 2) + (p.cls === 1 ? 1 : 0); // a Rogue's backstab hits one multiple harder
+      return res === 'crit' ? 'You melt into the shadows. Your next attack will be devastating.' : 'You slip into the shadows. Monsters will lose track of you unless you get close.';
     },
   },
   haggle: {
@@ -202,17 +211,22 @@ function doCheck(p, id) {
   if (c.once && p.ckUsed[id]) return note(p, 'You have already tried that on this floor.');
   const err = h.pre && h.pre(p);
   if (err) return note(p, err);
+  if (c.cd) p.ckCd[id] = c.cd;
+  if (c.once) p.ckUsed[id] = true;
+  rollCheck(p, c, h, false);
+  sendChecks(p);
+  send(p.client, shopMsg(p));
+}
+// The roll itself. quiet = made by a class ability (the Rogue's Shadowstep): no big dice box, and no cooldown or once-per-floor use is spent.
+function rollCheck(p, c, h, quiet) {
   let d = rollD20();
   if (hasRelic(p, 'clover')) d = Math.max(d, rollD20()); // Four-Leaf Clover: advantage
   if (d === 1 && hasRelic(p, 'dice')) d = rollD20(); // Loaded Dice: reroll a natural 1 once
   const bonus = checkBonus(p, c), dc = checkDC(c), total = d + bonus;
   const res = d === 20 ? 'crit' : d === 1 ? 'fumble' : total >= dc ? 'ok' : 'fail';
-  if (c.cd) p.ckCd[id] = c.cd;
-  if (c.once) p.ckUsed[id] = true;
   const text = h.run(p, res);
-  ev({ k: 'roll', pid: p.id, name: p.name, id, cname: c.name, d, b: bonus, tot: total, dc, res, text });
-  sendChecks(p);
-  send(p.client, shopMsg(p));
+  ev({ k: 'roll', pid: p.id, name: p.name, id: c.id, cname: c.name, d, b: bonus, tot: total, dc, res, text, q: quiet ? 1 : 0, x: r1(p.x), y: r1(p.y) });
+  return res;
 }
 
 // ---------- shop ----------
@@ -516,7 +530,7 @@ function placePlayer(p, fullHeal, spawnRoom) {
   if (fullHeal) p.hp = mh;
   else if (p.state !== 0) p.hp = Math.round(mh * 0.5);
   else p.hp = Math.min(mh, p.hp + Math.round(mh * 0.35));
-  p.state = 0; p.dash = null; p.lunge = null; p.kbx = p.kby = 0; p.invuln = 2; p.cd = 0; p.rev = 0;
+  p.state = 0; p.dash = null; p.lunge = null; p.kbx = p.kby = 0; p.invuln = 2; p.cd = 0; p.rev = 0; p.qte = null;
 }
 
 function floorMsg() {
@@ -561,7 +575,7 @@ function damagePlayer(p, amount, srcX, srcY, isFF) {
   }
   if (hasRelic(p, 'wafer')) amount *= 0.75;
   amount = Math.max(1, Math.round(amount));
-  p.hp -= amount; p.calm = 0;
+  p.hp -= amount; p.calm = 0; p.stealth = 0; // being hit gives you away
   p.hurt = isFF ? 0.2 : 0.35;
   const a = Math.atan2(p.y - srcY, p.x - srcX);
   p.kbx += Math.cos(a) * 160; p.kby += Math.sin(a) * 160;
@@ -689,35 +703,113 @@ function basicAttack(p) {
 function useAbility(p) {
   const c = CLASSES[p.cls];
   p.abcd = abMax(p);
+  const stl0 = p.stealth, mul0 = p.sneakMul;
   const sm = p.cls === 1 || p.cls === 2 ? 1 : takeSneak(p); // only the damaging abilities break stealth
   const dm = pdm(p) * sm, cs = Math.cos(p.a), sn = Math.sin(p.a);
   if (p.cls === 0) { // whirlwind
     meleeHit(p, 54, 0, c.dmg * 1.3 * dm, 200, true, false);
     ev({ k: 'swing', x: r1(p.x), y: r1(p.y), a: 0, r: 54, arc: 6.3, c: 0 });
-  } else if (p.cls === 1) { // shadow dash (brief invulnerability)
-    p.dash = { dx: cs, dy: sn, t: 0.16, spd: 520 }; p.invuln = 0.3;
+  } else if (p.cls === 1) { // shadowstep: a dash with a moment of invulnerability. When it ends you roll Stealth (see updatePlayers)
+    p.dash = { dx: cs, dy: sn, t: 0.16, spd: 520, vanish: true }; p.invuln = 0.3;
     ev({ k: 'swing', x: r1(p.x), y: r1(p.y), a: r2(p.a), r: 40, arc: 0.4, c: 1 });
-  } else if (p.cls === 2) { // healing pulse
-    const heal = 40 + 4 * game.level;
-    for (const q of players.values()) {
-      if (q.state !== 0 || Math.hypot(q.x - p.x, q.y - p.y) > 110) continue;
-      const mh = maxHp(q), add = Math.min(mh - q.hp, heal);
-      q.hp += add;
-      ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: Math.round(add), t: 2 });
-    }
-    ev({ k: 'pulse', x: r1(p.x), y: r1(p.y), r: 110 });
-  } else if (p.cls === CLS_LANCER) { // lunge: charge forward through enemies, going further for each one pierced (see updatePlayers)
-    p.lunge = { dx: cs, dy: sn, left: LUNGE_BASE, dist: 0, hit: new Set(), dmg: c.dmg * 1.5 * dm };
+  } else if (p.cls === 2) { // prayer: a timing minigame. The pulse itself happens in finishPrayer
+    p.qte = { t: 0 };
+    ev({ k: 'pulse', x: r1(p.x), y: r1(p.y), r: 30 });
+  } else if (p.cls === CLS_LANCER) { // lunge: charge forward through enemies, going further for each one pierced. Steerable with the mouse (see updatePlayers)
+    p.lunge = { a: p.a, dx: cs, dy: sn, left: LUNGE_BASE, dist: 0, hit: new Set(), dmg: c.dmg * 1.5 * dm };
     ev({ k: 'swing', x: r1(p.x), y: r1(p.y), a: r2(p.a), r: 50, arc: 0.35, c: CLS_LANCER });
-  } else if (p.cls === CLS_MAGE) { // frost nova: damages and freezes everything around you
-    meleeHit(p, NOVA_R, 0, c.dmg * 0.9 * dm, 70, true, false);
-    for (const e of game.enemies) {
-      if (!e.alive || Math.hypot(e.x - p.x, e.y - p.y) > NOVA_R + ETYPES[e.type].r) continue;
-      e.frozen = e.type === BOSS ? 1 : NOVA_FREEZE;
+  } else if (p.cls === CLS_MAGE) { // every cast uses the next element: fire, lightning, ice
+    const el = p.elem || 0;
+    if (el === 0) { // fireball: flies until it hits something, then explodes and sets everything in the blast alight
+      let x = p.x + cs * 12, y = p.y + sn * 12; if (wallAt(x, y)) { x = p.x; y = p.y; }
+      game.arrows.push({ x, y, a: p.a, owner: p, dmg: c.dmg * 2.2 * dm, life: FIRE_LIFE, spd: FIRE_SPD, fire: true, burn: c.dmg * 0.3 * dm });
+    } else if (el === 1) { // chain lightning: strikes the nearest enemy in front of you and jumps on to others
+      if (!chainLightning(p, c.dmg * 1.7 * dm)) { p.abcd = 0.4; p.stealth = stl0; p.sneakMul = mul0; return; } // nothing to zap: no cooldown spent, the element stays
+    } else { // frost nova: damages and freezes everything around you
+      meleeHit(p, NOVA_R, 0, c.dmg * 0.9 * dm, 70, true, false);
+      for (const e of game.enemies) {
+        if (!e.alive || Math.hypot(e.x - p.x, e.y - p.y) > NOVA_R + ETYPES[e.type].r) continue;
+        e.frozen = e.type === BOSS ? 1 : NOVA_FREEZE; e.burn = null; // ice puts out fire
+      }
+      ev({ k: 'nova', x: r1(p.x), y: r1(p.y), r: NOVA_R });
     }
-    ev({ k: 'nova', x: r1(p.x), y: r1(p.y), r: NOVA_R });
+    p.elem = (el + 1) % 3;
   } else { // volley: a fan of seven arrows
     for (let i = -3; i <= 3; i++) fireArrow(p, p.a + i * 0.13, c.dmg * 0.75 * dm);
+  }
+}
+
+// ---------- Cleric prayer (timing minigame) ----------
+// The ability key starts a prayer: a ring closes on a target for QTE_DUR seconds. Press the key again as it lines up.
+// Perfect: bigger, stronger heal and a faster recharge. Good: the normal heal. Mistimed or too late: a weak one.
+function qteResult(f) { const off = Math.abs(f - QTE_AT); return off <= QTE_PERFECT ? 'perfect' : off <= QTE_GOOD ? 'good' : 'poor'; }
+function finishPrayer(p, res) {
+  p.qte = null;
+  const mult = { perfect: 1.6, good: 1, poor: 0.5, fizzle: 0.35 }[res], r = res === 'perfect' ? 130 : 110;
+  const heal = (40 + 4 * game.level) * mult;
+  for (const q of players.values()) {
+    if (q.state !== 0 || Math.hypot(q.x - p.x, q.y - p.y) > r) continue;
+    const add = Math.min(maxHp(q) - q.hp, Math.round(heal));
+    q.hp += add;
+    ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: Math.round(add), t: 2 });
+  }
+  p.abcd = abMax(p) * (res === 'perfect' ? 0.6 : 1);
+  ev({ k: 'pulse', x: r1(p.x), y: r1(p.y), r, q: res === 'perfect' ? 2 : res === 'good' ? 1 : 0 });
+  ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 22), txt: { perfect: 'Perfect prayer!', good: 'Blessed', poor: 'Mistimed...', fizzle: 'The prayer fizzles' }[res], col: { perfect: '#ffe27a', good: '#7dffa0', poor: '#c8ccd8', fizzle: '#c8ccd8' }[res] });
+}
+function qtePress(p, q) { // the client reports the ring's progress when the key was pressed; the server only allows it to differ a little from its own clock (network delay)
+  if (!p.qte || p.state !== 0) return;
+  const server = p.qte.t / QTE_DUR;
+  if (server < 0.08) return; // ignore the key still being held from the cast itself
+  const f = Number.isFinite(q) ? Math.max(server - 0.35, Math.min(server + 0.04, q)) : server;
+  finishPrayer(p, qteResult(f));
+}
+
+// ---------- Mage: chain lightning ----------
+function chainLightning(p, dmg) {
+  const inCone = (e, d) => d <= 46 || Math.abs(angDiff(Math.atan2(e.y - p.y, e.x - p.x), p.a)) <= ZAP_CONE;
+  let first = null, bd = 1e9;
+  for (const e of game.enemies) {
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - p.x, e.y - p.y) - ETYPES[e.type].r;
+    if (d > ZAP_RANGE || d >= bd || !inCone(e, d) || !los(p.x, p.y, e.x, e.y)) continue;
+    first = e; bd = d;
+  }
+  if (!first) for (const e of game.enemies) { // nothing in front: take the nearest in any direction, so a close enemy is never missed
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - p.x, e.y - p.y) - ETYPES[e.type].r;
+    if (d <= 150 && d < bd && los(p.x, p.y, e.x, e.y)) { first = e; bd = d; }
+  }
+  if (!first) return false;
+  const pts = [[r1(p.x + Math.cos(p.a) * 8), r1(p.y + Math.sin(p.a) * 8)]], hit = new Set();
+  let cur = first, amt = dmg;
+  for (let j = 0; j <= ZAP_JUMPS && cur; j++) {
+    hit.add(cur.id); pts.push([r1(cur.x), r1(cur.y)]);
+    const from = { x: cur.x, y: cur.y };
+    hurtEnemy(cur, amt, p, 40, Math.atan2(cur.y - pts[pts.length - 2][1], cur.x - pts[pts.length - 2][0]), false);
+    if (cur.alive && cur.type !== BOSS) { cur.stun = Math.max(cur.stun || 0, ZAP_STUN); cur.wind = 0; cur.charge = null; } // shocked: interrupts what it was doing
+    amt *= 0.8;
+    let nx = null, nd = 1e9;
+    for (const e of game.enemies) {
+      if (!e.alive || hit.has(e.id)) continue;
+      const d = Math.hypot(e.x - from.x, e.y - from.y) - ETYPES[e.type].r;
+      if (d <= ZAP_JUMP && d < nd && los(from.x, from.y, e.x, e.y)) { nx = e; nd = d; }
+    }
+    cur = nx;
+  }
+  ev({ k: 'zap', pts });
+  return true;
+}
+// A fireball bursts: damage that falls off with distance, then everything in the blast burns
+function explodeFire(b, x, y) {
+  ev({ k: 'blast', x: r1(x), y: r1(y), r: FIRE_R });
+  for (const e of game.enemies) {
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - x, e.y - y), T = ETYPES[e.type];
+    if (d > FIRE_R + T.r) continue;
+    const ang = Math.atan2(e.y - y, e.x - x), dm = b.dmg * (1 - 0.4 * Math.min(1, d / (FIRE_R + T.r)));
+    hurtEnemy(e, dm, b.owner, 90, ang, false);
+    if (e.alive && !(e.frozen > 0)) e.burn = { t: BURN_TIME, tk: BURN_TICK, dmg: b.burn, owner: b.owner };
   }
 }
 
@@ -728,18 +820,21 @@ function fireArrow(p, a, dmg, bolt) {
 }
 
 function updateArrows() {
-  const steps = 4, stepLen = (ARROW_SPEED * DT) / steps;
+  const steps = 4;
   const remaining = [];
   for (const b of game.arrows) {
+    const stepLen = ((b.spd || ARROW_SPEED) * DT) / steps;
     b.life -= DT;
-    if (b.life <= 0) continue;
+    if (b.life <= 0) { if (b.fire) explodeFire(b, b.x, b.y); continue; } // a fireball that runs out of range still bursts
     let dead = false;
     for (let s = 0; s < steps && !dead; s++) {
+      const px = b.x, py = b.y;
       b.x += Math.cos(b.a) * stepLen;
       b.y += Math.sin(b.a) * stepLen;
-      if (wallAt(b.x, b.y)) { dead = true; break; }
+      if (wallAt(b.x, b.y)) { if (b.fire) explodeFire(b, px, py); dead = true; break; }
       for (const e of game.enemies) {
-        if (!e.alive || Math.hypot(e.x - b.x, e.y - b.y) > ETYPES[e.type].r + 3) continue;
+        if (!e.alive || Math.hypot(e.x - b.x, e.y - b.y) > ETYPES[e.type].r + (b.fire ? 6 : 3)) continue;
+        if (b.fire) { explodeFire(b, b.x, b.y); dead = true; break; }
         hurtEnemy(e, b.dmg, b.owner, 60, b.a, false);
         if (b.bolt) { // arcane bolts burst on impact, hurting everything close to the target
           for (const o of game.enemies) if (o !== e && o.alive && Math.hypot(o.x - e.x, o.y - e.y) <= BOLT_SPLASH + ETYPES[o.type].r) hurtEnemy(o, b.dmg * 0.55, b.owner, 40, Math.atan2(o.y - e.y, o.x - e.x), false);
@@ -989,11 +1084,14 @@ function updatePlayers() {
     } else p.regen = 0;
     for (const k in p.ckCd) if (p.ckCd[k] > 0) p.ckCd[k] -= DT;
     const wantBomb = p.wantBomb; p.wantBomb = false;
-    if (p.state !== 0) { p.dash = null; p.lunge = null; continue; }
+    if (p.state !== 0) { p.dash = null; p.lunge = null; p.qte = null; continue; }
     const c = CLASSES[p.cls];
     if (Math.abs(p.kbx) > 1 || Math.abs(p.kby) > 1) { moveCircle(p, p.kbx * DT, p.kby * DT, PLAYER_R); p.kbx *= 0.8; p.kby *= 0.8; }
     if (p.lunge) {
-      const L = p.lunge, step = Math.min(L.left, LUNGE_SPD * DT), bx = p.x, by = p.y;
+      const L = p.lunge;
+      const da = angDiff(p.input.a, L.a); L.a += Math.max(-LUNGE_TURN * DT, Math.min(LUNGE_TURN * DT, da)); // steer toward where you are aiming
+      L.dx = Math.cos(L.a); L.dy = Math.sin(L.a);
+      const step = Math.min(L.left, LUNGE_SPD * DT), bx = p.x, by = p.y;
       moveCircle(p, L.dx * step, L.dy * step, PLAYER_R);
       const moved = Math.hypot(p.x - bx, p.y - by);
       p.invuln = Math.max(p.invuln, 0.12); // the charge can't be interrupted
@@ -1004,20 +1102,25 @@ function updatePlayers() {
         L.left = Math.min(L.left + LUNGE_PER_HIT, LUNGE_MAX - L.dist);
       }
       L.dist += moved; L.left -= moved;
-      ev({ k: 'trail', x: r1(p.x), y: r1(p.y), a: r2(p.a) });
+      ev({ k: 'trail', x: r1(p.x), y: r1(p.y), a: r2(L.a) });
       if (L.left <= 0.5 || moved < step * 0.4) p.lunge = null; // out of reach, or stopped by a wall
     } else if (p.dash) {
       moveCircle(p, p.dash.dx * p.dash.spd * DT, p.dash.dy * p.dash.spd * DT, PLAYER_R);
       p.dash.t -= DT;
-      if (p.dash.t <= 0) p.dash = null;
+      if (p.dash.t <= 0) {
+        const vanish = p.dash.vanish; p.dash = null;
+        if (vanish) rollCheck(p, CHECKS.find((x) => x.id === 'stealth'), CHECK_RUN.stealth, true); // Shadowstep: slip out of sight, if the dice allow
+      }
     } else {
       const { mx, my } = p.input, len = Math.hypot(mx, my);
-      const sp = c.spd * (1 + 0.06 * p.up.spd) * (hasRelic(p, 'mushroom') ? 1.08 : 1) * (hasRelic(p, 'boots') ? 1.18 : 1) * (adrenaline(p) ? 1.15 : 1);
+      const sp = c.spd * (1 + 0.06 * p.up.spd) * (hasRelic(p, 'mushroom') ? 1.08 : 1) * (hasRelic(p, 'boots') ? 1.18 : 1) * (adrenaline(p) ? 1.15 : 1) * (p.qte ? 0.55 : 1); // praying slows you
       if (len > 0) moveCircle(p, (mx / len) * sp * DT, (my / len) * sp * DT, PLAYER_R);
     }
-    p.a = p.input.a;
-    if (p.input.f && p.cd <= 0) basicAttack(p);
-    if (p.input.ab && p.abcd <= 0) useAbility(p);
+    p.a = p.lunge ? p.lunge.a : p.input.a;
+    if (p.qte) { p.qte.t += DT; if (p.qte.t >= QTE_DUR) finishPrayer(p, 'fizzle'); } // too late
+    if (p.input.f && p.cd <= 0 && !p.qte) basicAttack(p); // no swinging while you pray
+    if ((p.input.ab || p.abTap) && p.abcd <= 0) useAbility(p);
+    p.abTap = 0;
     if (wantBomb && p.bombCd <= 0) placeBomb(p);
   }
   // downed players: bleed out unless someone is reviving them
@@ -1047,6 +1150,12 @@ function updateEnemies() {
     if (!e.alive) continue;
     const T = ETYPES[e.type];
     if (Math.abs(e.kbx) > 1 || Math.abs(e.kby) > 1) { moveCircle(e, e.kbx * DT, e.kby * DT, T.r); e.kbx *= 0.82; e.kby *= 0.82; }
+    if (e.burn) { // set alight by a Mage's fireball
+      e.burn.t -= DT; e.burn.tk -= DT;
+      if (e.burn.tk <= 0) { e.burn.tk += BURN_TICK; hurtEnemy(e, e.burn.dmg, e.burn.owner, 0, 0, false); }
+      if (e.burn.t <= 0 || e.frozen > 0) e.burn = null;
+      if (!e.alive) continue;
+    }
     if (e.frozen > 0) { e.frozen -= DT; e.wind = 0; e.charge = null; if (e.awake) awakeList.push(e); continue; } // frost nova: no moving, no attacking
     if (e.stun > 0) { e.stun -= DT; if (e.awake) awakeList.push(e); continue; } // a Boar that hit a wall
     if (e.charge) { // mid-charge: a straight line at speed, ended by a wall (stun), a player (hit) or running out of time
@@ -1075,12 +1184,14 @@ function updateEnemies() {
       if (!e.awake) continue;
     }
     const tx = Math.floor(e.x / TILE), ty = Math.floor(e.y / TILE);
-    let tgt = null, tv = 1e9;
+    let tgt = null, tv = 1e9, lost = false;
     for (const p of alivePlayers) {
+      if (p.stealth > 0 && Math.hypot(p.x - e.x, p.y - e.y) > (e.type === BOSS ? STEALTH_SEE_BOSS : STEALTH_SEE) * TILE) { lost = true; continue; } // hidden: out of sight, out of mind
       const f = game.fields.get(p.id);
       const v = f ? f[ty * W + tx] : -1;
       if (v >= 0 && v < tv) { tv = v; tgt = p; }
     }
+    if (!tgt && lost) { e.wind = 0; e.charge = null; awakeList.push(e); continue; } // lost track of everyone: stands about until someone shows up
     if (!tgt) { e.awake = false; e.wind = 0; continue; }
     if (!(e.wind > 0 && (T.shot || T.charge))) e.a = Math.atan2(tgt.y - e.y, tgt.x - e.x); // shooters and chargers commit to their aim when the wind-up starts
     e.cd = Math.max(0, e.cd - DT);
@@ -1213,19 +1324,19 @@ function broadcastState() {
     return false;
   };
   const ps = [...players.values()].map((p) => [p.id, r1(p.x), r1(p.y), r2(p.a), p.hp, maxHp(p), p.state, p.cls,
-    r2(p.abcd / abMax(p)), r2(p.rev), p.bombs, p.stealth > 0 ? 1 : 0]);
+    r2(p.abcd / abMax(p)), r2(p.rev), p.bombs, p.stealth > 0 ? 1 : 0, p.qte ? r2(p.qte.t / QTE_DUR) : -1, p.elem || 0]);
   const es = [];
   for (const e of game.enemies) {
     if (!visible(e.x, e.y)) continue;
     const T = ETYPES[e.type];
-    es.push([e.id, e.type, r1(e.x), r1(e.y), e.hp, e.maxhp, r2(e.a), r2(e.wind > 0 ? 1 - e.wind / T.wind : 0), e.awake ? 1 : 0, e.frozen > 0 ? 1 : 0, e.stun > 0 ? 1 : e.charge ? 2 : 0]);
+    es.push([e.id, e.type, r1(e.x), r1(e.y), e.hp, e.maxhp, r2(e.a), r2(e.wind > 0 ? 1 - e.wind / T.wind : 0), e.awake ? 1 : 0, e.frozen > 0 ? 1 : 0, e.stun > 0 ? 1 : e.charge ? 2 : 0, e.burn ? 1 : 0]);
   }
   const eb = [];
   for (const s of game.eshots) if (visible(s.x, s.y)) eb.push([r1(s.x), r1(s.y), r2(s.a), s.kind]);
   const ls = [];
   for (const l of game.loot) if (visible(l.x, l.y)) ls.push(l.kind === 3 ? [3, r1(l.x), r1(l.y), l.v] : [l.kind, r1(l.x), r1(l.y)]);
   const ar = [];
-  for (const b of game.arrows) if (visible(b.x, b.y)) ar.push([r1(b.x), r1(b.y), r2(b.a), b.bolt ? 1 : 0]);
+  for (const b of game.arrows) if (visible(b.x, b.y)) ar.push([r1(b.x), r1(b.y), r2(b.a), b.fire ? 2 : b.bolt ? 1 : 0]);
   const bm = [];
   for (const b of game.bombs) if (visible(b.x, b.y)) bm.push([r1(b.x), r1(b.y), r2(b.fuse)]);
   const st = game.stairs;
@@ -1334,7 +1445,7 @@ function onMessage(client, text) {
     const p = {
       id: nextPid++, client, name: cleanName(m.name), cls,
       x: 0, y: 0, a: 0, hp: 1, state: 0, cd: 0, abcd: 0, hurt: 0, invuln: 0, downT: 0, rev: 0,
-      up: newUps(), relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
+      up: newUps(), relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
       input: { mx: 0, my: 0, a: 0, f: 0, ab: 0 },
     };
     p.hp = maxHp(p);
@@ -1403,7 +1514,8 @@ function onMessage(client, text) {
     if (Number.isFinite(a)) p.input.a = a;
     p.input.f = m.f ? 1 : 0;
     p.input.ab = m.ab ? 1 : 0;
-  }
+    if (m.ab) p.abTap = 1; // latched until the next tick, so a quick tap is not lost between two input packets
+  } else if (m.t === 'qte') qtePress(p, Number(m.q));
 }
 
 function pinsMsg() { return { t: 'pins', l: game.pins.map((q) => [q.id, q.pid, q.e, Math.round(q.x), Math.round(q.y)]) }; }
