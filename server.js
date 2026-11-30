@@ -21,12 +21,12 @@ const VIS = 8 * TILE;
 const VIS2 = VIS * VIS;
 
 const CLASSES = [
-  { id: 'warrior', name: 'Warrior', hp: 140, spd: 120, dmg: 28, range: 40, arc: 1.75, cd: 0.5, kb: 130, abcd: 7 },   // sword + whirlwind
-  { id: 'rogue', name: 'Rogue', hp: 90, spd: 150, dmg: 14, range: 30, arc: 1.2, cd: 0.22, kb: 50, abcd: 6 },        // dagger + shadowstep (dash that rolls Stealth)
-  { id: 'cleric', name: 'Cleric', hp: 110, spd: 125, dmg: 18, range: 36, arc: 1.6, cd: 0.45, kb: 80, abcd: 9 },     // mace + healing pulse
-  { id: 'ranger', name: 'Ranger', hp: 95, spd: 130, dmg: 18, range: 0, arc: 0, cd: 0.45, kb: 60, abcd: 6, ranged: true }, // bow + volley
-  { id: 'lancer', name: 'Lancer', hp: 120, spd: 122, dmg: 24, range: 58, arc: 0.5, cd: 0.55, kb: 90, abcd: 6 },        // long spear + piercing lunge
-  { id: 'mage', name: 'Mage', hp: 80, spd: 125, dmg: 22, range: 0, arc: 0, cd: 0.7, kb: 40, abcd: 6, ranged: true, bolt: true }, // arcane bolt + fire / lightning / ice cycle
+  { id: 'warrior', name: 'Warrior', hp: 140, spd: 120, dmg: 28, range: 40, arc: 1.75, cd: 0.5, kb: 130, abcd: 7, cd2: 1.8 },   // sword + whirlwind
+  { id: 'rogue', name: 'Rogue', hp: 90, spd: 150, dmg: 14, range: 30, arc: 1.2, cd: 0.22, kb: 50, abcd: 6, cd2: 1.1 },        // dagger + shadowstep (dash that rolls Stealth)
+  { id: 'cleric', name: 'Cleric', hp: 110, spd: 125, dmg: 18, range: 36, arc: 1.6, cd: 0.45, kb: 80, abcd: 9, cd2: 1.5 },     // mace + healing pulse
+  { id: 'ranger', name: 'Ranger', hp: 95, spd: 130, dmg: 18, range: 0, arc: 0, cd: 0.45, kb: 60, abcd: 6, cd2: 1.3, ranged: true }, // bow + volley
+  { id: 'lancer', name: 'Lancer', hp: 120, spd: 122, dmg: 24, range: 58, arc: 0.5, cd: 0.55, kb: 90, abcd: 6, cd2: 5.5 },        // long spear + piercing lunge
+  { id: 'mage', name: 'Mage', hp: 80, spd: 125, dmg: 22, range: 0, arc: 0, cd: 0.7, kb: 40, abcd: 6, cd2: 3.0, ranged: true, bolt: true }, // arcane bolt + fire / lightning / ice cycle
 ];
 const CLS_LANCER = 4, CLS_MAGE = 5;
 // Lancer's lunge: a piercing charge that goes further for every enemy it hits
@@ -40,6 +40,16 @@ const ZAP_RANGE = 300, ZAP_CONE = 0.75, ZAP_JUMP = 150, ZAP_JUMPS = 4, ZAP_STUN 
 const ELEMENTS = ['Fireball', 'Chain Lightning', 'Frost Nova'];
 // Cleric prayer (a timing minigame): a ring closes on a target; press the ability key again when it lines up. All times are fractions of QTE_DUR.
 const QTE_DUR = 1.2, QTE_AT = 0.75, QTE_PERFECT = 0.09, QTE_GOOD = 0.2;
+// Secondary attacks (Q / middle-click). Every class has its own cooldown (CLASSES[].cd2), longer than its primary attack. Damage factors are multiples of the class's base damage.
+const BASH_RANGE = 38, BASH_ARC = 1.5, BASH_KB = 380, BASH_DMG = 0.5;            // Warrior: shield bash, big knockback and little damage
+const DAGGER_SPD = 540, DAGGER_LIFE = 0.62, DAGGER_DMG = 1.5;                      // Rogue: thrown dagger, about an arrow's reach
+const HOLY_SPD = 360, HOLY_LIFE = 0.85, HOLY_DMG = 1.1, HOLY_HEAL = 16, HOLY_HEAL_LVL = 2; // Cleric: holy bolt, heals hurt allies it touches, damages enemies
+const SLASH_RANGE = 36, SLASH_ARC = 1.7, SLASH_DMG = 0.9, LODGE_DMG = 0.55, LODGE_MAX = 6, LODGE_TIME = 8; // Ranger: short sword, plus damage for every lodged arrow it pulls out
+const FLASK_RANGE = 175, FLASK_TIME = 0.5, FLASK_DMG = 0.7, POOL_R = 52, POOL_TIME = 4.5, POOL_TICK = 0.5, POOL_DMG = 0.4, POOL_BURN = 1.4; // Lancer: molotov leaves a pool of fire (POOL_R is mirrored in the client)
+const FLAME_TIME = 0.8, FLAME_RANGE = 120, FLAME_ARC = 0.64, FLAME_DMG = 0.55;     // Mage with fire: a flamethrower (damage every 0.2 s)
+const BLAST_RANGE = 320, BLAST_DMG = 1.2, BLAST_STUN = 0.35;                       // Mage with lightning: a hitscan bolt through everything in a line
+const ICICLES = 5, ICICLE_SPD = 520, ICICLE_LIFE = 0.45, ICICLE_DMG = 0.5, CHILL_HITS = 3; // Mage with ice: a spray of icicles; three hits freeze
+const MAGE_CD2 = [3.5, 2.5, 3.0];                                                  // the Mage's secondary cooldown depends on the element
 // Hidden players (Stealth) are ignored by awake monsters farther away than this (tiles); bosses see further
 const STEALTH_SEE = 3, STEALTH_SEE_BOSS = 5;
 // DnD-style ability modifiers per class (index matches CLASSES) and the checks each class is trained in
@@ -71,11 +81,11 @@ const RELICS = [
   { id: 'wafer', name: 'The Wafer', ic: 'W', col: '#e8d8a8', desc: 'You take 25% less damage from everything.' },
   { id: 'fangs', name: 'Vampire Fangs', ic: 'V', col: '#d01c48', desc: 'Heal 3 HP every time you land a killing blow.' },
   { id: 'bag', name: 'Bomb Bag', ic: 'B', col: '#ffb15a', desc: 'Carry 4 more bombs, and get 2 right now.' },
-  { id: 'midas', name: 'Midas Touch', ic: '$', col: '#ffe066', desc: 'Gold you pick up is worth 50% more.' },
+  { id: 'midas', name: 'Midas Touch', ic: '$', col: '#ffe066', desc: 'Gold you pick up is worth 50% more.', locked: 'shop' },
   { id: 'hanger', name: 'Wire Coat Hanger', ic: 'H', col: '#b8c4d8', desc: 'Your attacks are 15% faster.' },
   { id: 'cat', name: 'Dead Cat', ic: 'C', col: '#9a8cff', desc: 'Survive one killing blow with half your health. Then the cat is gone.' },
   { id: 'dice', name: 'Loaded Dice', ic: 'D', col: '#ffffff', desc: 'A natural 1 on a check is rerolled once.' },
-  { id: 'sale', name: 'Steam Sale', ic: '%', col: '#5be37d', desc: 'Everything in the shop costs 25% less for you.' },
+  { id: 'sale', name: 'Steam Sale', ic: '%', col: '#5be37d', desc: 'Everything in the shop costs 25% less for you.', locked: 'shop' },
   { id: 'thorns', name: 'Spiked Collar', ic: 'T', col: '#c9ccd8', desc: 'Enemies that hurt you in melee take 60% of that damage back.' },
   { id: 'cannon', name: 'Glass Cannon', ic: 'G', col: '#8be9ff', desc: '+45% damage, but 30 less max HP.' },
   { id: 'clover', name: 'Four-Leaf Clover', ic: 'L', col: '#6ee77a', desc: 'Every check rolls twice and keeps the better roll.' },
@@ -98,8 +108,8 @@ const ETYPES = [
   { n: 'Skeleton', hp: 50, spd: 85, dmg: 14, r: 9, reach: 30, wind: 0.45, cd: 1.0, xp: 8, gold: [2, 5], aggro: 6 },
   { n: 'Bat', hp: 18, spd: 135, dmg: 6, r: 7, reach: 20, wind: 0.2, cd: 0.7, xp: 5, gold: [1, 2], aggro: 8, flit: 1 },
   { n: 'Orc', hp: 120, spd: 70, dmg: 26, r: 12, reach: 38, wind: 0.6, cd: 1.5, xp: 18, gold: [5, 10], aggro: 6 },
-  { n: 'Warden', hp: 600, spd: 75, dmg: 35, r: 18, reach: 64, wind: 0.7, cd: 1.6, xp: 80, gold: [40, 60], aggro: 9 },
-  { n: 'Shopkeeper', hp: 260, spd: 90, dmg: 24, r: 11, reach: 34, wind: 0.5, cd: 1.1, xp: 40, gold: [30, 45], aggro: 99 }, // only appears when a haggle goes badly
+  { n: 'Warden', hp: 600, spd: 75, dmg: 35, r: 18, reach: 64, wind: 0.7, cd: 1.6, xp: 80, gold: [40, 60], aggro: 9, boss: 1, brain: 'warden' },
+  { n: 'Shopkeeper', hp: 560, spd: 98, dmg: 28, r: 11, reach: 36, wind: 0.45, cd: 1.0, xp: 90, gold: [40, 60], aggro: 99, tough: 1, brain: 'shop' }, // only appears when a haggle goes badly (or you pick the fight)
   // ---- special behaviours (indices 6+; the first six are fixed because the client and the Warden/shopkeeper logic use them) ----
   // shot: fires a projectile after its wind-up, aimed where you stood when the wind-up began. range/keep (tiles): the distance it likes to shoot from, and the distance it backs off to.
   { n: 'Skeleton Archer', hp: 38, spd: 72, dmg: 11, r: 9, reach: 0, wind: 0.65, cd: 2.0, xp: 10, gold: [3, 6], aggro: 8, shot: { spd: 250, life: 1.5, r: 3, kind: 0 }, range: 7, keep: 3.5 },
@@ -111,9 +121,16 @@ const ETYPES = [
   { n: 'Blob', hp: 110, spd: 42, dmg: 14, r: 14, reach: 34, wind: 0.6, cd: 1.4, xp: 14, gold: [3, 7], aggro: 5, split: 2 },
   // summon: calls skeletons (up to SUMMON_CAP alive at once) and keeps its distance. They crumble when it dies and pay nothing.
   { n: 'Necromancer', hp: 80, spd: 66, dmg: 0, r: 10, reach: 0, wind: 1.0, cd: 6, xp: 26, gold: [10, 18], aggro: 8, summon: 2, range: 7, keep: 4.5 },
+  // ---- floor bosses (boss: 1 opens the stairs when it falls; brain: its special attacks, see BRAINS) ----
+  { n: 'Slime King', hp: 520, spd: 48, dmg: 30, r: 22, reach: 50, wind: 0.8, cd: 1.8, xp: 90, gold: [45, 65], aggro: 9, boss: 1, brain: 'king' },
+  { n: 'Gorehorn', hp: 560, spd: 80, dmg: 34, r: 17, reach: 52, wind: 0.7, cd: 1.5, xp: 95, gold: [45, 65], aggro: 9, boss: 1, brain: 'bull', charge: { spd: 390, from: 8.5, time: 0.85, sw: 2.4 } },
+  { n: 'Lich', hp: 430, spd: 66, dmg: 20, r: 12, reach: 0, wind: 0.6, cd: 1.4, xp: 95, gold: [50, 70], aggro: 10, boss: 1, brain: 'lich', shot: { spd: 210, life: 1.8, r: 4, kind: 1 }, range: 8, keep: 4 },
 ];
 const BOSS = 4, SHOPKEEPER = 5, SUMMON_CAP = 4;
-const TELE = (T) => (T.shot ? 1 : T.charge ? 2 : T.summon ? 3 : 0); // how the client draws the wind-up: ring / aim line / charge lane / summoning circle
+const BOSS_TYPES = [4, 12, 13, 14]; // Warden, Slime King, Gorehorn, Lich
+const isFloorBoss = (e) => !!ETYPES[e.type].boss;
+const resists = (e) => !!(ETYPES[e.type].boss || ETYPES[e.type].tough); // bosses and the shopkeeper shrug off most stuns, freezes and knockback
+const TELE = (T) => (T.tele != null ? T.tele : T.shot ? 1 : T.charge ? 2 : T.summon ? 3 : 0); // how the client draws the wind-up: ring / aim line / charge lane / summoning circle
 
 // ---------- checks ----------
 // d20 + ability modifier (+ proficiency bonus if your class is trained) against a difficulty class. A natural 20 always
@@ -255,7 +272,7 @@ const players = new Map();
 let nextPid = 1;
 const game = {
   grid: null, W: 0, H: 0, depth: 0, rooms: [], stairs: null,
-  enemies: [], loot: [], arrows: [], eshots: [], bombs: [], secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
+  enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], bossAt: {}, lastBoss: 0, secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
   phase: 'play', timer: 0, trans: '', msg: '',
   level: 1, xp: 0, events: [], tickN: 0,
 };
@@ -460,9 +477,17 @@ function placeRocks(spawnRoom, bossRoom, shopRoom) {
   }
 }
 
+// Floor 1 is always the Warden. After that each floor gets a random boss that is not the one you just beat; retrying a floor keeps its boss.
+function pickBossType(depth) {
+  if (game.bossAt[depth] != null) return game.bossAt[depth];
+  const pool = BOSS_TYPES.filter((b) => b !== game.lastBoss);
+  const t = depth <= 1 ? BOSS : pool[rnd(pool.length)];
+  game.bossAt[depth] = t; game.lastBoss = t;
+  return t;
+}
 function startFloor(depth, fullHeal) {
   const d = genDungeon(depth);
-  Object.assign(game, { grid: d.g, W: d.W, H: d.H, rooms: d.rooms, depth, enemies: [], loot: [], arrows: [], eshots: [], bombs: [], secrets: [], hints: [], pings: [], pins: [], events: [], phase: 'play', timer: 0, msg: '' });
+  Object.assign(game, { grid: d.g, W: d.W, H: d.H, rooms: d.rooms, depth, enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], secrets: [], hints: [], pings: [], pins: [], events: [], phase: 'play', timer: 0, msg: '' });
   game.fields.clear();
   const np = Math.max(1, players.size);
   const spawnRoom = d.rooms[0];
@@ -486,7 +511,7 @@ function startFloor(depth, fullHeal) {
     if (room === spawnRoom || room === shopRoom) continue;
     if (room === sr) {
       const c = { x: (sr.cx + 0.5) * TILE, y: (sr.cy + 1.5) * TILE };
-      game.enemies.push(makeEnemy(BOSS, c.x, c.y, np));
+      game.enemies.push(makeEnemy(pickBossType(depth), c.x, c.y, np));
       const minions = 2 + (np >> 1);
       for (let i = 0; i < minions; i++) { const p = roomPoint(room); game.enemies.push(makeEnemy(Math.random() < 0.5 ? 1 : 2, p.x, p.y, np)); }
       continue;
@@ -530,7 +555,7 @@ function placePlayer(p, fullHeal, spawnRoom) {
   if (fullHeal) p.hp = mh;
   else if (p.state !== 0) p.hp = Math.round(mh * 0.5);
   else p.hp = Math.min(mh, p.hp + Math.round(mh * 0.35));
-  p.state = 0; p.dash = null; p.lunge = null; p.kbx = p.kby = 0; p.invuln = 2; p.cd = 0; p.rev = 0; p.qte = null;
+  p.state = 0; p.dash = null; p.lunge = null; p.kbx = p.kby = 0; p.invuln = 2; p.cd = 0; p.cd2 = 0; p.rev = 0; p.qte = null; p.flame = null;
 }
 
 function floorMsg() {
@@ -598,19 +623,19 @@ function hurtEnemy(e, amt, p, kb, ang, crit) {
   if (!e.alive) return;
   amt = Math.max(1, Math.round(amt));
   e.hp -= amt;
-  const k = e.type === BOSS ? kb * 0.25 : kb;
+  const k = resists(e) ? kb * 0.25 : kb;
   e.kbx += Math.cos(ang) * k; e.kby += Math.sin(ang) * k;
   wake(e);
   p.dmgDone += amt;
   ev({ k: 'dmg', x: r1(e.x), y: r1(e.y - 10), v: amt, t: 0, c: crit ? 1 : 0 });
-  if (e.hp > 0 && hasRelic(p, 'frost') && e.type !== BOSS && Math.random() < 0.12) e.frozen = 1.5; // Frostbite
+  if (e.hp > 0 && hasRelic(p, 'frost') && !resists(e) && Math.random() < 0.12) e.frozen = 1.5; // Frostbite
   if (e.hp <= 0) killEnemy(e, p);
 }
 
 function killEnemy(e, p) {
   e.alive = false;
   const T = ETYPES[e.type];
-  if (T.summon) for (const o of game.enemies) if (o.alive && o.owner === e.id) { o.alive = false; ev({ k: 'ring', x: r1(o.x), y: r1(o.y), r: 22, c: '#b070ff' }); } // its skeletons crumble with it
+  if (T.summon || T.brain) for (const o of game.enemies) if (o.alive && o.owner === e.id) { o.alive = false; ev({ k: 'ring', x: r1(o.x), y: r1(o.y), r: 22, c: '#b070ff' }); } // its skeletons crumble with it
   if (e.summoned) { ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 14, c: '#b070ff' }); return; } // raised minions give no kills, gold, xp or drops
   p.kills++;
   if (hasRelic(p, 'fangs') && p.state === 0 && p.hp < maxHp(p)) {
@@ -620,8 +645,8 @@ function killEnemy(e, p) {
   game.loot.push({ kind: 0, x: e.x, y: e.y, v: rr(T.gold[0], T.gold[1]) * game.depth });
   if (e.type === 3 && Math.random() < 0.05 && dropRelic(e.x, e.y - 12)) ev({ k: 'msg', text: 'The orc was carrying a relic!' });
   const sc = hasRelic(p, 'scav');
-  if (Math.random() < (e.type === BOSS ? 1 : sc ? 0.32 : 0.15)) game.loot.push({ kind: 1, x: e.x + 8, y: e.y + 4, v: 35 });
-  if (Math.random() < (e.type === BOSS ? 1 : sc ? 0.2 : 0.08)) game.loot.push({ kind: 2, x: e.x - 8, y: e.y + 4, v: 1 });
+  if (Math.random() < (isFloorBoss(e) ? 1 : sc ? 0.32 : 0.15)) game.loot.push({ kind: 1, x: e.x + 8, y: e.y + 4, v: 35 });
+  if (Math.random() < (isFloorBoss(e) ? 1 : sc ? 0.2 : 0.08)) game.loot.push({ kind: 2, x: e.x - 8, y: e.y + 4, v: 1 });
   if (T.split) { // a Blob bursts into slimes
     for (let i = 0; i < T.split; i++) {
       const a = (i / T.split) * 6.283 + Math.random(), sx = e.x + Math.cos(a) * 11, sy = e.y + Math.sin(a) * 11, ok = !circleHitsWall(sx, sy, 9);
@@ -632,16 +657,18 @@ function killEnemy(e, p) {
   if (e.type === SHOPKEEPER) {
     game.shop.state = 2;
     game.loot.push({ kind: 0, x: e.x + 10, y: e.y, v: 60 * game.depth }, { kind: 2, x: e.x, y: e.y + 10, v: 2 }, { kind: 1, x: e.x, y: e.y - 10, v: 60 });
-    dropRelic(e.x - 12, e.y);
+    // His stash holds the two relics nothing else drops. If both are already taken he leaves an ordinary relic instead.
+    const got = [dropLockedRelic(e.x - 16, e.y - 8, 'sale'), dropLockedRelic(e.x + 16, e.y - 8, 'midas')].filter(Boolean);
+    if (!got.length) dropRelic(e.x - 12, e.y);
     ev({ k: 'banner', text: 'The shopkeeper is dead!' });
-    ev({ k: 'msg', text: 'The stall is ransacked — grab the loot he was hiding.' });
+    ev({ k: 'msg', text: got.length ? `The stall is ransacked. His stash held: ${got.join(' and ')}!` : 'The stall is ransacked: grab the loot he was hiding.' });
   }
-  if (e.type === BOSS) {
+  if (T.boss) {
     for (let i = 0; i < 2; i++) game.loot.push({ kind: 1, x: e.x + rr(-24, 24), y: e.y + rr(-24, 24), v: 35 });
     game.stairs.open = true;
-    if (dropRelic(e.x, e.y - 26)) ev({ k: 'msg', text: 'The Warden dropped a relic! Grab it before you descend.' });
-    ev({ k: 'msg', text: 'The Warden falls! The stairs are open — gather your party.' });
-    ev({ k: 'banner', text: 'The Warden is defeated — find the stairs!' });
+    if (dropRelic(e.x, e.y - 26)) ev({ k: 'msg', text: `The ${T.n} dropped a relic! Grab it before you descend.` });
+    ev({ k: 'msg', text: `The ${T.n} falls! The stairs are open: gather your party.` });
+    ev({ k: 'banner', text: `The ${T.n} is defeated: find the stairs!` });
   }
   game.xp += T.xp;
   let leveled = false;
@@ -666,7 +693,7 @@ function wake(e) {
 }
 
 // melee sweep. full = 360 degrees. Hits enemies, and (friendly fire) teammates.
-function meleeHit(p, range, arc, dmg, kb, full, crit) {
+function meleeHit(p, range, arc, dmg, kb, full, crit, bonus) { // bonus(e): extra damage against one enemy
   for (const e of game.enemies) {
     if (!e.alive) continue;
     const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy);
@@ -674,7 +701,7 @@ function meleeHit(p, range, arc, dmg, kb, full, crit) {
     if (d > range + T.r) continue;
     const ang = Math.atan2(dy, dx);
     if (!full && d > T.r + 6 && Math.abs(angDiff(ang, p.a)) > arc / 2) continue;
-    hurtEnemy(e, dmg, p, kb, ang, crit);
+    hurtEnemy(e, dmg + (bonus ? bonus(e) : 0), p, kb, ang, crit);
   }
   if (FRIENDLY_FIRE) {
     for (const q of players.values()) {
@@ -698,6 +725,104 @@ function basicAttack(p) {
   const crit = p.cls === 1 && Math.random() < 0.2;
   meleeHit(p, c.range, c.arc, c.dmg * pdm(p) * (crit ? 2 : 1) * sm, c.kb, false, crit);
   ev({ k: 'swing', x: r1(p.x), y: r1(p.y), a: r2(p.a), r: c.range, arc: c.arc, c: p.cls });
+}
+
+// ---------- secondary attacks ----------
+function shot(p, a, o) { // a projectile leaving the player (the same list the Ranger's arrows live in)
+  let x = p.x + Math.cos(a) * 12, y = p.y + Math.sin(a) * 12;
+  if (wallAt(x, y)) { x = p.x; y = p.y; }
+  const b = { x, y, a, owner: p, ...o }; game.arrows.push(b); return b;
+}
+function lodge(e, p) { if (!e.lodged) e.lodged = {}; e.lodged[p.id] = Math.min(LODGE_MAX, (e.lodged[p.id] || 0) + 1); e.lodgedT = LODGE_TIME; }
+const lodgedOf = (e, p) => (e.lodged && e.lodged[p.id]) || 0;
+function secondaryAttack(p) {
+  const c = CLASSES[p.cls], cs = Math.cos(p.a), sn = Math.sin(p.a), el = p.elem || 0;
+  p.cd2max = (p.cls === CLS_MAGE ? MAGE_CD2[el] : c.cd2) * Math.pow(0.92, p.up.atk) * (hasRelic(p, 'hanger') ? 0.85 : 1);
+  p.cd2 = p.cd2max; p.cd = Math.max(p.cd, 0.3); // a short recovery for the primary attack too
+  let sm = 1; if (p.cls === 2) { p.stealth = 0; p.sneakMul = 1; } else sm = takeSneak(p); // the holy bolt is loud but is not a sneak attack
+  const dm = pdm(p) * sm, X = r1(p.x), Y = r1(p.y);
+  if (p.cls === 0) { // shield bash
+    meleeHit(p, BASH_RANGE, BASH_ARC, c.dmg * BASH_DMG * dm, BASH_KB, false, false);
+    ev({ k: 'bash', x: X, y: Y, a: r2(p.a), r: BASH_RANGE });
+  } else if (p.cls === 1) { // dagger toss
+    const crit = Math.random() < 0.2;
+    shot(p, p.a, { dmg: c.dmg * DAGGER_DMG * dm * (crit ? 2 : 1), crit, life: DAGGER_LIFE, spd: DAGGER_SPD, kind: 3 });
+  } else if (p.cls === 2) { // holy bolt
+    shot(p, p.a, { dmg: c.dmg * HOLY_DMG * dm, life: HOLY_LIFE, spd: HOLY_SPD, holy: true, kind: 4, heal: Math.round(HOLY_HEAL + HOLY_HEAL_LVL * game.level) });
+  } else if (p.cls === 3) { // short sword: pulls every one of your arrows out of what it hits, for extra damage each
+    meleeHit(p, SLASH_RANGE, SLASH_ARC, c.dmg * SLASH_DMG * dm, 90, false, false, (e) => {
+      const n = lodgedOf(e, p); if (!n) return 0;
+      e.lodged[p.id] = 0; ev({ k: 'dislodge', x: r1(e.x), y: r1(e.y), n });
+      return n * c.dmg * LODGE_DMG * dm;
+    });
+    ev({ k: 'swing', x: X, y: Y, a: r2(p.a), r: SLASH_RANGE, arc: SLASH_ARC, c: 3 });
+  } else if (p.cls === CLS_LANCER) { // molotov: lobbed ahead, shatters into a pool of fire
+    let tx = p.x, ty = p.y;
+    for (let d = 6; d <= FLASK_RANGE; d += 6) { const nx = p.x + cs * d, ny = p.y + sn * d; if (wallAt(nx, ny)) break; tx = nx; ty = ny; }
+    game.flasks.push({ x: p.x, y: p.y, sx: p.x, sy: p.y, tx, ty, t: 0, owner: p, dmg: c.dmg * dm });
+  } else if (el === 0) { // flamethrower: a short channel (see updatePlayers / flameTick)
+    p.flame = { t: FLAME_TIME, tk: 0, n: 0, dm };
+  } else if (el === 1) { // lightning blast: hits everything along a line instantly
+    lightningBlast(p, c.dmg * BLAST_DMG * dm);
+  } else { // icicle spray
+    for (let i = -2; i <= 2; i++) shot(p, p.a + i * 0.14, { dmg: c.dmg * ICICLE_DMG * dm, life: ICICLE_LIFE, spd: ICICLE_SPD, ice: true, kind: 5 });
+  }
+}
+function flameTick(p) {
+  const c = CLASSES[p.cls], F = p.flame;
+  ev({ k: 'flame', x: r1(p.x), y: r1(p.y), a: r2(p.a), r: FLAME_RANGE });
+  if (F.n++ % 2) return; // the flames are drawn every 0.1 s but burn every 0.2 s
+  for (const e of game.enemies) {
+    if (!e.alive) continue;
+    const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy), T = ETYPES[e.type];
+    if (d > FLAME_RANGE + T.r) continue;
+    const ang = Math.atan2(dy, dx);
+    if (d > T.r + 8 && Math.abs(angDiff(ang, p.a)) > FLAME_ARC / 2) continue;
+    if (!los(p.x, p.y, e.x, e.y)) continue;
+    hurtEnemy(e, c.dmg * FLAME_DMG * F.dm, p, 30, ang, false);
+    ignite(e, c.dmg * 0.3 * F.dm, BURN_TIME, p);
+  }
+}
+function lightningBlast(p, dmg) {
+  const cs = Math.cos(p.a), sn = Math.sin(p.a); let len = 0;
+  for (let d = 6; d <= BLAST_RANGE; d += 6) { if (wallAt(p.x + cs * d, p.y + sn * d)) break; len = d; } // walls stop the bolt
+  for (const e of game.enemies) {
+    if (!e.alive) continue;
+    const T = ETYPES[e.type], rx = e.x - p.x, ry = e.y - p.y, t = rx * cs + ry * sn;
+    if (t < -T.r || t > len + T.r || Math.abs(rx * sn - ry * cs) > T.r + 6) continue;
+    hurtEnemy(e, dmg, p, 40, p.a, false);
+    if (e.alive && !resists(e)) { e.stun = Math.max(e.stun || 0, BLAST_STUN); e.wind = 0; e.charge = null; }
+  }
+  ev({ k: 'zap', pts: [[r1(p.x + cs * 8), r1(p.y + sn * 8)], [r1(p.x + cs * len), r1(p.y + sn * len)]] });
+}
+// Lancer's molotov in flight, and the pools of fire it leaves
+function updateFlasks() {
+  if (!game.flasks.length && !game.pools.length) return;
+  const keep = [];
+  for (const f of game.flasks) {
+    f.t += DT; const u = Math.min(1, f.t / FLASK_TIME); f.x = f.sx + (f.tx - f.sx) * u; f.y = f.sy + (f.ty - f.sy) * u; f.u = u;
+    if (u < 1) { keep.push(f); continue; }
+    ev({ k: 'shatter', x: r1(f.tx), y: r1(f.ty), r: POOL_R });
+    for (const e of game.enemies) {
+      const d = Math.hypot(e.x - f.tx, e.y - f.ty);
+      if (!e.alive || d > POOL_R + ETYPES[e.type].r || !los(f.tx, f.ty, e.x, e.y)) continue;
+      hurtEnemy(e, f.dmg * FLASK_DMG, f.owner, 70, Math.atan2(e.y - f.ty, e.x - f.tx), false);
+      ignite(e, f.dmg * POOL_DMG, POOL_BURN, f.owner);
+    }
+    game.pools.push({ x: f.tx, y: f.ty, r: POOL_R, t: POOL_TIME, max: POOL_TIME, tk: 0, owner: f.owner, dmg: f.dmg * POOL_DMG });
+  }
+  game.flasks = keep;
+  const live = [];
+  for (const q of game.pools) {
+    q.t -= DT; q.tk -= DT;
+    if (q.t <= 0) continue;
+    if (q.tk <= 0) { // everything standing in the fire keeps burning
+      q.tk += POOL_TICK;
+      for (const e of game.enemies) if (e.alive && Math.hypot(e.x - q.x, e.y - q.y) <= q.r + ETYPES[e.type].r) ignite(e, q.dmg, POOL_BURN, q.owner);
+    }
+    live.push(q);
+  }
+  game.pools = live;
 }
 
 function useAbility(p) {
@@ -729,8 +854,9 @@ function useAbility(p) {
       meleeHit(p, NOVA_R, 0, c.dmg * 0.9 * dm, 70, true, false);
       for (const e of game.enemies) {
         if (!e.alive || Math.hypot(e.x - p.x, e.y - p.y) > NOVA_R + ETYPES[e.type].r) continue;
-        e.frozen = e.type === BOSS ? 1 : NOVA_FREEZE; e.burn = null; // ice puts out fire
+        e.frozen = resists(e) ? 1 : NOVA_FREEZE; e.burn = null; // ice puts out fire
       }
+      game.pools = game.pools.filter((q) => Math.hypot(q.x - p.x, q.y - p.y) > NOVA_R); // and it puts out fire pools
       ev({ k: 'nova', x: r1(p.x), y: r1(p.y), r: NOVA_R });
     }
     p.elem = (el + 1) % 3;
@@ -787,7 +913,7 @@ function chainLightning(p, dmg) {
     hit.add(cur.id); pts.push([r1(cur.x), r1(cur.y)]);
     const from = { x: cur.x, y: cur.y };
     hurtEnemy(cur, amt, p, 40, Math.atan2(cur.y - pts[pts.length - 2][1], cur.x - pts[pts.length - 2][0]), false);
-    if (cur.alive && cur.type !== BOSS) { cur.stun = Math.max(cur.stun || 0, ZAP_STUN); cur.wind = 0; cur.charge = null; } // shocked: interrupts what it was doing
+    if (cur.alive && !resists(cur)) { cur.stun = Math.max(cur.stun || 0, ZAP_STUN); cur.wind = 0; cur.charge = null; } // shocked: interrupts what it was doing
     amt *= 0.8;
     let nx = null, nd = 1e9;
     for (const e of game.enemies) {
@@ -800,6 +926,12 @@ function chainLightning(p, dmg) {
   ev({ k: 'zap', pts });
   return true;
 }
+// Set an enemy alight (or keep it burning: the longer time and the stronger burn win). Ice puts fires out.
+function ignite(e, dmg, time, owner) {
+  if (!e.alive || e.frozen > 0) return;
+  if (!e.burn) e.burn = { t: time, tk: BURN_TICK, dmg, owner };
+  else { e.burn.t = Math.max(e.burn.t, time); if (dmg >= e.burn.dmg) { e.burn.dmg = dmg; e.burn.owner = owner; } }
+}
 // A fireball bursts: damage that falls off with distance, then everything in the blast burns
 function explodeFire(b, x, y) {
   ev({ k: 'blast', x: r1(x), y: r1(y), r: FIRE_R });
@@ -809,7 +941,7 @@ function explodeFire(b, x, y) {
     if (d > FIRE_R + T.r) continue;
     const ang = Math.atan2(e.y - y, e.x - x), dm = b.dmg * (1 - 0.4 * Math.min(1, d / (FIRE_R + T.r)));
     hurtEnemy(e, dm, b.owner, 90, ang, false);
-    if (e.alive && !(e.frozen > 0)) e.burn = { t: BURN_TIME, tk: BURN_TICK, dmg: b.burn, owner: b.owner };
+    ignite(e, b.burn, BURN_TIME, b.owner);
   }
 }
 
@@ -835,7 +967,12 @@ function updateArrows() {
       for (const e of game.enemies) {
         if (!e.alive || Math.hypot(e.x - b.x, e.y - b.y) > ETYPES[e.type].r + (b.fire ? 6 : 3)) continue;
         if (b.fire) { explodeFire(b, b.x, b.y); dead = true; break; }
-        hurtEnemy(e, b.dmg, b.owner, 60, b.a, false);
+        hurtEnemy(e, b.dmg, b.owner, 60, b.a, !!b.crit);
+        if (e.alive && b.owner.cls === 3 && !b.bolt && !b.kind) lodge(e, b.owner); // a Ranger's arrow stays stuck in what it hit
+        if (e.alive && b.ice) { // icicles chill: a few hits freeze the target
+          e.cold = (e.cold || 0) + 1; e.coldT = 3;
+          if (e.cold >= CHILL_HITS) { e.cold = 0; e.frozen = resists(e) ? 0.6 : 1.2; e.burn = null; ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 16, c: '#9be9ff' }); }
+        }
         if (b.bolt) { // arcane bolts burst on impact, hurting everything close to the target
           for (const o of game.enemies) if (o !== e && o.alive && Math.hypot(o.x - e.x, o.y - e.y) <= BOLT_SPLASH + ETYPES[o.type].r) hurtEnemy(o, b.dmg * 0.55, b.owner, 40, Math.atan2(o.y - e.y, o.x - e.x), false);
           ev({ k: 'burst', x: r1(b.x), y: r1(b.y), r: BOLT_SPLASH });
@@ -843,7 +980,15 @@ function updateArrows() {
         dead = true;
         break;
       }
-      if (dead || !FRIENDLY_FIRE) continue;
+      if (!dead && b.holy) { // the holy bolt heals the first hurt ally it touches
+        for (const q of players.values()) {
+          if (q === b.owner || q.state !== 0 || q.hp >= maxHp(q) || Math.hypot(q.x - b.x, q.y - b.y) > PLAYER_R + 8) continue;
+          const add = Math.min(maxHp(q) - q.hp, b.heal); q.hp += add;
+          ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: add, t: 2 }); ev({ k: 'ring', x: r1(q.x), y: r1(q.y), r: 18, c: '#7dffa0' });
+          dead = true; break;
+        }
+      }
+      if (dead || !FRIENDLY_FIRE || b.holy) continue;
       for (const q of players.values()) { // friendly fire (only when enabled): arrows can hit allies
         if (q === b.owner || q.state !== 0 || Math.hypot(q.x - b.x, q.y - b.y) > PLAYER_R + 3) continue;
         const before = q.hp;
@@ -969,14 +1114,13 @@ function updateBombs() {
 
 // ---------- relic drops and pickup ----------
 // A relic pedestal is loot of kind 3 whose v is an index into RELICS (or -1: nothing new is left, so it gives a free shop upgrade).
-function relicPool() {
+function relicPool(withLocked) { // locked relics (the shopkeeper's stash) never come from ordinary drops
   const taken = new Set();
   for (const q of players.values()) for (const r of q.relics) taken.add(r);
   for (const l of game.loot) if (l.kind === 3 && RELICS[l.v]) taken.add(RELICS[l.v].id);
-  return RELICS.map((r, i) => (taken.has(r.id) ? -1 : i)).filter((i) => i >= 0);
+  return RELICS.map((r, i) => (taken.has(r.id) || (r.locked && !withLocked) ? -1 : i)).filter((i) => i >= 0);
 }
-function dropRelic(x, y) { // returns true if a real relic was placed
-  const pool = relicPool();
+function placeRelic(x, y, v) {
   let px = x, py = y;
   if (circleHitsWall(px, py, 8)) { // never leave one inside a wall or rock
     outer: for (const rad of [14, 26, 40]) for (let k = 0; k < 8; k++) {
@@ -984,9 +1128,20 @@ function dropRelic(x, y) { // returns true if a real relic was placed
       if (!circleHitsWall(tx, ty, 8)) { px = tx; py = ty; break outer; }
     }
   }
-  game.loot.push({ kind: 3, x: px, y: py, v: pool.length ? pool[rnd(pool.length)] : -1 });
+  game.loot.push({ kind: 3, x: px, y: py, v });
+}
+function dropRelic(x, y) { // returns true if a real relic was placed
+  const pool = relicPool();
+  placeRelic(x, y, pool.length ? pool[rnd(pool.length)] : -1);
   return pool.length > 0;
 }
+function dropLockedRelic(x, y, id) { // a specific relic, if nobody has it yet; returns its name or null
+  const i = RELICS.findIndex((r) => r.id === id);
+  if (i < 0 || !relicPool(true).includes(i)) return null;
+  placeRelic(x, y, i);
+  return RELICS[i].name;
+}
+const lockedLeft = () => RELICS.filter((r) => r.locked && relicPool(true).includes(RELICS.indexOf(r))).map((r) => r.id); // still up for grabs from the shopkeeper
 function grantUpgrade(p) { // fallback when every relic is already owned
   const opts = SHOP_ITEMS.filter((i) => i.max && p.up[i.id] < i.max);
   if (!opts.length) { const g = 40 * game.depth; p.gold += g; ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 12), txt: `+${g} gold`, col: '#ffd34d' }); return; }
@@ -1031,7 +1186,7 @@ function enemyAct(e) {
     let x = e.x + cs * 12, y = e.y + sn * 12; if (wallAt(x, y)) { x = e.x; y = e.y; }
     game.eshots.push({ x, y, a: e.a, spd: T.shot.spd, dmg: e.dmg, life: T.shot.life, r: T.shot.r, kind: T.shot.kind });
   } else if (T.charge) {
-    e.charge = { dx: cs, dy: sn, t: T.charge.time };
+    e.charge = { dx: cs, dy: sn, t: T.charge.time, spd: T.charge.spd * (e.rage ? 1.15 : 1), sw: T.charge.sw };
   } else if (T.summon) {
     const alive = game.enemies.filter((o) => o.alive && o.owner === e.id).length;
     for (let i = 0, made = 0; i < 12 && made < T.summon && alive + made < SUMMON_CAP; i++) {
@@ -1046,7 +1201,10 @@ function enemyAct(e) {
     enemyStrike(e);
     ev({ k: 'blast', x: r1(e.x), y: r1(e.y), r: T.reach });
     if (e.alive) { e.alive = false; e.hp = 0; } // spent (no kill credit, no drops)
-  } else enemyStrike(e);
+  } else {
+    enemyStrike(e);
+    if (e.type === SHOPKEEPER) { e.combo = ((e.combo || 0) + 1) % 2; if (e.combo) e.cdOv = 0.18; } // two quick cleaver swings, then a breather
+  }
 }
 
 // ---------- enemy projectiles (archer arrows, cultist orbs) ----------
@@ -1074,7 +1232,7 @@ function updateEShots() {
 // ---------- simulation ----------
 function updatePlayers() {
   for (const p of players.values()) {
-    p.cd = Math.max(0, p.cd - DT); p.abcd = Math.max(0, p.abcd - DT);
+    p.cd = Math.max(0, p.cd - DT); p.abcd = Math.max(0, p.abcd - DT); p.cd2 = Math.max(0, (p.cd2 || 0) - DT);
     p.hurt = Math.max(0, p.hurt - DT); p.invuln = Math.max(0, p.invuln - DT); p.bombCd = Math.max(0, p.bombCd - DT);
     p.stealth = Math.max(0, p.stealth - DT);
     p.calm = (p.calm || 0) + DT;
@@ -1084,7 +1242,7 @@ function updatePlayers() {
     } else p.regen = 0;
     for (const k in p.ckCd) if (p.ckCd[k] > 0) p.ckCd[k] -= DT;
     const wantBomb = p.wantBomb; p.wantBomb = false;
-    if (p.state !== 0) { p.dash = null; p.lunge = null; p.qte = null; continue; }
+    if (p.state !== 0) { p.dash = null; p.lunge = null; p.qte = null; p.flame = null; continue; }
     const c = CLASSES[p.cls];
     if (Math.abs(p.kbx) > 1 || Math.abs(p.kby) > 1) { moveCircle(p, p.kbx * DT, p.kby * DT, PLAYER_R); p.kbx *= 0.8; p.kby *= 0.8; }
     if (p.lunge) {
@@ -1113,14 +1271,17 @@ function updatePlayers() {
       }
     } else {
       const { mx, my } = p.input, len = Math.hypot(mx, my);
-      const sp = c.spd * (1 + 0.06 * p.up.spd) * (hasRelic(p, 'mushroom') ? 1.08 : 1) * (hasRelic(p, 'boots') ? 1.18 : 1) * (adrenaline(p) ? 1.15 : 1) * (p.qte ? 0.55 : 1); // praying slows you
+      const sp = c.spd * (1 + 0.06 * p.up.spd) * (hasRelic(p, 'mushroom') ? 1.08 : 1) * (hasRelic(p, 'boots') ? 1.18 : 1) * (adrenaline(p) ? 1.15 : 1) * (p.qte ? 0.55 : 1) * (p.flame ? 0.6 : 1); // praying and flame-throwing slow you
       if (len > 0) moveCircle(p, (mx / len) * sp * DT, (my / len) * sp * DT, PLAYER_R);
     }
     p.a = p.lunge ? p.lunge.a : p.input.a;
     if (p.qte) { p.qte.t += DT; if (p.qte.t >= QTE_DUR) finishPrayer(p, 'fizzle'); } // too late
-    if (p.input.f && p.cd <= 0 && !p.qte) basicAttack(p); // no swinging while you pray
+    if (p.flame) { p.flame.t -= DT; p.flame.tk -= DT; if (p.flame.tk <= 0) { p.flame.tk += 0.1; flameTick(p); } if (p.flame.t <= 0) p.flame = null; }
+    if (p.input.f && p.cd <= 0 && !p.qte && !p.flame) basicAttack(p); // no swinging while you pray or breathe fire
     if ((p.input.ab || p.abTap) && p.abcd <= 0) useAbility(p);
     p.abTap = 0;
+    if ((p.input.s || p.sTap) && p.cd2 <= 0 && !p.qte && !p.flame) secondaryAttack(p);
+    p.sTap = 0;
     if (wantBomb && p.bombCd <= 0) placeBomb(p);
   }
   // downed players: bleed out unless someone is reviving them
@@ -1142,6 +1303,187 @@ function updatePlayers() {
   }
 }
 
+// ---------- boss brains ----------
+// Floor bosses and the shopkeeper run a small state machine on top of the normal enemy AI. A brain's think() may start a "special" (e.sp: which one and
+// how long its wind-up is). While one is running the boss stands its ground; end() fires it. Ground attacks are telegraphed with game.tele circles that
+// hurt whoever is inside when they land. When think() returns false the boss simply does its usual thing (walks up, swings, shoots).
+const rageNow = (e) => e.hp < e.maxhp * 0.5;
+function addTele(x, y, r, t, dmg, col, o) { game.tele.push(Object.assign({ x, y, r, t, max: t, dmg, col: col || 0 }, o || {})); }
+function updateTele() {
+  if (!game.tele.length) return;
+  const keep = [];
+  for (const q of game.tele) {
+    q.t -= DT;
+    if (q.t > 0) { keep.push(q); continue; }
+    if (q.line) continue; // a lane marker only: the attack itself does the damage
+    ev({ k: 'blast', x: r1(q.x), y: r1(q.y), r: q.r });
+    for (const p of players.values()) {
+      if (p.state !== 0 || Math.hypot(p.x - q.x, p.y - q.y) > q.r + PLAYER_R * 0.5) continue;
+      damagePlayer(p, q.dmg, q.x, q.y, false);
+    }
+    if (q.cb) q.cb(q);
+  }
+  game.tele = keep;
+}
+function startSp(e, k, t, o) { e.sp = Object.assign({ k, t, tot: t }, o || {}); }
+const say = (e, txt, col) => ev({ k: 'pick', x: r1(e.x), y: r1(e.y - ETYPES[e.type].r - 18), txt, col: col || '#ff9f43' });
+const minionsOf = (e) => game.enemies.filter((o) => o.alive && o.owner === e.id).length;
+function spawnMinions(e, type, n, hpMul, col) { // raised helpers: they crumble with their master and give no kills, gold, xp or drops
+  const np = Math.max(1, players.size);
+  for (let i = 0, made = 0; i < 16 && made < n; i++) {
+    const a = Math.random() * 6.283, d = ETYPES[e.type].r + 14 + Math.random() * 14, sx = e.x + Math.cos(a) * d, sy = e.y + Math.sin(a) * d;
+    if (circleHitsWall(sx, sy, 10)) continue;
+    const m = makeEnemy(type, sx, sy, np); m.summoned = true; m.owner = e.id; m.awake = true; m.hp = m.maxhp = Math.max(1, Math.round(m.hp * hpMul));
+    game.enemies.push(m); made++;
+    ev({ k: 'ring', x: r1(sx), y: r1(sy), r: 16, c: col || '#b070ff' });
+  }
+}
+function shoot(e, a, spd, life, r, dmg, kind) {
+  let x = e.x + Math.cos(a) * 12, y = e.y + Math.sin(a) * 12; if (wallAt(x, y)) { x = e.x; y = e.y; }
+  game.eshots.push({ x, y, a, spd, dmg, life, r, kind });
+}
+function fanShots(e, n, spread, spd, life, r, dmg, kind) { // n shots fanned across +/- spread radians around where the boss is facing
+  for (let i = 0; i < n; i++) shoot(e, e.a + (n > 1 ? (i / (n - 1) - 0.5) * 2 * spread : 0), spd, life, r, dmg, kind);
+}
+function ringShots(e, n, off, spd, life, r, dmg, kind) { for (let i = 0; i < n; i++) shoot(e, off + (i / n) * 6.283, spd, life, r, dmg, kind); }
+const alivePl = () => [...players.values()].filter((p) => p.state === 0);
+
+const BRAINS = {
+  // The Warden: a mace brute that stomps the ground around itself, and calls guards when it is half dead.
+  warden: {
+    cd: [6, 4.2],
+    phase(e) { if (!e.rage && rageNow(e)) { e.rage = true; say(e, 'The Warden roars!', '#ff6b6b'); spawnMinions(e, 1, 2, 0.8, '#ff6b6b'); } },
+    think(e, tgt, d) {
+      if (e.spcd > 0 || d > 2.6 * TILE) return false; // only when someone is actually inside the blast
+      startSp(e, 'slam', 0.9); addTele(e.x, e.y, e.rage ? 104 : 86, 0.9, e.dmg * 1.1, 0);
+      return true;
+    },
+  },
+  // The Slime King: leaps onto where you stand (and spawns slimes when he lands), spits fans of goo, and splits into slimes at two-thirds and one-third health.
+  king: {
+    cd: [4, 2.7],
+    phase(e) {
+      const f = e.hp / e.maxhp;
+      if (!e.rage && f < 0.5) { e.rage = true; say(e, 'The Slime King swells!', '#8be36a'); }
+      const want = f < 0.33 ? 2 : f < 0.66 ? 1 : 0;
+      if ((e.splits || 0) < want) {
+        e.splits = (e.splits || 0) + 1; say(e, 'It splits!', '#8be36a');
+        spawnMinions(e, 0, 3, 0.6, '#8be36a'); ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 44, c: '#8be36a' });
+      }
+    },
+    think(e, tgt, d) {
+      if (e.spcd > 0 || !los(e.x, e.y, tgt.x, tgt.y)) return false;
+      if (d > 2 * TILE && Math.random() < 0.55 && !circleHitsWall(tgt.x, tgt.y, ETYPES[e.type].r)) {
+        const x = tgt.x, y = tgt.y; startSp(e, 'leap', 1.0, { x, y });
+        addTele(x, y, e.rage ? 96 : 78, 1.0, e.dmg * 1.3, 1, { cb: () => {
+          if (!e.alive) return;
+          if (!circleHitsWall(x, y, ETYPES[e.type].r)) { e.x = x; e.y = y; }
+          if (minionsOf(e) < 6) spawnMinions(e, 0, 2, 0.5, '#8be36a');
+        } });
+        return true;
+      }
+      if (d > 3 * TILE) { startSp(e, 'spit', 0.7); return true; }
+      return false;
+    },
+    end(e, sp) { if (sp.k === 'spit') fanShots(e, e.rage ? 7 : 5, 0.55, 125, 3.2, 6, e.dmg * 0.55, 3); },
+  },
+  // Gorehorn: charges across the room (wall = stunned and open to attack), and stomps when you get too close. Enraged, it charges faster and more often.
+  bull: {
+    cd: [6, 4],
+    phase(e) { if (!e.rage && rageNow(e)) { e.rage = true; e.cdm = 0.6; say(e, 'Gorehorn is enraged!', '#ff6b6b'); } },
+    think(e, tgt, d) {
+      if (e.spcd > 0 || d > 2.8 * TILE) return false;
+      startSp(e, 'stomp', 0.8); addTele(e.x, e.y, e.rage ? 118 : 96, 0.8, e.dmg * 1.1, 0);
+      return true;
+    },
+  },
+  // The Lich: stays at range with single bolts, and mixes in rings of slow orbs, aimed volleys, raising skeletons, and blinking away when you get close.
+  lich: {
+    cd: [4.2, 2.6],
+    phase(e) {
+      e.blinkCd = Math.max(0, (e.blinkCd || 0) - DT);
+      if (!e.rage && rageNow(e)) { e.rage = true; say(e, 'The Lich blazes with power!', '#c05bff'); }
+    },
+    think(e, tgt, d) {
+      if (e.blinkCd <= 0 && d < 3.2 * TILE) { startSp(e, 'blink', 0.45); e.blinkCd = 7; ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 30, c: '#c05bff' }); return true; }
+      if (e.spcd > 0 || !los(e.x, e.y, tgt.x, tgt.y)) return false;
+      const opts = ['ring', 'ring', 'volley', 'volley']; if (minionsOf(e) < 2) opts.push('raise');
+      const k = opts[rnd(opts.length)];
+      startSp(e, k, k === 'ring' ? 0.85 : k === 'volley' ? 0.65 : 1.1, k === 'ring' ? { off: Math.random() * 6.283 } : {});
+      return true;
+    },
+    end(e, sp, tgt) {
+      if (sp.k === 'blink') {
+        for (let i = 0; i < 24; i++) {
+          const a = Math.random() * 6.283, d = (5 + Math.random() * 2.5) * TILE, x = tgt.x + Math.cos(a) * d, y = tgt.y + Math.sin(a) * d;
+          if (circleHitsWall(x, y, 12) || !los(x, y, tgt.x, tgt.y)) continue;
+          e.x = x; e.y = y; ev({ k: 'ring', x: r1(x), y: r1(y), r: 30, c: '#c05bff' }); break;
+        }
+        return 0.5;
+      }
+      if (sp.k === 'ring') {
+        const n = e.rage ? 14 : 11;
+        ringShots(e, n, sp.off, 125, 3.4, 6, e.dmg * 0.75, 1);
+        ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 26, c: '#c05bff' });
+        if (e.rage && !sp.again) startSp(e, 'ring', 0.55, { again: true, off: sp.off + 3.1416 / n });
+      } else if (sp.k === 'volley') fanShots(e, e.rage ? 5 : 3, 0.3, 250, 1.6, 4, e.dmg * 0.85, 4);
+      else if (sp.k === 'raise') spawnMinions(e, 1, Math.min(2, 3 - minionsOf(e)), 0.5, '#b070ff');
+    },
+  },
+  // The shopkeeper, when it comes to blows: a two-swing cleaver combo, fans of coins, price-tag bombs dropped around you, a rush, hired muscle, and a rage at half health.
+  shop: {
+    cd: [3.4, 2.2],
+    phase(e) {
+      const f = e.hp / e.maxhp;
+      if (!e.rage && f < 0.5) { e.rage = true; e.cdm = 0.75; e.spdm = 1.12; say(e, 'No refunds!', '#ff6b6b'); }
+      const want = f < 0.2 ? 2 : f < 0.5 ? 1 : 0;
+      if ((e.guards || 0) < want && !e.sp) { e.guards = (e.guards || 0) + 1; startSp(e, 'security', 1.0); say(e, 'Security!', '#ffd34d'); }
+    },
+    think(e, tgt, d) {
+      if (e.spcd > 0 || !los(e.x, e.y, tgt.x, tgt.y)) return false;
+      const opts = ['bombs']; if (d > 2.5 * TILE) opts.push('coins', 'coins'); if (d > 3 * TILE && d < 8 * TILE) opts.push('rush');
+      const k = opts[rnd(opts.length)];
+      if (k === 'coins') startSp(e, 'coins', 0.6);
+      else if (k === 'bombs') { startSp(e, 'bombs', 0.55); say(e, 'Clearance sale!', '#ffb15a'); }
+      else {
+        const a = Math.atan2(tgt.y - e.y, tgt.x - e.x); startSp(e, 'rush', 0.65, { a }); say(e, 'Buy now!', '#ffd34d');
+        addTele(e.x + Math.cos(a) * 118, e.y + Math.sin(a) * 118, 0, 0.65, 0, 2, { line: true, a, len: 236, w: 24, x0: e.x, y0: e.y });
+      }
+      return true;
+    },
+    during(e, sp) { if (sp.k === 'rush') e.a = sp.a; },
+    end(e, sp) {
+      if (sp.k === 'coins') fanShots(e, e.rage ? 7 : 5, 0.5, 270, 1.3, 4, e.dmg * 0.55, 2);
+      else if (sp.k === 'bombs') {
+        const list = alivePl(); if (!list.length) return;
+        const n = e.rage ? 5 : 3;
+        for (let i = 0; i < n; i++) {
+          const t = list[i % list.length]; let x = t.x + (Math.random() - 0.5) * 80, y = t.y + (Math.random() - 0.5) * 80;
+          if (circleHitsWall(x, y, 10)) { x = t.x; y = t.y; }
+          addTele(x, y, 52, 1.3, e.dmg * 1.2, 2);
+        }
+      } else if (sp.k === 'rush') e.charge = { dx: Math.cos(sp.a), dy: Math.sin(sp.a), t: 0.55, spd: 430, sw: 1.2 };
+      else if (sp.k === 'security') { if (minionsOf(e) < 4) spawnMinions(e, 3, 2, 0.45, '#ffd34d'); }
+    },
+  },
+};
+function brainTick(e, T, tgt) { // true if the boss used this tick on a special; false lets the normal AI act
+  const B = BRAINS[T.brain]; if (!B) return false;
+  e.spcd = Math.max(0, (e.spcd || 0) - DT);
+  if (B.phase) B.phase(e);
+  if (e.sp) {
+    e.sp.t -= DT;
+    if (B.during) B.during(e, e.sp, tgt);
+    if (e.sp && e.sp.t <= 0) {
+      const sp = e.sp; e.sp = null;
+      const over = B.end ? B.end(e, sp, tgt) : null;
+      if (!e.sp) { e.spcd = over != null ? over : B.cd[e.rage ? 1 : 0] * (0.85 + Math.random() * 0.3); e.cd = Math.max(e.cd, 0.45); }
+    }
+    return true;
+  }
+  return B.think(e, tgt, Math.hypot(tgt.x - e.x, tgt.y - e.y)) === true;
+}
+
 function updateEnemies() {
   const { W } = game;
   const awakeList = [];
@@ -1150,16 +1492,18 @@ function updateEnemies() {
     if (!e.alive) continue;
     const T = ETYPES[e.type];
     if (Math.abs(e.kbx) > 1 || Math.abs(e.kby) > 1) { moveCircle(e, e.kbx * DT, e.kby * DT, T.r); e.kbx *= 0.82; e.kby *= 0.82; }
-    if (e.burn) { // set alight by a Mage's fireball
+    if (e.lodgedT > 0) { e.lodgedT -= DT; if (e.lodgedT <= 0) e.lodged = null; }
+    if (e.coldT > 0) { e.coldT -= DT; if (e.coldT <= 0) e.cold = 0; }
+    if (e.burn) { // set alight by a Mage's fireball, a molotov or a flamethrower
       e.burn.t -= DT; e.burn.tk -= DT;
       if (e.burn.tk <= 0) { e.burn.tk += BURN_TICK; hurtEnemy(e, e.burn.dmg, e.burn.owner, 0, 0, false); }
       if (e.burn.t <= 0 || e.frozen > 0) e.burn = null;
       if (!e.alive) continue;
     }
-    if (e.frozen > 0) { e.frozen -= DT; e.wind = 0; e.charge = null; if (e.awake) awakeList.push(e); continue; } // frost nova: no moving, no attacking
-    if (e.stun > 0) { e.stun -= DT; if (e.awake) awakeList.push(e); continue; } // a Boar that hit a wall
+    if (e.frozen > 0) { e.frozen -= DT; e.wind = 0; e.charge = null; e.sp = null; if (e.awake) awakeList.push(e); continue; } // frost nova: no moving, no attacking
+    if (e.stun > 0) { e.stun -= DT; e.sp = null; if (e.awake) awakeList.push(e); continue; } // a Boar that hit a wall
     if (e.charge) { // mid-charge: a straight line at speed, ended by a wall (stun), a player (hit) or running out of time
-      const C = e.charge, step = T.charge.spd * DT, bx = e.x, by = e.y;
+      const C = e.charge, step = (C.spd || T.charge.spd) * DT, bx = e.x, by = e.y;
       moveCircle(e, C.dx * step, C.dy * step, T.r);
       C.t -= DT; e.a = Math.atan2(C.dy, C.dx);
       const moved = Math.hypot(e.x - bx, e.y - by);
@@ -1170,9 +1514,9 @@ function updateEnemies() {
         p.kbx += C.dx * 220; p.kby += C.dy * 220; hit = true;
         if (p.hp < before) thorns(p, e);
       }
-      if (hit) { e.charge = null; e.cd = T.cd; e.stun = 0.45; }
-      else if (moved < step * 0.5) { e.charge = null; e.cd = T.cd; e.stun = 1.4; ev({ k: 'ring', x: r1(e.x + C.dx * T.r), y: r1(e.y + C.dy * T.r), r: 30, c: '#ffd34d' }); }
-      else if (C.t <= 0) { e.charge = null; e.cd = T.cd; e.stun = 0.4; }
+      if (hit) { e.charge = null; e.cd = T.cd * (e.cdm || 1); e.stun = 0.45; }
+      else if (moved < step * 0.5) { e.charge = null; e.cd = T.cd * (e.cdm || 1); e.stun = C.sw || 1.4; ev({ k: 'ring', x: r1(e.x + C.dx * T.r), y: r1(e.y + C.dy * T.r), r: 30, c: '#ffd34d' }); }
+      else if (C.t <= 0) { e.charge = null; e.cd = T.cd * (e.cdm || 1); e.stun = 0.4; }
       if (e.alive) awakeList.push(e);
       continue;
     }
@@ -1186,7 +1530,7 @@ function updateEnemies() {
     const tx = Math.floor(e.x / TILE), ty = Math.floor(e.y / TILE);
     let tgt = null, tv = 1e9, lost = false;
     for (const p of alivePlayers) {
-      if (p.stealth > 0 && Math.hypot(p.x - e.x, p.y - e.y) > (e.type === BOSS ? STEALTH_SEE_BOSS : STEALTH_SEE) * TILE) { lost = true; continue; } // hidden: out of sight, out of mind
+      if (p.stealth > 0 && Math.hypot(p.x - e.x, p.y - e.y) > (resists(e) ? STEALTH_SEE_BOSS : STEALTH_SEE) * TILE) { lost = true; continue; } // hidden: out of sight, out of mind
       const f = game.fields.get(p.id);
       const v = f ? f[ty * W + tx] : -1;
       if (v >= 0 && v < tv) { tv = v; tgt = p; }
@@ -1197,10 +1541,11 @@ function updateEnemies() {
     e.cd = Math.max(0, e.cd - DT);
     if (e.wind > 0) {
       e.wind -= DT;
-      if (e.wind <= 0) { e.wind = 0; enemyAct(e); e.cd = T.cd; }
+      if (e.wind <= 0) { e.wind = 0; enemyAct(e); e.cd = e.cdOv != null ? e.cdOv : T.cd * (e.cdm || 1); e.cdOv = null; }
       if (e.alive) awakeList.push(e);
       continue;
     }
+    if (T.brain && brainTick(e, T, tgt)) { awakeList.push(e); continue; } // a boss busy with (or starting) one of its special attacks
     const dist = Math.hypot(tgt.x - e.x, tgt.y - e.y);
     const seen = (T.range || T.charge) ? los(e.x, e.y, tgt.x, tgt.y) : false;
     if (T.shot) { if (e.cd <= 0 && seen && dist <= T.range * TILE) { e.wind = T.wind; awakeList.push(e); continue; } }
@@ -1232,7 +1577,7 @@ function updateEnemies() {
       }
       let ang = Math.atan2(dy, dx);
       if (T.flit) ang += Math.sin(game.tickN * 0.25 + e.id) * 0.8;
-      moveCircle(e, Math.cos(ang) * T.spd * DT, Math.sin(ang) * T.spd * DT, T.r);
+      moveCircle(e, Math.cos(ang) * T.spd * (e.spdm || 1) * DT, Math.sin(ang) * T.spd * (e.spdm || 1) * DT, T.r);
     }
     awakeList.push(e);
   }
@@ -1300,7 +1645,9 @@ function tick() {
     updateArrows();
     updateEShots();
     updateBombs();
+    updateFlasks();
     updateEnemies();
+    updateTele();
     updateLoot();
     const alive = [...players.values()].filter((p) => p.state === 0);
     const st = game.stairs;
@@ -1324,24 +1671,29 @@ function broadcastState() {
     return false;
   };
   const ps = [...players.values()].map((p) => [p.id, r1(p.x), r1(p.y), r2(p.a), p.hp, maxHp(p), p.state, p.cls,
-    r2(p.abcd / abMax(p)), r2(p.rev), p.bombs, p.stealth > 0 ? 1 : 0, p.qte ? r2(p.qte.t / QTE_DUR) : -1, p.elem || 0]);
+    r2(p.abcd / abMax(p)), r2(p.rev), p.bombs, p.stealth > 0 ? 1 : 0, p.qte ? r2(p.qte.t / QTE_DUR) : -1, p.elem || 0, r2(p.cd2 / (p.cd2max || 1))]);
   const es = [];
   for (const e of game.enemies) {
     if (!visible(e.x, e.y)) continue;
     const T = ETYPES[e.type];
-    es.push([e.id, e.type, r1(e.x), r1(e.y), e.hp, e.maxhp, r2(e.a), r2(e.wind > 0 ? 1 - e.wind / T.wind : 0), e.awake ? 1 : 0, e.frozen > 0 ? 1 : 0, e.stun > 0 ? 1 : e.charge ? 2 : 0, e.burn ? 1 : 0]);
+    es.push([e.id, e.type, r1(e.x), r1(e.y), e.hp, e.maxhp, r2(e.a), r2(e.wind > 0 ? 1 - e.wind / T.wind : 0), e.awake ? 1 : 0, e.frozen > 0 ? 1 : 0, e.stun > 0 ? 1 : e.charge ? 2 : 0, e.burn ? 1 : 0, e.lodged ? Object.values(e.lodged).reduce((a, b) => a + b, 0) : 0, e.sp ? Math.max(0.02, r2(1 - e.sp.t / e.sp.tot)) : 0]);
   }
   const eb = [];
   for (const s of game.eshots) if (visible(s.x, s.y)) eb.push([r1(s.x), r1(s.y), r2(s.a), s.kind]);
   const ls = [];
   for (const l of game.loot) if (visible(l.x, l.y)) ls.push(l.kind === 3 ? [3, r1(l.x), r1(l.y), l.v] : [l.kind, r1(l.x), r1(l.y)]);
   const ar = [];
-  for (const b of game.arrows) if (visible(b.x, b.y)) ar.push([r1(b.x), r1(b.y), r2(b.a), b.fire ? 2 : b.bolt ? 1 : 0]);
+  for (const b of game.arrows) if (visible(b.x, b.y)) ar.push([r1(b.x), r1(b.y), r2(b.a), b.fire ? 2 : b.bolt ? 1 : b.kind || 0]);
   const bm = [];
   for (const b of game.bombs) if (visible(b.x, b.y)) bm.push([r1(b.x), r1(b.y), r2(b.fuse)]);
+  const fk = [], pl = [];
+  for (const f of game.flasks) if (visible(f.x, f.y)) fk.push([r1(f.x), r1(f.y), r2(f.u || 0)]);
+  for (const q of game.pools) if (visible(q.x, q.y)) pl.push([r1(q.x), r1(q.y), q.r, r2(q.t / q.max)]);
+  const tg = [];
+  for (const q of game.tele) if (visible(q.x, q.y)) tg.push(q.line ? [r1(q.x0), r1(q.y0), 0, r2(1 - q.t / q.max), q.col, r2(q.a), q.len, q.w] : [r1(q.x), r1(q.y), q.r, r2(1 - q.t / q.max), q.col]);
   const st = game.stairs;
   const msg = {
-    t: 's', p: ps, e: es, l: ls, ar, eb, bm, sk: game.shop ? game.shop.state : 0, st: [st.x, st.y, st.open ? 1 : 0],
+    t: 's', p: ps, e: es, l: ls, ar, eb, bm, fk, pl, tg, sk: game.shop ? game.shop.state : 0, st: [st.x, st.y, st.open ? 1 : 0],
     d: game.depth, lv: game.level, xp: game.xp, xn: xpNext(),
     ph: game.phase === 'trans' ? 1 : 0, pm: game.msg, ev: game.events,
   };
@@ -1394,7 +1746,7 @@ const itemPrice = (it, p) => {
   return Math.max(1, Math.round(base * (1 - (p.disc || 0)) * (hasRelic(p, 'sale') ? 0.75 : 1))); // p.disc: +0.25 = 25% off, -0.2 = 20% surcharge
 };
 function shopMsg(p, res) {
-  return { t: 'shop', items: SHOP_ITEMS.map((it) => [it.id, p.up[it.id] || 0, itemPrice(it, p)]), res: res || null };
+  return { t: 'shop', items: SHOP_ITEMS.map((it) => [it.id, p.up[it.id] || 0, itemPrice(it, p)]), res: res || null, lk: lockedLeft() };
 }
 function handleBuy(p, id) {
   const it = SHOP_ITEMS.find((i) => i.id === id);
@@ -1453,8 +1805,8 @@ function onMessage(client, text) {
     const p = {
       id: nextPid++, client, name: cleanName(m.name), cls,
       x: 0, y: 0, a: 0, hp: 1, state: 0, cd: 0, abcd: 0, hurt: 0, invuln: 0, downT: 0, rev: 0,
-      up: newUps(), relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
-      input: { mx: 0, my: 0, a: 0, f: 0, ab: 0 },
+      up: newUps(), relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, cd2: 0, cd2max: 1, flame: null, sTap: 0, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
+      input: { mx: 0, my: 0, a: 0, f: 0, ab: 0, s: 0 },
     };
     p.hp = maxHp(p);
     // join next to a living party member if there is one
@@ -1482,6 +1834,13 @@ function onMessage(client, text) {
   if (!p) return;
   if (m.t === 'buy') { handleBuy(p, String(m.id)); return; }
   if (m.t === 'bomb') { p.wantBomb = true; return; }
+  if (m.t === 'shopfight') { // pick a fight with the shopkeeper on purpose: the only way to get his stash on demand
+    const sh = game.shop;
+    if (game.phase !== 'play' || p.state !== 0 || !sh || sh.state || !nearShop(p)) return;
+    ev({ k: 'msg', text: `${p.name} picks a fight with the shopkeeper!` });
+    angerShopkeeper(false);
+    return;
+  }
   if (m.t === 'check') { doCheck(p, String(m.id)); return; }
   if (m.t === 'emote') { // emote wheel: just a short cosmetic event for everyone to see (ids are defined in the client)
     const id = m.id, now = Date.now();
@@ -1522,6 +1881,8 @@ function onMessage(client, text) {
     if (Number.isFinite(a)) p.input.a = a;
     p.input.f = m.f ? 1 : 0;
     p.input.ab = m.ab ? 1 : 0;
+    p.input.s = m.s ? 1 : 0;
+    if (m.s) p.sTap = 1;
     if (m.ab) p.abTap = 1; // latched until the next tick, so a quick tap is not lost between two input packets
   } else if (m.t === 'qte') qtePress(p, Number(m.q));
 }

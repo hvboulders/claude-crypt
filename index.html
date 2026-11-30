@@ -47,6 +47,9 @@
   #hpbar { height: 100%; width: 100%; background: #4cd964; transition: width .1s; }
   #abbar { height: 100%; width: 100%; background: #ffd34d; }
   #hptxt { position: absolute; inset: 0; text-align: center; font-size: 10px; line-height: 14px; font-weight: 700; text-shadow: 0 1px 2px #000; }
+  #sb { height: 5px; margin-top: 5px; background: rgba(10,12,20,.75); border-radius: 4px; overflow: hidden; border: 1px solid #3a4160; }
+  #sbbar { height: 100%; width: 100%; background: #8fd0ff; }
+  #sbtxt { text-align: center; font-size: 11px; opacity: .75; margin-top: 3px; }
   #abtxt { text-align: center; font-size: 11px; opacity: .75; margin-top: 3px; }
   #bombtxt { text-align: center; font-size: 12px; margin-top: 4px; font-weight: 700; color: #ffb15a; opacity: .9; }
   #checks { position: fixed; right: 12px; bottom: 12px; width: 350px; display: none; background: rgba(14,16,28,.94); border: 1px solid #3a4160; border-radius: 10px; padding: 10px 12px 8px; font-size: 13px; z-index: 5; }
@@ -143,6 +146,8 @@
   <div id="hp"><div id="hpbar"></div><div id="hptxt"></div></div>
   <div id="ab"><div id="abbar"></div></div>
   <div id="abtxt"></div>
+  <div id="sb"><div id="sbbar"></div></div>
+  <div id="sbtxt"></div>
   <div id="bombtxt"></div>
 </div>
 <div id="flash"></div>
@@ -153,11 +158,11 @@
 <div id="relics"></div>
 <div id="relicpop"></div>
 <div id="shopHint">Press <b>F</b> to open the shop</div>
-<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>B: drop a bomb (rocks, cracked walls)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor)<br>Enter: chat · hold G: emotes · G + right-click: pin the map<br>M / click the minimap: big map · I: invite link</div>
+<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>Q / Middle-click: secondary attack<br>B: drop a bomb (rocks, cracked walls)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor)<br>Enter: chat · hold G: emotes · G + right-click: pin the map<br>M / click the minimap: big map · I: invite link</div>
 
 <div id="lobby"><div class="box">
   <h1>CRYPT</h1>
-  <p>Fight your way down through the dungeon as a party. Slay each floor's Warden, gather everyone at the stairs, and descend. Bombs (B) break rocks — and something may be hiding behind a cracked wall.
+  <p>Fight your way down through the dungeon as a party. Slay each floor's boss, gather everyone at the stairs, and descend. Bombs (B) break rocks — and something may be hiding behind a cracked wall.
   <b id="ffwarn" style="color:#ff9f43;display:none">Careful — friendly fire is ON, so your attacks can hurt your friends too.</b></p>
   <div id="partyline"></div>
   <div id="classes"></div>
@@ -169,12 +174,12 @@
 <script>
 const TILE = 32, VIS_T = 8;
 const CLS = [
-  { n: 'Warrior', col: '#ff6b5a', d: 'Tough front-liner. Wide sword sweeps. Ability: Whirlwind — a big spin that hits everything around you.', w: [22, 5, '#cfd3e6'] },
-  { n: 'Rogue', col: '#7ddc6f', d: 'Fast and fragile. Rapid dagger stabs, crits. Ability: Shadowstep — a dash that dodges attacks, then rolls Stealth: pass and you vanish (a hidden Rogue hits for triple damage, and awake monsters lose track of you beyond 3 tiles).', w: [15, 3, '#e8f5e0'] },
-  { n: 'Cleric', col: '#ffe27a', d: 'The party\'s lifeline. Heavy mace. Ability: Prayer — a timing ring closes on you; press the ability key again as it meets the gold ring. Perfect heals more, farther and recharges faster; mistimed heals less.', w: [20, 5, '#d9b86a'] },
-  { n: 'Ranger', col: '#5ac8ff', d: 'Ranged damage dealer. Shoots arrows from a safe distance, so stay behind the front line and kite. Ability: Volley — a fan of seven arrows.', w: [0, 0, '#fff'] },
-  { n: 'Lancer', col: '#ffa24d', d: 'Long-reach spear thrusts that outrange everything. Ability: Lunge — charge through enemies, piercing each one. Every enemy you hit extends the charge, and you can steer it with the mouse.', w: [34, 3, '#c9d4e8'] },
-  { n: 'Mage', col: '#b78cff', d: 'Fragile glass cannon. Arcane bolts burst on impact and splash nearby enemies. Ability: Elements — each cast uses the next one: Fireball (explodes, sets enemies alight), Chain Lightning (jumps between enemies and stuns) and Frost Nova (damages and freezes everything around you).', w: [22, 3, '#8a5a2b'] },
+  { n: 'Warrior', col: '#ff6b5a', d: 'Tough front-liner. Wide sword sweeps. Ability: Whirlwind — a big spin that hits everything around you. Secondary (Q): Shield Bash — a short, heavy shove with huge knockback and little damage.', w: [22, 5, '#cfd3e6'] },
+  { n: 'Rogue', col: '#7ddc6f', d: 'Fast and fragile. Rapid dagger stabs, crits. Ability: Shadowstep — a dash that dodges attacks, then rolls Stealth: pass and you vanish (a hidden Rogue hits for triple damage, and awake monsters lose track of you beyond 3 tiles). Secondary (Q): Dagger Toss — a thrown dagger with an archer\'s reach (it can crit, and out of stealth it is a sneak attack).', w: [15, 3, '#e8f5e0'] },
+  { n: 'Cleric', col: '#ffe27a', d: 'The party\'s lifeline. Heavy mace. Ability: Prayer — a timing ring closes on you; press the ability key again as it meets the gold ring. Perfect heals more, farther and recharges faster; mistimed heals less. Secondary (Q): Holy Bolt — a projectile that heals the first hurt ally it touches, and damages enemies.', w: [20, 5, '#d9b86a'] },
+  { n: 'Ranger', col: '#5ac8ff', d: 'Ranged damage dealer. Shoots arrows from a safe distance, so stay behind the front line and kite. Ability: Volley — a fan of seven arrows. Your arrows stay lodged in enemies. Secondary (Q): Short Sword — a slash that pulls your arrows out for bonus damage on each.', w: [0, 0, '#fff'] },
+  { n: 'Lancer', col: '#ffa24d', d: 'Long-reach spear thrusts that outrange everything. Ability: Lunge — charge through enemies, piercing each one. Every enemy you hit extends the charge, and you can steer it with the mouse. Secondary (Q): Molotov — lobbed ahead, it shatters into a pool of fire that burns anything standing in it.', w: [34, 3, '#c9d4e8'] },
+  { n: 'Mage', col: '#b78cff', d: 'Fragile glass cannon. Arcane bolts burst on impact and splash nearby enemies. Ability: Elements — each cast uses the next one: Fireball (explodes, sets enemies alight), Chain Lightning (jumps between enemies and stuns) and Frost Nova (damages and freezes everything around you). Secondary (Q): a blast of the element your staff glows with: Flamethrower, Lightning Blast (a line through everything) or Icicle Spray (three hits freeze). It does not advance the cycle.', w: [22, 3, '#8a5a2b'] },
 ];
 const ECOL = ['#6bd36b', '#d8d8e0', '#9b6bd3', '#4f8f3a', '#c0392b', '#7a4fb0'];
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -186,15 +191,16 @@ let ET = [], RELIC_DEF = {}, RELIC_ORDER = [];
 let W = 0, H = 0, grid = null, seen = null, vis = null;
 const players = new Map(), enemies = new Map();
 let loot = [], stairs = null, stairsSeen = false, arrows = [], arrowsT = 0, eshots = [], eshotsT = 0;
-let bombs = [], bombsT = 0, crack = new Set(), shake = 0, mmSec = null;
+let flasks = [], pools = [], bombs = [], bombsT = 0, crack = new Set(), shake = 0, mmSec = null;
 const BOMB_R = 77; // mirrors the server
+const POOL_R = 52; // the Lancer molotov's fire pool (mirrors the server)
 let CKS = [], ckInfo = {}, ckEnd = {}, ckOpen = false, ckEls = {}, ckNoteEl = null, ckNoteT = 0, shopState = 0, pings = new Set(), myDisc = 0;
 let roster = [], depth = 1, level = 1, xp = 0, xpn = 1, phase = 0, phaseMsg = '';
 let bannerText = '', bannerUntil = 0, lastHp = null, flash = 0;
 let fx = [], floaters = [], particles = [];
 let cam = { x: 0, y: 0 };
 let INVITE = '';
-let CAT = [], shopItems = [], shopPos = null, shopOpen = false, shopNote = '', shopNoteOk = true, shopNoteT = 0, myGold = 0;
+let CAT = [], shopItems = [], shopStash = [], shopFightArm = 0, tele = [], shopPos = null, shopOpen = false, shopNote = '', shopNoteOk = true, shopNoteT = 0, myGold = 0;
 const SHOP_OPEN = 64, SHOP_KEEP = 76;
 
 // ---------- lobby ----------
@@ -283,7 +289,7 @@ function onMsg(m) {
     buildTorches(); resetRender();
     shopPos = m.sh; closeShop(); closeChecks(); shopState = 0;
     pings = new Set(); for (const [px, py] of m.pg || []) pings.add(py * W + px);
-    enemies.clear(); loot = []; arrows = []; eshots = []; bombs = []; stairsSeen = false; fx = []; floaters = [];
+    enemies.clear(); loot = []; arrows = []; eshots = []; tele = []; bombs = []; stairsSeen = false; fx = []; floaters = [];
     pins = []; pinBorn.clear(); pinsSynced = false;
     bannerText = `Floor ${depth}`; bannerUntil = performance.now() + 2500;
   } else if (m.t === 'chat') {
@@ -312,16 +318,16 @@ function onMsg(m) {
     const mine = roster.find((x) => x[0] === myId); myGold = mine ? mine[4] : 0; $('gold').textContent = myGold;
     if (shopOpen) renderShop();
   } else if (m.t === 'shop') {
-    shopItems = m.items;
+    shopItems = m.items; shopStash = m.lk || [];
     if (m.res) { shopNote = m.res.text; shopNoteOk = m.res.ok; shopNoteT = 3; }
     if (shopOpen) renderShop();
   } else if (m.t === 's') {
     const ids = new Set();
-    for (const [id, x, y, a, hp, mh, state, cls, abf, rev, nb, stl, qv, el] of m.p) {
+    for (const [id, x, y, a, hp, mh, state, cls, abf, rev, nb, stl, qv, el, s2] of m.p) {
       ids.add(id);
       let p = players.get(id);
       if (!p) { p = { x, y, a }; players.set(id, p); }
-      Object.assign(p, { tx: x, ty: y, ta: a, hp, mh, state, cls, abf, rev, bombs: nb, st: stl, elem: el | 0 });
+      Object.assign(p, { tx: x, ty: y, ta: a, hp, mh, state, cls, abf, rev, bombs: nb, st: stl, elem: el | 0, s2: s2 || 0 });
       const nowT = performance.now();
       if (qv >= 0) { // praying: keep a local clock for the timing ring, set once and nudged by later snapshots
         const implied = nowT - qv * QTE_MS;
@@ -330,16 +336,16 @@ function onMsg(m) {
     }
     for (const id of [...players.keys()]) if (!ids.has(id)) players.delete(id);
     const eids = new Set();
-    for (const [id, type, x, y, hp, mh, a, wf, aw, fz, sx, bn] of m.e) {
+    for (const [id, type, x, y, hp, mh, a, wf, aw, fz, sx, bn, ld, spf] of m.e) {
       eids.add(id);
       let e = enemies.get(id);
       if (!e) { e = { x, y, a }; enemies.set(id, e); }
       if (e.hp != null && hp < e.hp) e.hit = .14;
-      Object.assign(e, { tx: x, ty: y, ta: a, type, hp, mh, wf, aw, fz, sx: sx || 0, bn: bn || 0 }); // sx: 1 stunned, 2 charging
+      Object.assign(e, { tx: x, ty: y, ta: a, type, hp, mh, wf, aw, fz, sx: sx || 0, bn: bn || 0, ld: ld || 0, spf: spf || 0, id }); // sx: 1 stunned, 2 charging
     }
-    eshots = m.eb || []; eshotsT = performance.now();
+    eshots = m.eb || []; eshotsT = performance.now(); tele = m.tg || []; // tele: boss ground attacks [x, y, r, progress, colour] and rush lanes [x, y, 0, progress, colour, angle, length, width]
     for (const id of [...enemies.keys()]) if (!eids.has(id)) enemies.delete(id);
-    loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT;
+    loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || [];
     stairs = { x: m.st[0], y: m.st[1], open: !!m.st[2] };
     shopState = m.sk || 0;
     level = m.lv; xp = m.xp; xpn = m.xn; phase = m.ph; phaseMsg = m.pm;
@@ -368,6 +374,15 @@ function onEvent(e) {
     }
     fx.push({ type: 'zap', line, nodes: e.pts.slice(1), life: .3, max: .3 });
     for (const [x, y] of e.pts.slice(1)) for (let i = 0; i < 5; i++) { const a = Math.random() * 6.283, sp = 40 + Math.random() * 90; particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .3, max: .3, col: i % 2 ? '#cfe0ff' : '#ffffff' }); }
+  }
+  else if (e.k === 'bash') fx.push({ type: 'bash', x: e.x, y: e.y, a: e.a, r: e.r, life: .26, max: .26 });
+  else if (e.k === 'dislodge') for (let i = 0; i < Math.min(8, e.n * 2); i++) { const a = Math.random() * 6.283, sp = 70 + Math.random() * 110; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, life: .45, max: .45, col: i % 2 ? '#d8c39a' : '#ffffff' }); }
+  else if (e.k === 'shatter') {
+    fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#ff9a3a', life: .45, max: .45, fill: true });
+    for (let i = 0; i < 22; i++) { const a = Math.random() * 6.283, sp = 30 + Math.random() * 120; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 25, life: .5, max: .5, col: i % 3 ? '#ff7a2a' : i % 2 ? '#ffd36a' : '#8fe0a0' }); }
+  } else if (e.k === 'flame') for (let i = 0; i < 9; i++) { // the flamethrower: a stream of fire along the cone
+    const a = e.a + (Math.random() - .5) * .6, sp = 150 + Math.random() * 120, l = .25 + Math.random() * .2;
+    particles.push({ x: e.x + Math.cos(e.a) * 12, y: e.y + Math.sin(e.a) * 12, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: l, max: l, col: i % 3 === 0 ? '#ffe08a' : i % 3 === 1 ? '#ff9a3a' : '#ff5a1a' });
   }
   else if (e.k === 'nova') { fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#9be9ff', life: .6, max: .6, fill: true }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * 110, vy: Math.sin(a) * 110, life: .5, max: .5, col: '#cfeeff', sz: 2 }); } }
   else if (e.k === 'burst') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#c9a6ff', life: .22, max: .22, fill: true });
@@ -468,7 +483,7 @@ function showChat(m) {
   addFeed(d, 14000);
 }
 function openChat() {
-  closeWheel(); for (const k in keys) keys[k] = false; mouse.down = mouse.right = false;
+  closeWheel(); for (const k in keys) keys[k] = false; mouse.down = mouse.right = mouse.mid = false;
   chatIn.style.display = 'block'; chatIn.value = ''; chatIn.focus();
 }
 function closeChat() { chatIn.style.display = 'none'; chatIn.blur(); }
@@ -485,7 +500,10 @@ EMOTES.forEach(([label, g, col], i) => {
   const ic = document.createElement('i'); ic.textContent = g; d.append(ic, document.createTextNode(label));
   wheelEl.appendChild(d); wheelItems.push(d);
 });
-function openWheel() { if (wheelOpen) return; wheelOpen = true; wheelSel = -1; pinnedHold = false; wheelEl.style.display = 'block'; updateWheel(mouse.x, mouse.y, true); }
+// The wheel sits in the middle of the screen, but while the big map is open it moves to the bottom-right corner so the middle of the map stays clear for pinning
+function wheelCenter() { return mmBig ? { x: Math.max(150, innerWidth - 170), y: Math.max(150, innerHeight - 170) } : { x: innerWidth / 2, y: innerHeight / 2 }; }
+function placeWheel() { const c = wheelCenter(); wheelEl.style.left = c.x + 'px'; wheelEl.style.top = c.y + 'px'; if (wheelOpen) updateWheel(mouse.x, mouse.y, true); }
+function openWheel() { if (wheelOpen) return; wheelOpen = true; wheelSel = -1; pinnedHold = false; wheelEl.style.display = 'block'; placeWheel(); }
 function closeWheel(send) {
   if (!wheelOpen) return;
   if (send && !pinnedHold && wheelSel >= 0 && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'emote', id: wheelSel }));
@@ -494,7 +512,7 @@ function closeWheel(send) {
 // Hovering a slot (between the hub and the ring's edge) selects that emote; releasing G sends it. Your last hovered slot also becomes the
 // icon for map pins, so you can hover a slot, move the mouse out to a spot and right-click it.
 function updateWheel(x, y, force) {
-  const dx = x - innerWidth / 2, dy = y - innerHeight / 2, d = Math.hypot(dx, dy);
+  const wc = wheelCenter(), dx = x - wc.x, dy = y - wc.y, d = Math.hypot(dx, dy);
   const sel = d < 38 || d > 170 ? -1 : Math.round(((Math.atan2(dy, dx) + Math.PI / 2 + 6.283185) % 6.283185) / (Math.PI / 4)) % 8;
   if (sel >= 0) stickySel = sel;
   if (!force && sel === wheelSel) return;
@@ -657,6 +675,20 @@ function renderShop() {
       side.append(btn, k); d.append(ic, info, side); el.appendChild(d);
     }
   }
+  { // pick a fight: the only way to get the shopkeeper's stash on purpose
+    const h3 = document.createElement('div'); h3.className = 'sh-h'; h3.style.marginTop = '8px';
+    const t3 = document.createElement('b'); t3.textContent = 'His stash'; const s3 = document.createElement('span'); s3.textContent = shopStash.length ? 'only he has these' : 'already claimed'; h3.append(t3, s3); el.appendChild(h3);
+    const d = document.createElement('div'); d.className = 'si';
+    const ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = '⚔️';
+    const info = document.createElement('div'); const b = document.createElement('b'); b.textContent = 'Pick a fight'; info.appendChild(b);
+    const sm = document.createElement('small');
+    sm.textContent = shopStash.length ? `He guards ${shopStash.map((id) => (RELIC_DEF[id] || { n: id }).n).join(' and ')}: no one else drops them. He hits hard and has backup, so bring the whole party.` : 'Both of his rare relics are already taken. Fighting him now only gets you his loot.';
+    info.appendChild(sm);
+    const side = document.createElement('div'); const btn = document.createElement('button'); const armed = performance.now() < shopFightArm;
+    btn.textContent = armed ? 'Sure?' : 'Fight'; btn.style.background = armed ? '#b03030' : '';
+    btn.onclick = () => { if (performance.now() < shopFightArm) { shopFightArm = 0; if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'shopfight' })); closeShop(); } else { shopFightArm = performance.now() + 3000; renderShop(); setTimeout(() => { if (shopOpen) renderShop(); }, 3100); } };
+    side.append(btn); d.append(ic, info, side); el.appendChild(d);
+  }
   const note = document.createElement('div'); note.className = 'note'; note.textContent = shopNote; note.style.color = shopNoteOk ? '#7dffa0' : '#ff8a80';
   const ft = document.createElement('div'); ft.className = 'foot'; ft.textContent = 'F / Esc to close';
   el.append(note, ft);
@@ -744,10 +776,11 @@ function revealMap(circles) {
 }
 
 // ---------- input ----------
-let abLatch = false; const keys = {}; const mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false, right: false };
+let abLatch = false, sLatch = false; const keys = {}; const mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false, right: false, mid: false };
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   keys[e.code] = true;
+  if (joined && e.code === 'KeyQ' && !e.repeat) sLatch = true; // secondary attack
   if (joined && e.code === 'KeyE' && !e.repeat) { abLatch = true; sendQte(); } // the latch makes sure even a very quick tap reaches the next input packet
   if (joined && wheelOpen && /^(Digit|Numpad)[1-8]$/.test(e.code)) { wheelSel = +e.code.slice(-1) - 1; closeWheel(true); return; }
   if (joined) {
@@ -766,15 +799,15 @@ addEventListener('keydown', (e) => {
   if (joined && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyG') closeWheel(true); });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = mouse.right = false; closeWheel(); });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = mouse.right = mouse.mid = false; closeWheel(); });
 cv.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 cv.addEventListener('mousedown', (e) => {
   if (wheelOpen) { // G held: left-click sends the hovered emote, right-click pins the clicked spot
     if (e.button === 2) { const sc = Math.min(innerWidth, innerHeight) / 480; sendPin(cam.x + (e.clientX - innerWidth / 2) / sc, cam.y + (e.clientY - innerHeight / 2) / sc); }
     else if (e.button === 0) closeWheel(true);
     return;
-  } if (e.button === 0) mouse.down = true; if (e.button === 2) { mouse.right = true; abLatch = true; sendQte(); } });
-addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; });
+  } if (e.button === 0) mouse.down = true; if (e.button === 1) { e.preventDefault(); mouse.mid = true; sLatch = true; } if (e.button === 2) { mouse.right = true; abLatch = true; sendQte(); } });
+addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; if (e.button === 1) mouse.mid = false; if (e.button === 2) mouse.right = false; });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 const QTE_MS = 1200, QTE_AT = .75; // the Cleric's prayer ring (mirrors the server)
 const qteNow = (p) => p && p.qT0 != null ? Math.max(0, Math.min(1.05, (performance.now() - p.qT0) / QTE_MS)) : -1;
@@ -790,7 +823,7 @@ setInterval(() => {
   if (!joined || !ws || ws.readyState !== 1) return;
   const mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
   const my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-  ws.send(JSON.stringify({ t: 'in', mx, my, a: +aimAngle().toFixed(3), f: !wheelOpen && (mouse.down || keys.Space) ? 1 : 0, ab: !wheelOpen && (mouse.right || keys.KeyE || abLatch) ? 1 : 0 })); abLatch = false;
+  ws.send(JSON.stringify({ t: 'in', mx, my, a: +aimAngle().toFixed(3), f: !wheelOpen && (mouse.down || keys.Space) ? 1 : 0, ab: !wheelOpen && (mouse.right || keys.KeyE || abLatch) ? 1 : 0, s: !wheelOpen && (mouse.mid || keys.KeyQ || sLatch) ? 1 : 0 })); abLatch = sLatch = false;
 }, 33);
 
 // ---------- fog of war ----------
@@ -1159,6 +1192,7 @@ function drawLights(now, nearT, x0, y0, x1, y1) {
     const RD = kind === 3 ? RELIC_DEF[RELIC_ORDER[rv]] : null;
     glow(x, y, kind === 3 ? 38 : 20, kind === 3 ? hexRgb(RD ? RD.c : '#5be3b0') : (LOOT_GLOW[kind] || LOOT_GLOW[0]), kind === 3 ? .5 + .12 * Math.sin(now / 250) : .28);
   }
+  for (const [x, y, r, u] of pools) glow(x, y, r * 2, '255,120,40', (.42 + .1 * Math.sin(now / 80 + x)) * Math.min(1, u * 4));
   for (const f of fx) { // explosions light the room, masked by the fog like every other light
     if (f.type !== 'boom') continue;
     const t = f.life / f.max, u = 1 - t, r1 = BOMB_R * (.5 + .7 * u), r2 = BOMB_R * .5 * (.5 + u);
@@ -1394,6 +1428,7 @@ function drawImp(e, r, now, f) { // small red devil with a lit fuse: it swells a
   ctx.strokeStyle = '#caa86a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(5, 1); ctx.quadraticCurveTo(8, -2, 7, -6); ctx.stroke();
   ctx.fillStyle = (w > 0 || Math.sin(now / 90) > 0) ? '#ffd34d' : '#ff7a1a'; ctx.beginPath(); ctx.arc(7, -6.4, 1.6 + w * 1.4, 0, 6.283); ctx.fill();
 }
+const BOSS_COL = { 4: '#ffd34d', 5: '#d9a8ff', 12: '#8be36a', 13: '#ff9a5a', 14: '#c05bff' }; // enemy types that get a name tag
 function drawBlob(e, r, now, f) { // a big wobbling jelly with two small slimes visible inside
   const wob = Math.sin(now / 260 + e.x * .1), w = r * (1.1 + wob * .06), h = r * (.9 - wob * .06);
   const g = ctx.createLinearGradient(0, -h, 0, h); g.addColorStop(0, mixc('#7ae6d8', f)); g.addColorStop(1, mixc('#1f8f93', f));
@@ -1417,10 +1452,71 @@ function drawNecro(e, r, now, f) { // tall hooded skeleton with a staff; its arm
   ctx.fillStyle = mixc('#efeff4', f); ctx.beginPath(); ctx.arc(0, -7.5, 5.4, 0, 6.283); ctx.fill();
   ctx.fillStyle = mixc('#2a1a44', f); ctx.beginPath(); ctx.arc(0, -8.2, 7, 3.3, 6.12); ctx.lineTo(6, -4.4); ctx.lineTo(-6, -4.4); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#120a22'; ctx.stroke();
   ctx.fillStyle = '#0b0614'; ctx.beginPath(); ctx.ellipse(-2.1 + ca * .7, -6.8 + sa * .5, 1.6, 2, 0, 0, 6.283); ctx.ellipse(2.1 + ca * .7, -6.8 + sa * .5, 1.6, 2, 0, 0, 6.283); ctx.fill();
-  if (e.aw) { ctx.fillStyle = '#7dff7a'; ctx.beginPath(); ctx.arc(-2.1 + ca, -7, .95, 0, 6.283); ctx.arc(2.1 + ca, -7, .95, 0, 6.283); ctx.fill(); }
+  if (e.aw) { ctx.fillStyle = e.hp < e.mh * .5 ? '#ff4d3a' : '#7dff7a'; ctx.beginPath(); ctx.arc(-2.1 + ca, -7, .95, 0, 6.283); ctx.arc(2.1 + ca, -7, .95, 0, 6.283); ctx.fill(); }
+  if (e.hp < e.mh * .5) { const gl = ctx.createRadialGradient(0, 0, 3, 0, 0, 22); gl.addColorStop(0, 'rgba(255,70,50,.28)'); gl.addColorStop(1, 'rgba(255,70,50,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 22, 0, 6.283); ctx.fill(); }
+  if (e.spf > 0) { // winding up a special: a raised hand with a glinting coin
+    const cx = 7, cy = -14 - e.spf * 4; ctx.strokeStyle = mixc('#c4c4d0', f); ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(5, -2); ctx.lineTo(cx, cy + 2); ctx.stroke();
+    ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.ellipse(cx, cy, 3.6 * Math.abs(Math.cos(now / 70)) + .8, 3.6, 0, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#a07a10'; ctx.lineWidth = .8; ctx.stroke();
+  }
 }
-const ENEMY_DRAW = [drawSlime, drawSkeleton, drawBat, drawOrc, drawWarden, drawShopkeeper, drawArcher, drawCultist, drawBoar, drawImp, drawBlob, drawNecro];
-const ENEMY_TOP = [1.1, 1.4, 1.9, 1.25, 1.75, 1.6, 1.4, 1.5, 1.0, 1.7, 1.1, 2.0]; // sprite height above centre, in radii (for bars/labels)
+function drawKing(e, r, now, f) { // the Slime King: a huge crowned jelly that squashes before a leap
+  const k = r / 22, s = e.spf || 0, wob = Math.sin(now / 300 + e.x * .1), enr = e.hp < e.mh * .5, ca = Math.cos(e.a), sa = Math.sin(e.a);
+  ctx.scale(k, k);
+  const w = 25 * (1 + wob * .04 + s * .12), h = 21 * (1 - wob * .04 - s * .2), y0 = 3;
+  const gl = ctx.createRadialGradient(0, 0, 8, 0, 0, 40); gl.addColorStop(0, enr ? 'rgba(255,80,60,.3)' : 'rgba(120,255,110,.22)'); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 40, 0, 6.283); ctx.fill();
+  const g = ctx.createLinearGradient(0, y0 - h, 0, y0 + h); g.addColorStop(0, mixc(enr ? '#c8f06a' : '#a4f27a', f)); g.addColorStop(1, mixc(enr ? '#4a9a2a' : '#2f9a45', f));
+  ctx.globalAlpha *= .94; ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, y0, w, h, 0, 0, 6.283); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(10,70,30,.85)'; ctx.stroke(); ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(30,120,60,.5)'; for (const [x, y, q] of [[-.45, .25, .3], [.4, .35, .24], [.05, .55, .2]]) { ctx.beginPath(); ctx.ellipse(w * x, y0 + h * y, w * q, h * q * .9, 0, 0, 6.283); ctx.fill(); }
+  ctx.strokeStyle = 'rgba(235,240,215,.55)'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-14, y0 + 8); ctx.lineTo(-6, y0 + 12); ctx.moveTo(-10, y0 + 13); ctx.lineTo(-11, y0 + 6); ctx.stroke(); // a swallowed adventurer's bones
+  ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.ellipse(-w * .4, y0 - h * .55, w * .22, h * .12, -.45, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-7 + ca, y0 - 4 + sa, 5.2, 0, 6.283); ctx.arc(7 + ca, y0 - 4 + sa, 5.2, 0, 6.283); ctx.fill();
+  ctx.fillStyle = e.aw ? '#c01818' : '#173a22'; ctx.beginPath(); ctx.arc(-7 + ca * 2.6, y0 - 4 + sa * 2, 2.6, 0, 6.283); ctx.arc(7 + ca * 2.6, y0 - 4 + sa * 2, 2.6, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#143a1e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-12, y0 - 10); ctx.lineTo(-3, y0 - 7); ctx.moveTo(12, y0 - 10); ctx.lineTo(3, y0 - 7); ctx.stroke();
+  ctx.fillStyle = '#143a1e'; ctx.beginPath(); ctx.moveTo(-8, y0 + 5); ctx.lineTo(-4, y0 + 8); ctx.lineTo(0, y0 + 5); ctx.lineTo(4, y0 + 8); ctx.lineTo(8, y0 + 5); ctx.lineTo(5, y0 + 11); ctx.lineTo(-5, y0 + 11); ctx.closePath(); ctx.fill();
+  const cy = y0 - h + 3; ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.moveTo(-10, cy); ctx.lineTo(-9, cy - 10); ctx.lineTo(-4.5, cy - 4); ctx.lineTo(0, cy - 12); ctx.lineTo(4.5, cy - 4); ctx.lineTo(9, cy - 10); ctx.lineTo(10, cy); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#a07a10'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.fillStyle = '#e0334a'; ctx.beginPath(); ctx.arc(0, cy - 4, 1.8, 0, 6.283); ctx.fill();
+}
+function drawBull(e, r, now, f) { // Gorehorn: a hulking horned brute; fists up for a stomp, speed lines in a charge
+  const k = r / 17, s = e.spf || 0, ca = Math.cos(e.a), sa = Math.sin(e.a), enr = e.hp < e.mh * .5, chg = e.sx === 2, pulse = Math.sin(now / 200);
+  ctx.scale(k, k); ctx.lineCap = 'round';
+  if (enr) { const gl = ctx.createRadialGradient(0, 0, 6, 0, 0, 34); gl.addColorStop(0, 'rgba(255,60,40,.3)'); gl.addColorStop(1, 'rgba(255,60,40,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 34, 0, 6.283); ctx.fill(); }
+  if (chg) { ctx.strokeStyle = 'rgba(255,230,200,.5)'; ctx.lineWidth = 2; for (let i = -2; i <= 2; i++) { const ox = -ca * 22, oy = -sa * 22, px = -sa * i * 6, py = ca * i * 6; ctx.beginPath(); ctx.moveTo(ox + px, oy + py); ctx.lineTo(ox * 2 + px, oy * 2 + py); ctx.stroke(); } }
+  ctx.fillStyle = mixc('#4a2a1a', f); ctx.fillRect(-10, 9, 7, 8); ctx.fillRect(3, 9, 7, 8);
+  ctx.fillStyle = mixc('#7b4a2e', f); ctx.beginPath(); ctx.ellipse(0, 1, 15 + pulse * .4, 13, 0, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#2a140a'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = mixc('#a8714a', f); ctx.beginPath(); ctx.ellipse(0, 3, 9, 8, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#d4a62a'; ctx.fillRect(-14, 8, 28, 3.2); ctx.fillStyle = '#7a5a10'; ctx.fillRect(-2.5, 7.4, 5, 4.4);
+  for (const sd of [-1, 1]) { // arms and fists
+    const ay = -2 - s * 10, ax = sd * (16 + s * 2);
+    ctx.fillStyle = mixc('#6a3d24', f); ctx.beginPath(); ctx.arc(ax, ay, 7.5, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#2a140a'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = mixc('#8a5634', f); ctx.beginPath(); ctx.arc(ax + sd * 1, ay - 7 - s * 3, 4.8, 0, 6.283); ctx.fill(); ctx.stroke();
+  }
+  const hx = ca * 2.5, hy = -13 + sa * 1.5; // head
+  for (const sd of [-1, 1]) { ctx.fillStyle = '#efe6c8'; ctx.beginPath(); ctx.moveTo(hx + sd * 6, hy - 4); ctx.quadraticCurveTo(hx + sd * 20, hy - 6, hx + sd * 16, hy - 20); ctx.quadraticCurveTo(hx + sd * 11, hy - 9, hx + sd * 3, hy - 7); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#6b6350'; ctx.lineWidth = 1; ctx.stroke(); }
+  ctx.fillStyle = mixc('#6a3d24', f); ctx.beginPath(); ctx.arc(hx, hy, 9.5, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#2a140a'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = mixc('#c49a74', f); ctx.beginPath(); ctx.ellipse(hx + ca * 2, hy + 4 + sa, 6.5, 4.6, 0, 0, 6.283); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#1a0c06'; ctx.beginPath(); ctx.arc(hx + ca * 2 - 2.2, hy + 4.4 + sa, 1, 0, 6.283); ctx.arc(hx + ca * 2 + 2.2, hy + 4.4 + sa, 1, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#d4a62a'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(hx + ca * 2, hy + 7.4 + sa, 2.4, 0, 3.14); ctx.stroke(); // nose ring
+  ctx.fillStyle = e.aw ? (enr ? '#ff2a1a' : '#ff6a2a') : '#2a0d06'; ctx.beginPath(); ctx.ellipse(hx - 4, hy - 2, 2.3, 1.6, .3, 0, 6.283); ctx.ellipse(hx + 4, hy - 2, 2.3, 1.6, -.3, 0, 6.283); ctx.fill();
+}
+function drawLich(e, r, now, f) { // the Lich: a floating, tattered robe with a glowing skull, a staff and orbiting runes
+  const k = r / 12, s = e.spf || 0, bob = Math.sin(now / 320 + e.x * .1) * 2.2, ca = Math.cos(e.a), sa = Math.sin(e.a), enr = e.hp < e.mh * .5, col = enr ? '#ff5ad0' : '#8a7dff';
+  ctx.scale(k, k); ctx.translate(0, bob - 3); ctx.lineCap = 'round';
+  const gl = ctx.createRadialGradient(0, 0, 4, 0, 0, 30 + s * 12); gl.addColorStop(0, enr ? 'rgba(255,90,210,.3)' : 'rgba(140,120,255,.26)'); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 30 + s * 12, 0, 6.283); ctx.fill();
+  const staff = () => { ctx.save(); ctx.rotate(e.a); ctx.strokeStyle = '#4a3a2a'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(4, 6); ctx.lineTo(20, 6); ctx.stroke(); ctx.fillStyle = col; ctx.globalAlpha = .9; ctx.beginPath(); ctx.arc(23, 6, 4.5 + s * 3 + Math.sin(now / 90) * .6, 0, 6.283); ctx.fill(); ctx.fillStyle = '#fff'; ctx.globalAlpha = .8; ctx.beginPath(); ctx.arc(22, 5, 1.7, 0, 6.283); ctx.fill(); ctx.restore(); };
+  if (sa < 0) staff();
+  ctx.fillStyle = mixc('#2a1d4a', f); ctx.beginPath(); ctx.moveTo(-9, -6); ctx.lineTo(9, -6); ctx.lineTo(13, 14); for (let i = 0; i < 5; i++) ctx.lineTo(13 - (i + .5) * 5.2, 14 + (i % 2 ? 2 : 7)); ctx.lineTo(-13, 14); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#120a2a'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = mixc('#3a2a66', f); ctx.beginPath(); ctx.ellipse(0, -5, 10, 5, 0, 0, 6.283); ctx.fill(); // shoulders
+  ctx.fillStyle = '#d4b84a'; ctx.fillRect(-7, 3, 14, 2); // sash
+  ctx.fillStyle = mixc('#e8e4d0', f); ctx.beginPath(); ctx.arc(ca * 1.5, -12 + sa, 6.4, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#4a4630'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = e.aw ? col : '#1a1230'; ctx.beginPath(); ctx.arc(ca * 1.5 - 2.4, -12.6 + sa, 1.9, 0, 6.283); ctx.arc(ca * 1.5 + 2.4, -12.6 + sa, 1.9, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#1a1230'; ctx.fillRect(ca * 1.5 - 2.4, -8.4 + sa, 4.8, 1.2);
+  ctx.fillStyle = mixc('#2a1d4a', f); ctx.beginPath(); ctx.arc(ca * 1.5, -14, 7.6, 3.2, 6.2); ctx.lineTo(ca * 1.5 + 7, -10); ctx.lineTo(ca * 1.5 - 7, -10); ctx.closePath(); ctx.fill(); ctx.stroke(); // hood
+  for (const sd of [-1, 1]) { ctx.strokeStyle = '#d4b84a'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(ca * 1.5 + sd * 5, -19); ctx.lineTo(ca * 1.5 + sd * 9, -26); ctx.stroke(); } // little spires
+  if (sa >= 0) staff();
+  const n = enr || s > 0 ? 4 : 2; ctx.fillStyle = col; for (let i = 0; i < n; i++) { const a = now / 600 + i * 6.283 / n, rx = Math.cos(a) * 20, ry = Math.sin(a) * 8 - 2; ctx.globalAlpha = .75; ctx.beginPath(); ctx.moveTo(rx, ry - 3.5); ctx.lineTo(rx + 2.4, ry); ctx.lineTo(rx, ry + 3.5); ctx.lineTo(rx - 2.4, ry); ctx.closePath(); ctx.fill(); }
+}
+const ENEMY_DRAW = [drawSlime, drawSkeleton, drawBat, drawOrc, drawWarden, drawShopkeeper, drawArcher, drawCultist, drawBoar, drawImp, drawBlob, drawNecro, drawKing, drawBull, drawLich];
+const ENEMY_TOP = [1.1, 1.4, 1.9, 1.25, 1.75, 1.6, 1.4, 1.5, 1.0, 1.7, 1.1, 2.0, 1.15, 1.9, 2.4]; // sprite height above centre, in radii (for bars/labels)
 
 // ---------- bombs ----------
 function drawBombs(now) {
@@ -1528,6 +1624,26 @@ function frame(now) {
     ctx.restore();
   }
 
+  // fire pools (on the floor, under everything that stands in them)
+  if (pools.length) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const [x, y, r, u] of pools) {
+      const fade = Math.min(1, u * 4);
+      ctx.globalAlpha = (.55 + .12 * Math.sin(now / 90 + x)) * fade; ctx.drawImage(lightSprite(POOL_R, '255,100,20'), x - r * 1.05, y - r * 1.05, r * 2.1, r * 2.1);
+      ctx.globalAlpha = .5 * fade; ctx.drawImage(lightSprite(POOL_R, '255,200,90'), x - r * .5, y - r * .5, r, r);
+    }
+    ctx.restore();
+    for (const [x, y, r, u] of pools) { // flames licking up from the pool
+      const fade = Math.min(1, u * 4);
+      for (let i = 0; i < 11; i++) {
+        const an = i * 2.4 + x, rad = r * (.15 + .75 * ((i * .37) % 1)), ph = (now / 420 + i * .31) % 1, fx0 = x + Math.cos(an) * rad, fy0 = y + Math.sin(an) * rad * .8, h = (6 + 7 * ((i * .53) % 1)) * (1 - ph * .6) * fade;
+        ctx.globalAlpha = (1 - ph) * .9 * fade; ctx.fillStyle = i % 3 ? '#ff8a2a' : '#ffd36a';
+        ctx.beginPath(); ctx.moveTo(fx0 - 3, fy0); ctx.quadraticCurveTo(fx0 - 1 + Math.sin(now / 80 + i) * 2, fy0 - h * .6, fx0 + Math.sin(now / 70 + i) * 1.5, fy0 - h); ctx.quadraticCurveTo(fx0 + 1, fy0 - h * .5, fx0 + 3, fy0); ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // loot
   for (const [kind, x, y, rv] of loot) {
     const bob = Math.sin(now / 250 + x) * 1.5;
@@ -1553,11 +1669,41 @@ function frame(now) {
   }
 
 
+  for (const [x, y, u] of flasks) { // a molotov in flight: it arcs over the floor, spinning, with a burning rag
+    const h = Math.sin(u * Math.PI) * 34;
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(x, y + 4, 5, 2.2, 0, 0, 6.283); ctx.fill();
+    ctx.save(); ctx.translate(x, y - h); ctx.rotate(now / 70);
+    ctx.fillStyle = '#6fa86b'; ctx.beginPath(); ctx.roundRect(-3.5, -2.5, 7, 9, 2); ctx.fill(); ctx.fillStyle = '#4c7a49'; ctx.fillRect(-1.6, -6, 3.2, 4);
+    ctx.fillStyle = Math.sin(now / 50) > 0 ? '#ffd36a' : '#ff7a1a'; ctx.beginPath(); ctx.arc(0, -8, 2.6, 0, 6.283); ctx.fill(); ctx.restore();
+    if (Math.random() < .6) particles.push({ x, y: y - h - 6, vx: (Math.random() - .5) * 20, vy: -15 - Math.random() * 20, life: .3, max: .3, col: '#ff9a3a' });
+  }
   // arrows (positions extrapolated between 30 Hz server updates)
   const aAge = Math.min(0.08, (now - arrowsT) / 1000);
   ctx.lineCap = 'round';
   for (const [x0, y0, a, bolt] of arrows) {
-    const asp = bolt === 2 ? 300 : 440, x = x0 + Math.cos(a) * asp * aAge, y = y0 + Math.sin(a) * asp * aAge;
+    const asp = bolt === 2 ? 300 : bolt === 3 ? 540 : bolt === 4 ? 360 : bolt === 5 ? 520 : 440, x = x0 + Math.cos(a) * asp * aAge, y = y0 + Math.sin(a) * asp * aAge;
+    if (bolt === 3) { // thrown dagger: a spinning blade
+      ctx.save(); ctx.translate(x, y); ctx.rotate(now / 45);
+      ctx.fillStyle = '#e8e8f2'; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-2, -2.6); ctx.lineTo(-2, 2.6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#7a4a2a'; ctx.fillRect(-7, -1.4, 5, 2.8); ctx.restore();
+      ctx.strokeStyle = 'rgba(200,230,200,.3)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 16, y - Math.sin(a) * 16); ctx.lineTo(x, y); ctx.stroke();
+      continue;
+    }
+    if (bolt === 4) { // holy bolt: a warm white orb with a golden halo and sparks
+      const fl = 1 + .12 * Math.sin(now / 60 + x0);
+      ctx.fillStyle = 'rgba(255,226,122,.3)'; ctx.beginPath(); ctx.arc(x, y, 12 * fl, 0, 6.283); ctx.fill();
+      ctx.fillStyle = '#ffe27a'; ctx.beginPath(); ctx.arc(x, y, 6 * fl, 0, 6.283); ctx.fill();
+      ctx.fillStyle = '#fffbe8'; ctx.beginPath(); ctx.arc(x, y, 3, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,248,200,.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x + 9, y); ctx.moveTo(x, y - 9); ctx.lineTo(x, y + 9); ctx.stroke();
+      if (Math.random() < .5) particles.push({ x, y, vx: (Math.random() - .5) * 40, vy: (Math.random() - .5) * 40, life: .3, max: .3, col: '#fff3b0' });
+      continue;
+    }
+    if (bolt === 5) { // icicle: a thin cyan shard
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      ctx.fillStyle = 'rgba(155,233,255,.35)'; ctx.beginPath(); ctx.ellipse(-2, 0, 11, 4, 0, 0, 6.283); ctx.fill();
+      ctx.fillStyle = '#cdf4ff'; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -2.4); ctx.lineTo(-3, 0); ctx.lineTo(-5, 2.4); ctx.closePath(); ctx.fill(); ctx.restore();
+      continue;
+    }
     if (bolt === 2) { // fireball: a flickering orange core with a flame tail
       const fl = 1 + .15 * Math.sin(now / 45 + x0);
       ctx.strokeStyle = 'rgba(255,120,30,.45)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 22, y - Math.sin(a) * 22); ctx.lineTo(x, y); ctx.stroke();
@@ -1583,7 +1729,25 @@ function frame(now) {
   // enemy projectiles: archer arrows (kind 0) and cultist orbs (kind 1)
   const sAge = Math.min(0.08, (now - eshotsT) / 1000);
   for (const [x0, y0, a, kind] of eshots) {
-    const sp = kind ? 115 : 250, x = x0 + Math.cos(a) * sp * sAge, y = y0 + Math.sin(a) * sp * sAge;
+    const sp = [250, 115, 270, 110, 250][kind] || 250, x = x0 + Math.cos(a) * sp * sAge, y = y0 + Math.sin(a) * sp * sAge;
+    if (kind === 2) { // a thrown coin
+      const sq = Math.abs(Math.cos(now / 60 + x0 * .3)) * 4.6 + 1;
+      ctx.strokeStyle = 'rgba(255,211,77,.3)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 11, y - Math.sin(a) * 11); ctx.lineTo(x, y); ctx.stroke();
+      ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.ellipse(x, y, sq, 5.2, 0, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#a07a10'; ctx.lineWidth = 1.2; ctx.stroke();
+      continue;
+    }
+    if (kind === 3) { // a glob of slime
+      ctx.fillStyle = 'rgba(110,230,90,.3)'; ctx.beginPath(); ctx.arc(x, y, 9, 0, 6.283); ctx.fill();
+      ctx.fillStyle = '#6ee05a'; ctx.beginPath(); ctx.ellipse(x, y, 6.2, 5.2, a, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#1f6a2a'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(x - 1.6, y - 1.8, 1.5, 0, 6.283); ctx.fill();
+      continue;
+    }
+    if (kind === 4) { // the Lich's fast bolt
+      ctx.strokeStyle = 'rgba(120,200,255,.4)'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 18, y - Math.sin(a) * 18); ctx.lineTo(x, y); ctx.stroke();
+      ctx.strokeStyle = '#eaf6ff'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 10, y - Math.sin(a) * 10); ctx.lineTo(x, y); ctx.stroke();
+      ctx.fillStyle = '#8fd0ff'; ctx.beginPath(); ctx.arc(x, y, 3.6, 0, 6.283); ctx.fill();
+      continue;
+    }
     if (kind === 1) {
       ctx.strokeStyle = 'rgba(190,80,255,.35)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 12, y - Math.sin(a) * 12); ctx.lineTo(x, y); ctx.stroke();
       ctx.fillStyle = `rgba(190,80,255,${.3 + .1 * Math.sin(now / 60)})`; ctx.beginPath(); ctx.arc(x, y, 9, 0, 6.283); ctx.fill();
@@ -1593,6 +1757,19 @@ function frame(now) {
     ctx.strokeStyle = '#8a5a2e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 13, y - Math.sin(a) * 13); ctx.lineTo(x, y); ctx.stroke();
     ctx.fillStyle = '#ff7a4a'; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5); ctx.lineTo(x + Math.cos(a + 2.5) * 4, y + Math.sin(a + 2.5) * 4); ctx.lineTo(x + Math.cos(a - 2.5) * 4, y + Math.sin(a - 2.5) * 4); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = '#c9c0a8'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 13, y - Math.sin(a) * 13); ctx.lineTo(x - Math.cos(a - .5) * 16, y - Math.sin(a - .5) * 16); ctx.moveTo(x - Math.cos(a) * 13, y - Math.sin(a) * 13); ctx.lineTo(x - Math.cos(a + .5) * 16, y - Math.sin(a + .5) * 16); ctx.stroke();
+  }
+
+  // boss ground attacks: a red/green/orange zone that fills as it charges; rush lanes are drawn as a strip along the path
+  for (const [tx, ty, tr, tf, tc, ta, tl, tw] of tele) {
+    const rgb = tc === 1 ? '120,230,90' : tc === 2 ? '255,170,60' : '255,70,60';
+    if (tl) {
+      ctx.save(); ctx.translate(tx, ty); ctx.rotate(ta); ctx.fillStyle = `rgba(${rgb},${.07 + .17 * tf})`; ctx.fillRect(0, -tw / 2, tl, tw); ctx.strokeStyle = `rgba(${rgb},${.3 + .6 * tf})`; ctx.lineWidth = 1.5; ctx.strokeRect(0, -tw / 2, tl, tw);
+      ctx.fillStyle = `rgba(${rgb},${.25 + .5 * tf})`; for (let i = 1; i <= 3; i++) { const cx = tl * i / 4; ctx.beginPath(); ctx.moveTo(cx + 8, 0); ctx.lineTo(cx - 5, -7); ctx.lineTo(cx - 5, 7); ctx.fill(); } ctx.restore();
+      continue;
+    }
+    ctx.fillStyle = `rgba(${rgb},${.08 + .14 * tf})`; ctx.beginPath(); ctx.arc(tx, ty, tr, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = `rgba(${rgb},${.55 + .35 * tf})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx, ty, tr, 0, 6.283); ctx.stroke();
+    ctx.fillStyle = `rgba(${rgb},${.18 + .3 * tf})`; ctx.beginPath(); ctx.arc(tx, ty, tr * tf, 0, 6.283); ctx.fill();
   }
 
   // enemies (sorted so lower ones overlap higher ones)
@@ -1628,6 +1805,14 @@ function frame(now) {
       ctx.beginPath(); ctx.moveTo(-r * .5, -r * .6); ctx.lineTo(r * .1, -r * .1); ctx.lineTo(r * .5, -r * .7); ctx.stroke();
     }
     ctx.restore();
+    if (e.ld) { // the Ranger's arrows stuck in the body
+      ctx.globalAlpha = 1; ctx.lineCap = 'round';
+      for (let i = 0; i < e.ld; i++) {
+        const an = 1.2 + i * 2.2 + (e.id || 0) * .7, c = Math.cos(an), sn = Math.sin(an);
+        ctx.strokeStyle = '#9a7a4a'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(e.x + c * r * .45, e.y + sn * r * .45 - r * .2); ctx.lineTo(e.x + c * (r + 9), e.y + sn * (r + 9) - r * .2); ctx.stroke();
+        ctx.strokeStyle = '#e8e8f0'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(e.x + c * (r + 6), e.y + sn * (r + 6) - r * .2); ctx.lineTo(e.x + c * (r + 10), e.y + sn * (r + 10) - r * .2); ctx.stroke();
+      }
+    }
     if (e.bn) { // burning: little flames licking up from the body
       for (let i = 0; i < 4; i++) {
         const ph = (now / 380 + i * .25 + e.x * .01) % 1, fx0 = e.x + (i - 1.5) * r * .5 + Math.sin(now / 90 + i) * 1.5, fy0 = e.y + r * .2 - ph * r * 1.3, fs = (1 - ph) * (3 + r * .18);
@@ -1645,10 +1830,10 @@ function frame(now) {
       ctx.fillStyle = '#e04848'; ctx.fillRect(e.x - w / 2, by, w * e.hp / e.mh, 4);
       ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(e.x - w / 2, by, w * e.hp / e.mh, 1.5);
     }
-    if (e.type === 4 || e.type === 5) {
-      const nm = e.type === 4 ? 'WARDEN' : 'SHOPKEEPER';
+    if (BOSS_COL[e.type]) {
+      const nm = (ET[e.type] || ['?'])[0].toUpperCase();
       ctx.font = '800 11px system-ui'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(nm, e.x, by - 5);
-      ctx.fillStyle = e.type === 4 ? '#ffd34d' : '#d9a8ff'; ctx.fillText(nm, e.x, by - 5);
+      ctx.fillStyle = BOSS_COL[e.type]; ctx.fillText(nm, e.x, by - 5);
     }
   }
 
@@ -1718,6 +1903,12 @@ function frame(now) {
       ctx.beginPath(); if (f.arc < 6) ctx.moveTo(0, 0); ctx.arc(0, 0, f.r, -f.arc / 2, f.arc / 2); ctx.closePath(); ctx.fill();
       ctx.globalAlpha = t; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, f.r, -f.arc / 2, f.arc / 2); ctx.stroke();
       ctx.restore();
+    } else if (f.type === 'bash') { // a shield shoved forward: a thick arc and a shockwave
+      const u = 1 - t, rr = f.r * (.55 + .6 * u);
+      ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a);
+      ctx.globalAlpha = t; ctx.strokeStyle = '#ffb4a8'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(0, 0, rr, -.75, .75); ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, rr, -.75, .75); ctx.stroke();
+      ctx.globalAlpha = t * .35; ctx.fillStyle = '#ffd7cf'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, rr, -.75, .75); ctx.closePath(); ctx.fill(); ctx.restore();
     } else if (f.type === 'zap') {
       ctx.globalAlpha = t; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       ctx.beginPath(); f.line.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
@@ -1779,12 +1970,12 @@ function sizeMinimap() {
 }
 function setMap(on) {
   if (!W || on === mmBig) return;
-  mmBig = on; mm.classList.toggle('big', on); $('mmveil').style.display = on ? 'block' : 'none'; $('mmcap').style.display = on ? 'block' : 'none';
+  mmBig = on; placeWheel(); mm.classList.toggle('big', on); $('mmveil').style.display = on ? 'block' : 'none'; $('mmcap').style.display = on ? 'block' : 'none';
   sizeMinimap();
 }
 const toggleMap = () => setMap(!mmBig);
 mm.addEventListener('click', toggleMap); $('mmveil').addEventListener('click', () => setMap(false));
-addEventListener('resize', () => { if (mmBig && W) sizeMinimap(); });
+addEventListener('resize', () => { if (mmBig && W) sizeMinimap(); if (mmBig) placeWheel(); });
 function drawMinimap(now) {
   if (now - mmLast < 66) return; // ~15 Hz is plenty for a minimap
   mmLast = now;
@@ -1845,7 +2036,11 @@ function updateHud(me, dt) {
     const abn = me.cls === 5 ? el[0] : ['Whirlwind', 'Shadowstep', 'Prayer', 'Volley', 'Lunge'][me.cls];
     if (me.cls === 5 && ready >= 1) setCss('abbar', 'background', el[1]);
     if (me.qT0 != null) setText('abtxt', 'Praying — press E / right-click when the ring meets the gold!');
-    else setText('abtxt', ready >= 1 ? `${abn} ready — E / right-click` + (me.cls === 5 ? ` · then ${MEL[((me.elem | 0) + 1) % 3][0]}` : '') : `${abn} recharging`);
+    else setText('abtxt', ready >= 1 ? (me.cls === 5 ? `${abn} ready · next: ${MEL[((me.elem | 0) + 1) % 3][0]}` : `${abn} ready — E / right-click`) : `${abn} recharging`);
+    const SEC = [['Shield Bash'], ['Dagger Toss'], ['Holy Bolt'], ['Short Sword'], ['Molotov'], ['Flamethrower', 'Lightning Blast', 'Icicle Spray']];
+    const sn = SEC[me.cls][me.cls === 5 ? me.elem | 0 : 0], sr = 1 - (me.s2 || 0);
+    setCss('sbbar', 'width', (100 * sr).toFixed(1) + '%'); setCss('sbbar', 'background', sr >= 1 ? '#8fd0ff' : '#4a5a70');
+    setText('sbtxt', sr >= 1 ? `Q / middle-click: ${sn}` : `${sn} recharging`);
     setText('bombtxt', `💣 ${me.bombs == null ? 0 : me.bombs}  ·  B: drop a bomb  ·  C: checks` + (me.st ? '  ·  🥷 hidden' : ''));
   }
   let msg = '';
