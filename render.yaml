@@ -1,0 +1,17 @@
+# Optional: a Render "Blueprint". Commit it next to server.js and create the service with New > Blueprint,
+# or just copy the settings by hand (Web Service, Node, build command "npm install", start command "node server.js").
+services:
+  - type: web
+    name: crypt
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: EMPTY_RESET_SECS   # an empty party loses its run after this long
+        value: "120"
+      - key: AFK_MINUTES        # a party that does nothing for this long is sent back to the lobby
+        value: "8"
+      # - key: ROOM_PASSWORD    # uncomment (or set it in the dashboard) to keep strangers out
+      #   sync: false

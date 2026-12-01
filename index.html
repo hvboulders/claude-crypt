@@ -114,6 +114,28 @@
   #lobby .err { color: #ff6b6b; min-height: 18px; margin-top: 8px; font-size: 13px; }
   #invite { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); display: none; background: rgba(10,12,20,.72); border: 1px solid #3a4160; color: #cfd3e6; padding: 4px 12px; border-radius: 14px; font-size: 12px; cursor: pointer; }
   #invite:hover { border-color: #ffd34d; color: #fff; }
+  #endrun { position: fixed; left: 50%; top: 92px; transform: translateX(-50%); display: none; background: rgba(10,12,20,.72); border: 1px solid #3a4160; color: #cfd3e6; padding: 4px 12px; border-radius: 14px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  #endrun:hover { border-color: #ff9f43; color: #fff; }
+  #endrun.arm, #endrun.vote { border-color: #ff9f43; color: #ffd9a8; background: rgba(40,24,8,.85); }
+  #endrun.mine { border-color: #7dffa0; color: #cfffe0; background: rgba(10,40,24,.85); }
+  #reconn { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); display: none; z-index: 9; background: rgba(10,12,20,.94); border: 1px solid #ff9f43; padding: 16px 24px; border-radius: 12px; text-align: center; max-width: 86vw; font-size: 14px; line-height: 1.5; }
+  #reconn small { display: block; opacity: .7; margin-top: 4px; font-size: 12px; }
+  #reconn button { margin-top: 10px; padding: 8px 16px; border: 0; border-radius: 8px; background: #ffd34d; color: #111; font-weight: 800; cursor: pointer; }
+  #runend { position: fixed; inset: 0; background: rgba(5,6,12,.96); display: none; z-index: 11; overflow: auto; }
+  #runend .box { background: #161a2b; border: 1px solid #3a4160; border-radius: 14px; padding: 26px 30px; width: 520px; max-width: 94vw; text-align: center; margin: auto; box-sizing: border-box; }
+  #runend h1 { margin: 0 0 6px; letter-spacing: .12em; }
+  #runend .why { font-size: 13px; opacity: .75; margin-bottom: 14px; }
+  #runend .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+  #runend .stats div { background: #0f1220; border: 1px solid #262b44; border-radius: 8px; padding: 8px 4px; }
+  #runend .stats b { display: block; font-size: 20px; color: #ffd34d; font-variant-numeric: tabular-nums; }
+  #runend .stats span { font-size: 11px; opacity: .7; }
+  #runend .bosses { font-size: 13px; opacity: .85; margin-bottom: 10px; }
+  #runend table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+  #runend th { font-weight: 600; opacity: .6; font-size: 11px; text-align: right; padding: 3px 6px; }
+  #runend td { padding: 4px 6px; text-align: right; font-variant-numeric: tabular-nums; border-top: 1px solid #262b44; }
+  #runend th:first-child, #runend td:first-child { text-align: left; }
+  #runend button { margin-top: 16px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #ffd34d; color: #111; font-weight: 800; font-size: 16px; cursor: pointer; }
+  #srvnote { margin-top: 8px; font-size: 11px; opacity: .5; line-height: 1.4; }
   #gold { color: #ffd34d; font-weight: 700; font-variant-numeric: tabular-nums; }
   #shopHint { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); display: none; background: rgba(10,12,20,.82); border: 1px solid #5a4a20; padding: 6px 14px; border-radius: 8px; font-size: 13px; pointer-events: none; }
   #shopHint b { color: #ffd34d; }
@@ -152,6 +174,8 @@
 </div>
 <div id="flash"></div>
 <div id="invite" title="Copy a link your friends can click to join">🔗 Copy invite link</div>
+<div id="endrun" title="Ends the run for the whole party and sends everyone back to the lobby. With friends in the party, most of you must agree."></div>
+<div id="reconn"></div>
 <div id="shop"></div>
 <div id="checks"></div>
 <div id="roll"></div>
@@ -160,6 +184,15 @@
 <div id="shopHint">Press <b>F</b> to open the shop</div>
 <div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>Q / Middle-click: secondary attack<br>B: drop a bomb (rocks, cracked walls)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor)<br>Enter: chat · hold G: emotes · G + right-click: pin the map<br>M / click the minimap: big map · I: invite link</div>
 
+<div id="runend"><div class="box">
+  <h1>RUN OVER</h1>
+  <div class="why" id="reWhy"></div>
+  <div class="stats" id="reStats"></div>
+  <div class="bosses" id="reBosses"></div>
+  <table id="reTeam"></table>
+  <button id="reNew">Start a new run</button>
+</div></div>
+
 <div id="lobby"><div class="box">
   <h1>CRYPT</h1>
   <p>Fight your way down through the dungeon as a party. Slay each floor's boss, gather everyone at the stairs, and descend. Bombs (B) break rocks — and something may be hiding behind a cracked wall.
@@ -167,8 +200,10 @@
   <div id="partyline"></div>
   <div id="classes"></div>
   <input id="name" maxlength="14" placeholder="Your name" autofocus>
+  <input id="pw" type="password" maxlength="64" placeholder="Room password" autocomplete="off" style="display:none;margin-top:8px">
   <button id="go">Enter the crypt</button>
   <div class="err" id="err"></div>
+  <div id="srvnote"></div>
 </div></div>
 
 <script>
@@ -187,6 +222,12 @@ const mm = document.getElementById('mm'), mctx = mm.getContext('2d');
 const $ = (id) => document.getElementById(id);
 
 let ws = null, joined = false, myId = null, FF = true, selCls = 0;
+let runEnded = false, reconnecting = false, reconnSince = 0, reconnTimer = 0, sockGen = 0, myCls = null, joinName = '', joinCls = 0, PW = '', srvPw = false;
+const RECONN_MAX_MS = 90000; // a free host can take a minute or so to wake up
+let voteV = [], voteNeed = 0, endArm = 0;
+const store = { get(k) { try { return sessionStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* private mode */ } } };
+const newTok = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return [...a].map((b) => b.toString(16).padStart(2, '0')).join(''); };
+let TOK = store.get('crypt_tok'); if (!/^[\w-]{8,40}$/.test(TOK)) { TOK = newTok(); store.set('crypt_tok', TOK); }
 let ET = [], RELIC_DEF = {}, RELIC_ORDER = [];
 let W = 0, H = 0, grid = null, seen = null, vis = null;
 const players = new Map(), enemies = new Map();
@@ -241,16 +282,29 @@ function renderLobby() {
   });
   $('partyline').textContent = partyN ? `Party now: ${partyN} / ${partyMax} player${partyN === 1 ? '' : 's'}` : 'No one is in the party yet';
 }
+const fmtMins = (secs) => secs >= 90 ? `${Math.round(secs / 60)} min` : `${Math.round(secs)} s`;
 async function pollParty() { // while you are in the lobby, keep the class distribution fresh
   if (joined) return;
   try {
     const j = await (await fetch('/party', { cache: 'no-store' })).json();
     if (Array.isArray(j.n) && j.n.length === CLS.length) { partyCnt = j.n; partyN = j.total | 0; partyMax = j.max | 0 || 8; renderLobby(); }
+    srvPw = !!j.pw; $('pw').style.display = srvPw ? '' : 'none';
+    const bits = [];
+    if (j.v) bits.push('v' + j.v);
+    if (j.reset > 0) bits.push(`an empty party resets after ${fmtMins(j.reset)}`);
+    if (j.afk > 0) bits.push(`a party idle for ${fmtMins(j.afk * 60)} is sent back here`);
+    $('srvnote').textContent = bits.join(' · ');
   } catch { /* server not reachable yet */ }
 }
+// The lobby only polls while someone is actually looking at it: a forgotten tab must not keep a free host awake.
+let lastAct = Date.now();
+for (const evn of ['pointerdown', 'pointermove', 'keydown', 'touchstart']) addEventListener(evn, () => { lastAct = Date.now(); }, { passive: true });
+setInterval(() => { if (!joined && !runEnded && !document.hidden && Date.now() - lastAct < 120000) pollParty(); }, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastAct = Date.now(); pollParty(); } });
 $('name').value = localStorage.getItem('crypt_name') || '';
 { const sv = localStorage.getItem('crypt_cls'); selCls = sv === 'auto' ? -1 : Number(sv || 0) % CLS.length; }
-renderLobby(); pollParty(); setInterval(pollParty, 2000);
+$('pw').value = store.get('crypt_pw');
+renderLobby(); pollParty();
 
 function resize() {
   const dpr = devicePixelRatio || 1;
@@ -260,25 +314,75 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 function join() {
-  const name = $('name').value.trim() || 'Hero';
-  localStorage.setItem('crypt_name', name); localStorage.setItem('crypt_cls', selCls < 0 ? 'auto' : selCls);
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'join', name, cls: selCls < 0 ? 'auto' : selCls }));
-  ws.onerror = () => { $('err').textContent = 'Could not connect to the server.'; };
-  ws.onclose = () => { if (joined) { bannerText = 'Disconnected — reload to rejoin'; bannerUntil = Infinity; } };
-  ws.onmessage = (e) => onMsg(JSON.parse(e.data));
+  if (joined || runEnded) return;
+  joinName = $('name').value.trim() || 'Hero'; joinCls = selCls < 0 ? 'auto' : selCls; PW = $('pw').value; store.set('crypt_pw', PW);
+  localStorage.setItem('crypt_name', joinName); localStorage.setItem('crypt_cls', joinCls);
+  $('err').textContent = '';
+  openSocket(false);
+}
+// One socket at a time; every handler checks it still belongs to the current attempt, so a stale socket cannot undo a newer one.
+function openSocket(rejoin) {
+  const my = ++sockGen;
+  if (ws) { try { ws.close(); } catch { /* already closed */ } }
+  const s = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host); ws = s;
+  // a rejoin keeps your class (the server hands your progress back for the same token); a first join sends what you picked
+  s.onopen = () => { if (my === sockGen) s.send(JSON.stringify({ t: 'join', name: joinName, cls: rejoin && myCls != null ? myCls : joinCls, tok: TOK, pw: PW })); };
+  s.onerror = () => { if (my === sockGen && !joined && !reconnecting) $('err').textContent = 'Could not connect to the server.'; };
+  s.onclose = () => { if (my === sockGen) onSockClose(); };
+  s.onmessage = (e) => { if (my === sockGen) onMsg(JSON.parse(e.data)); };
+}
+function onSockClose() {
+  if (runEnded) return;
+  if (joined || reconnecting) startReconnect();
+}
+function reconnText() {
+  const left = Math.max(0, Math.ceil((RECONN_MAX_MS - (Date.now() - reconnSince)) / 1000));
+  $('reconn').textContent = ''; const a = document.createElement('div'); a.textContent = 'Connection lost — reconnecting…';
+  const b = document.createElement('small'); b.textContent = `Your progress is kept for a few minutes. A sleeping server can take a minute to wake up. Giving up in ${left}s.`; $('reconn').append(a, b);
+}
+function startReconnect() {
+  if (!reconnecting) { reconnecting = true; reconnSince = Date.now(); }
+  $('reconn').style.display = 'block'; reconnText();
+  if (reconnTimer) return;
+  reconnTimer = setTimeout(() => {
+    reconnTimer = 0;
+    if (!reconnecting || runEnded) return;
+    if (Date.now() - reconnSince > RECONN_MAX_MS) { giveUpReconnect(); return; }
+    openSocket(true); // if this fails too, its onclose schedules the next try
+  }, reconnSince === 0 || Date.now() - reconnSince < 1500 ? 600 : 2000);
+}
+setInterval(() => { if (reconnecting && !runEnded) { if (Date.now() - reconnSince > RECONN_MAX_MS && !reconnTimer) giveUpReconnect(); else reconnText(); } }, 1000);
+function giveUpReconnect() {
+  reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; }
+  $('reconn').textContent = ''; const a = document.createElement('div'); a.textContent = 'Could not get back in.';
+  const b = document.createElement('small'); b.textContent = 'The server may have restarted or gone to sleep. Go back to the lobby to join again.';
+  const btn = document.createElement('button'); btn.textContent = 'Back to the lobby'; btn.onclick = () => location.reload();
+  $('reconn').append(a, b, btn);
 }
 $('go').onclick = join;
 $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
 
 // ---------- messages ----------
 function onMsg(m) {
-  if (m.t === 'full') { $('err').textContent = 'The party is full (8 players).'; return; }
+  if (m.t === 'full') {
+    if (reconnecting) { try { ws.close(); } catch { /* ignore */ } return; } // a place may free up: keep trying
+    $('err').textContent = 'The party is full (8 players).'; try { ws.close(); } catch { /* ignore */ } return;
+  }
+  if (m.t === 'badpw') {
+    reconnecting = false; $('reconn').style.display = 'none';
+    $('err').textContent = PW ? 'Wrong password.' : 'This server needs a password.'; store.set('crypt_pw', ''); $('pw').style.display = ''; $('pw').focus(); return;
+  }
+  if (m.t === 'endvote') { voteV = m.v || []; voteNeed = m.need | 0; renderEndRun(); return; }
+  if (m.t === 'afkwarn') { bannerText = `Still there? The run ends in ${m.secs}s if nobody does anything.`; bannerUntil = performance.now() + 6000; return; }
+  if (m.t === 'shutdown') { bannerText = 'The server is restarting — you will be reconnected automatically.'; bannerUntil = performance.now() + 8000; return; }
+  if (m.t === 'runend') { showRunEnd(m); return; }
   if (m.t === 'init') {
+    if (reconnecting) { reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; } $('reconn').style.display = 'none'; bannerText = 'Reconnected'; bannerUntil = performance.now() + 2500; }
+    players.clear(); enemies.clear(); voteV = []; voteNeed = 0;
     myId = m.id; FF = m.ff; { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
     // if the host opened the game via localhost, friends need the network address instead
     INVITE = /^(localhost|127\.|\[?::1)/.test(location.hostname) ? ((m.urls && m.urls[0]) || location.origin) : location.origin;
-    $('invite').style.display = 'block'; joined = true; $('lobby').style.display = 'none';
+    $('invite').style.display = 'block'; joined = true; $('lobby').style.display = 'none'; renderEndRun();
     $('help').style.display = '';
   } else if (m.t === 'floor') {
     W = m.w; H = m.h; depth = m.d; grid = new Uint8Array(W * H);
@@ -314,7 +418,7 @@ function onMsg(m) {
   } else if (m.t === 'ping') {
     for (const [px, py] of m.d) pings.add(py * W + px);
   } else if (m.t === 'ro') {
-    roster = m.l; renderRelics();
+    roster = m.l; renderRelics(); renderEndRun();
     const mine = roster.find((x) => x[0] === myId); myGold = mine ? mine[4] : 0; $('gold').textContent = myGold;
     if (shopOpen) renderShop();
   } else if (m.t === 'shop') {
@@ -352,6 +456,7 @@ function onMsg(m) {
     for (const e of m.ev) onEvent(e);
     const me = players.get(myId);
     if (me) {
+      myCls = me.cls;
       if (lastHp !== null && me.hp < lastHp) flash = 1;
       lastHp = me.hp;
     }
@@ -620,6 +725,49 @@ function copyInvite() {
   setTimeout(() => addFeed(d), 60);
 }
 $('invite').onclick = copyInvite;
+
+// ---------- ending the run ----------
+function renderEndRun() {
+  const el = $('endrun');
+  if (!joined) { el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  const n = voteV.length, mine = voteV.includes(myId);
+  el.className = '';
+  if (n) { el.className = mine ? 'mine' : 'vote'; el.textContent = mine ? `✔ You voted to end the run (${n}/${voteNeed}) — click to withdraw` : `⏹ Vote to end the run (${n}/${voteNeed})`; }
+  else if (performance.now() < endArm) { el.className = 'arm'; el.textContent = players.size <= 1 ? 'Click again to end the run and return to the lobby' : 'Click again to start a vote to end the run'; }
+  else el.textContent = '⏹ End run';
+}
+$('endrun').onclick = () => {
+  if (!joined || !ws || ws.readyState !== 1) return;
+  if (!voteV.length && performance.now() > endArm) { endArm = performance.now() + 3000; renderEndRun(); setTimeout(renderEndRun, 3100); return; } // confirm first: it affects everyone
+  endArm = 0; ws.send(JSON.stringify({ t: 'endrun' }));
+};
+const fmtDur = (s) => { s = Math.max(0, s | 0); const h = (s / 3600) | 0, m = ((s % 3600) / 60) | 0, r = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(r).padStart(2, '0'); };
+function showRunEnd(m) {
+  runEnded = true; joined = false; reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; }
+  sockGen++; try { if (ws) ws.close(); } catch { /* the server closes it anyway */ } ws = null; // the server lets go after the summary: do not treat that as a dropped connection
+  closeShop(); closeChecks(); closeWheel();
+  players.clear(); enemies.clear(); voteV = []; voteNeed = 0; bannerUntil = 0;
+  for (const id of ['invite', 'endrun', 'reconn', 'help']) $(id).style.display = 'none';
+  $('reWhy').textContent = m.reason === 'idle' ? 'Nobody did anything for a while, so the run was ended and the server is free to sleep.' : 'The party voted to end the run.';
+  const st = $('reStats'); st.textContent = '';
+  for (const [v, l] of [[m.depth, 'Floor reached'], [fmtDur(m.secs), 'Time'], [m.kills, 'Kills'], [m.lvl, 'Party level']]) {
+    const d = document.createElement('div'), b = document.createElement('b'), sp = document.createElement('span'); b.textContent = v; sp.textContent = l; d.append(b, sp); st.appendChild(d);
+  }
+  $('reBosses').textContent = m.bosses && m.bosses.length ? 'Slain: ' + m.bosses.join(', ') : 'No bosses slain this run.';
+  const tb = $('reTeam'); tb.textContent = '';
+  const hr = document.createElement('tr'); for (const h of ['Hero', 'Class', 'Kills', 'Revives', 'Downs']) { const th = document.createElement('th'); th.textContent = h; hr.appendChild(th); } tb.appendChild(hr);
+  for (const [name, cls, kills, rev, downs] of m.team || []) {
+    const tr = document.createElement('tr'), c = CLS[cls] || { n: '?', col: '#fff' };
+    [name, c.n, kills, rev, downs].forEach((v, i) => { const td = document.createElement('td'); td.textContent = v; if (i === 1) td.style.color = c.col; tr.appendChild(td); });
+    tb.appendChild(tr);
+  }
+  $('runend').style.display = 'flex';
+}
+$('reNew').onclick = () => {
+  TOK = newTok(); store.set('crypt_tok', TOK); myCls = null; runEnded = false; lastAct = Date.now();
+  $('runend').style.display = 'none'; $('lobby').style.display = ''; $('err').textContent = ''; pollParty();
+};
 
 // ---------- shop UI ----------
 const SHOP_ICON = { potion: '🧪', dmg: '🗡️', hp: '❤️', spd: '👢', atk: '⚡', ab: '🔮', bombs: '💣' };

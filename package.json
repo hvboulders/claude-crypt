@@ -1,11 +1,14 @@
 {
   "name": "crypt",
-  "version": "2.13.0",
+  "version": "2.14.0",
   "description": "Co-op multiplayer dungeon crawler with melee and ranged classes, bombs, secret rooms, DnD-style skill checks and optional friendly fire. No dependencies.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "nofriendlyfire": "FRIENDLY_FIRE=off node server.js"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
 }

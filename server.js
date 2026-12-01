@@ -8,6 +8,20 @@ const os = require('os');
 
 // ---------- config ----------
 const PORT = Number(process.env.PORT) || 3000;
+// Hosting settings (all optional environment variables, handy on a free Render service):
+//   ROOM_PASSWORD     if set, joining the party needs this password
+//   EMPTY_RESET_SECS  a party that stays empty this long loses its run and starts again at floor 1 (default 120, 0 = never)
+//   AFK_MINUTES       if every player has been idle this long, the run ends and everyone is sent back to the lobby (default 8, 0 = never)
+//   MAX_CONN_PER_IP   most simultaneous connections from one address (default 16)
+const envNum = (k, d) => { const v = Number(process.env[k]); return process.env[k] !== undefined && process.env[k] !== '' && Number.isFinite(v) ? v : d; };
+const PASSWORD = process.env.ROOM_PASSWORD || '';
+const EMPTY_RESET_SECS = envNum('EMPTY_RESET_SECS', 120);
+const AFK_MINUTES = envNum('AFK_MINUTES', 8);
+const MAX_CONN_PER_IP = envNum('MAX_CONN_PER_IP', 16);
+const CONN_TIMEOUT_MS = envNum('CONN_TIMEOUT_SECS', 30) * 1000; // a connection that has sent nothing for this long is dropped (phone asleep, wifi gone)
+const END_VOTE_MS = 30000, PARK_MS = 10 * 60000;
+let VERSION = '';
+try { VERSION = require('./package.json').version || ''; } catch { /* running without package.json */ }
 const FRIENDLY_FIRE = !/^(0|off|false|no)$/i.test(process.env.FRIENDLY_FIRE || 'off');
 const DEBUG = !!process.env.DEBUG;
 const MAX_PLAYERS = 8;
@@ -275,7 +289,9 @@ const game = {
   enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], bossAt: {}, lastBoss: 0, secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
   phase: 'play', timer: 0, trans: '', msg: '',
   level: 1, xp: 0, events: [], tickN: 0,
+  runT0: Date.now(), kills: 0, bossesSlain: [], endVotes: new Set(), endVoteT: 0, emptySince: 0, dirty: false,
 };
+const parked = new Map(); // progress of players who dropped, kept for a few minutes so a reconnect picks up where they were (keyed by the browser's token)
 
 const maxHp = (p) => Math.max(30, CLASSES[p.cls].hp + 12 * (game.level - 1) + 20 * p.up.hp + (hasRelic(p, 'mushroom') ? 20 : 0) - (hasRelic(p, 'cannon') ? 30 : 0));
 const dmgMult = () => 1 + 0.1 * (game.level - 1);
@@ -637,7 +653,7 @@ function killEnemy(e, p) {
   const T = ETYPES[e.type];
   if (T.summon || T.brain) for (const o of game.enemies) if (o.alive && o.owner === e.id) { o.alive = false; ev({ k: 'ring', x: r1(o.x), y: r1(o.y), r: 22, c: '#b070ff' }); } // its skeletons crumble with it
   if (e.summoned) { ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 14, c: '#b070ff' }); return; } // raised minions give no kills, gold, xp or drops
-  p.kills++;
+  p.kills++; game.kills++;
   if (hasRelic(p, 'fangs') && p.state === 0 && p.hp < maxHp(p)) {
     const add = Math.min(3, maxHp(p) - p.hp); p.hp += add;
     ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: add, t: 2 });
@@ -655,7 +671,7 @@ function killEnemy(e, p) {
     ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 26, c: '#8be36a' });
   }
   if (e.type === SHOPKEEPER) {
-    game.shop.state = 2;
+    game.shop.state = 2; game.bossesSlain.push('Shopkeeper');
     game.loot.push({ kind: 0, x: e.x + 10, y: e.y, v: 60 * game.depth }, { kind: 2, x: e.x, y: e.y + 10, v: 2 }, { kind: 1, x: e.x, y: e.y - 10, v: 60 });
     // His stash holds the two relics nothing else drops. If both are already taken he leaves an ordinary relic instead.
     const got = [dropLockedRelic(e.x - 16, e.y - 8, 'sale'), dropLockedRelic(e.x + 16, e.y - 8, 'midas')].filter(Boolean);
@@ -664,6 +680,7 @@ function killEnemy(e, p) {
     ev({ k: 'msg', text: got.length ? `The stall is ransacked. His stash held: ${got.join(' and ')}!` : 'The stall is ransacked: grab the loot he was hiding.' });
   }
   if (T.boss) {
+    game.bossesSlain.push(T.n);
     for (let i = 0; i < 2; i++) game.loot.push({ kind: 1, x: e.x + rr(-24, 24), y: e.y + rr(-24, 24), v: 35 });
     game.stairs.open = true;
     if (dropRelic(e.x, e.y - 26)) ev({ k: 'msg', text: `The ${T.n} dropped a relic! Grab it before you descend.` });
@@ -1625,8 +1642,53 @@ function updateLoot() {
   });
 }
 
+// ---------- runs ----------
+// A run lasts until the party ends it (a vote), everyone goes idle, or the party stays empty for a while. Ending one resets the dungeon, party level and
+// everyone's gear, so there is no need to wait for the host to spin down to get a fresh start.
+function resetRun() {
+  Object.assign(game, { level: 1, xp: 0, bossAt: {}, lastBoss: 0, kills: 0, bossesSlain: [], pins: [], events: [], phase: 'play', timer: 0, trans: '', msg: '', runT0: Date.now(), emptySince: 0, dirty: false });
+  game.endVotes.clear(); game.endVoteT = 0; game.fields.clear(); parked.clear();
+  startFloor(1, true);
+}
+function endRun(reason) {
+  const list = [...players.values()];
+  const sum = {
+    t: 'runend', reason, depth: game.depth, secs: Math.round((Date.now() - game.runT0) / 1000), kills: game.kills, lvl: game.level, bosses: game.bossesSlain.slice(),
+    team: list.map((p) => [p.name, p.cls, p.kills, p.revived | 0, p.downs | 0]),
+  };
+  const buf = frame(1, Buffer.from(JSON.stringify(sum))), clients = list.map((p) => p.client);
+  for (const c of clients) { sendRaw(c, buf); c.player = null; c.ended = true; }
+  players.clear();
+  console.log(`run ended (${reason}): floor ${sum.depth}, ${sum.secs}s, ${sum.kills} kills`);
+  resetRun();
+  setTimeout(() => { for (const c of clients) { try { c.socket.end(frame(8, Buffer.alloc(0))); } catch { /* already gone */ } } }, 500); // let the summary arrive, then let the connection go
+}
+const voteNeed = () => Math.floor(players.size / 2) + 1;
+const voteMsg = () => ({ t: 'endvote', v: [...game.endVotes], need: voteNeed() });
+function checkEndVotes() { // a majority of the party must agree; leavers' votes are dropped and the bar moves with the party size
+  for (const id of [...game.endVotes]) if (!players.has(id)) game.endVotes.delete(id);
+  if (players.size && game.endVotes.size >= voteNeed()) { endRun('vote'); return true; }
+  if (!game.endVotes.size) game.endVoteT = 0;
+  return false;
+}
+function housekeeping() { // once a second
+  const now = Date.now();
+  for (const [k, v] of parked) if (now - v.t > PARK_MS) parked.delete(k);
+  if (!players.size) {
+    if (EMPTY_RESET_SECS > 0 && game.dirty && game.emptySince && now - game.emptySince > EMPTY_RESET_SECS * 1000) { console.log('run reset: the party stayed empty'); resetRun(); }
+    return;
+  }
+  if (game.endVotes.size && now - game.endVoteT > END_VOTE_MS) { game.endVotes.clear(); game.endVoteT = 0; ev({ k: 'msg', text: 'The vote to end the run expired.' }); broadcastAll(voteMsg()); }
+  if (AFK_MINUTES > 0) {
+    const limit = AFK_MINUTES * 60000, idle = now - Math.max(...[...players.values()].map((p) => p.activeT || 0));
+    if (idle > limit) endRun('idle');
+    else if (idle > limit - 60000 && now - (game.afkWarnT || 0) >= 9500) { game.afkWarnT = now; broadcastAll({ t: 'afkwarn', secs: Math.ceil((limit - idle) / 1000) }); }
+  }
+}
+
 function tick() {
   game.tickN++;
+  if (game.tickN % TICK === 0) housekeeping();
   if (game.tickN % 30 === 0 && game.pins.length) { // pins fade out after PIN_LIFE
     const now = Date.now(), keep = game.pins.filter((q) => now - q.t < PIN_LIFE);
     if (keep.length !== game.pins.length) { game.pins = keep; broadcastAll(pinsMsg()); }
@@ -1800,18 +1862,29 @@ function onMessage(client, text) {
   if (!m || typeof m !== 'object') return;
 
   if (m.t === 'join' && !client.player) {
+    if (PASSWORD && !pwOk(m.pw)) { send(client, { t: 'badpw' }); setTimeout(() => { try { client.socket.end(frame(8, Buffer.alloc(0))); } catch { /* gone */ } }, 300); return; }
     if (players.size >= MAX_PLAYERS) { send(client, { t: 'full' }); return; }
-    const cls = m.cls === 'auto' ? autoClass() : Math.max(0, Math.min(CLASSES.length - 1, Number(m.cls) | 0));
+    const tok = typeof m.tok === 'string' && /^[\w-]{8,40}$/.test(m.tok) && ![...players.values()].some((q) => q.tok === m.tok) ? m.tok : '';
+    const back = tok && parked.get(tok);
+    const resume = back && Date.now() - back.t < PARK_MS && (m.cls === 'auto' || Number(m.cls) === back.cls) ? back : null;
+    if (back) parked.delete(tok);
+    const cls = resume ? resume.cls : m.cls === 'auto' ? autoClass() : Math.max(0, Math.min(CLASSES.length - 1, Number(m.cls) | 0));
     const p = {
       id: nextPid++, client, name: cleanName(m.name), cls,
       x: 0, y: 0, a: 0, hp: 1, state: 0, cd: 0, abcd: 0, hurt: 0, invuln: 0, downT: 0, rev: 0,
       up: newUps(), relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, cd2: 0, cd2max: 1, flame: null, sTap: 0, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
       input: { mx: 0, my: 0, a: 0, f: 0, ab: 0, s: 0 },
     };
-    p.hp = maxHp(p);
+    p.tok = tok; p.activeT = Date.now();
+    if (resume) { // a reconnect: keep what they had earned (but no free heal)
+      Object.assign(p, { up: resume.up, relics: resume.relics, bombs: resume.bombs, gold: resume.gold, kills: resume.kills, revived: resume.revived, downs: resume.downs, ffHits: resume.ffHits, ckUsed: resume.ckUsed, ckCd: resume.ckCd });
+      p.hp = Math.max(Math.ceil(maxHp(p) * 0.25), Math.round(maxHp(p) * resume.hpf));
+    } else p.hp = maxHp(p);
+    game.dirty = true; game.emptySince = 0;
     // join next to a living party member if there is one
     const buddy = [...players.values()].find((q) => q.state === 0);
-    placePlayer(p, true);
+    placePlayer(p, !resume);
+    if (resume) p.hp = Math.max(Math.ceil(maxHp(p) * 0.25), Math.round(maxHp(p) * resume.hpf)); // placePlayer adds a top-up of its own; a rejoin gets none
     if (buddy) { p.x = buddy.x + 12; p.y = buddy.y; if (circleHitsWall(p.x, p.y, PLAYER_R)) { p.x = buddy.x; p.y = buddy.y; } }
     client.player = p;
     players.set(p.id, p);
@@ -1825,13 +1898,23 @@ function onMessage(client, text) {
     send(client, pinsMsg());
     send(client, shopMsg(p));
     sendChecks(p);
-    ev({ k: 'msg', text: `${p.name} (${CLASSES[cls].name}) joined the party` });
+    ev({ k: 'msg', text: resume ? `${p.name} (${CLASSES[cls].name}) rejoined the party` : `${p.name} (${CLASSES[cls].name}) joined the party` });
+    if (game.endVotes.size) send(client, voteMsg());
     sendRoster();
     return;
   }
 
   const p = client.player;
   if (!p) return;
+  if (m.t !== 'in') p.activeT = Date.now(); // anything but the constant stream of input packets counts as being here
+  if (m.t === 'endrun') {
+    if (game.endVotes.has(p.id)) game.endVotes.delete(p.id);
+    else { game.endVotes.add(p.id); if (game.endVotes.size === 1) game.endVoteT = Date.now(); }
+    if (checkEndVotes()) return;
+    ev({ k: 'msg', text: game.endVotes.has(p.id) ? `${p.name} votes to end the run (${game.endVotes.size}/${voteNeed()})` : `${p.name} withdraws the vote to end the run` });
+    broadcastAll(voteMsg());
+    return;
+  }
   if (m.t === 'buy') { handleBuy(p, String(m.id)); return; }
   if (m.t === 'bomb') { p.wantBomb = true; return; }
   if (m.t === 'shopfight') { // pick a fight with the shopkeeper on purpose: the only way to get his stash on demand
@@ -1880,6 +1963,7 @@ function onMessage(client, text) {
     const a = Number(m.a);
     if (Number.isFinite(a)) p.input.a = a;
     p.input.f = m.f ? 1 : 0;
+    if (p.input.mx || p.input.my || m.f || m.ab || m.s) p.activeT = Date.now();
     p.input.ab = m.ab ? 1 : 0;
     p.input.s = m.s ? 1 : 0;
     if (m.s) p.sTap = 1;
@@ -1895,42 +1979,68 @@ function onClose(client) {
   const p = client.player;
   if (p) {
     players.delete(p.id);
+    if (p.tok) parked.set(p.tok, { t: Date.now(), cls: p.cls, up: p.up, relics: p.relics, bombs: p.bombs, gold: p.gold, kills: p.kills, revived: p.revived, downs: p.downs, ffHits: p.ffHits, ckUsed: p.ckUsed, ckCd: p.ckCd, hpf: p.state === 0 ? p.hp / maxHp(p) : 0.3 });
+    if (!players.size) game.emptySince = Date.now();
     if (game.pins.some((q) => q.pid === p.id)) { game.pins = game.pins.filter((q) => q.pid !== p.id); broadcastAll(pinsMsg()); }
     game.fields.delete(p.id);
     ev({ k: 'msg', text: `${p.name} left the party` });
     sendRoster();
+    if (game.endVotes.has(p.id) || game.endVotes.size) { game.endVotes.delete(p.id); if (!checkEndVotes()) broadcastAll(voteMsg()); }
   }
 }
 
 // ---------- HTTP + upgrade ----------
+const pwOk = (given) => {
+  const h = (x) => crypto.createHash('sha256').update(String(x == null ? '' : x)).digest();
+  return crypto.timingSafeEqual(h(given), h(PASSWORD));
+};
+let page = null; // index.html, read once and gzipped (it is large); re-read if the file changes
+function getPage() {
+  const file = path.join(__dirname, 'index.html'), st = fs.statSync(file);
+  if (!page || page.mtime !== st.mtimeMs) { const raw = fs.readFileSync(file); page = { mtime: st.mtimeMs, raw, gz: require('zlib').gzipSync(raw, { level: 9 }) }; }
+  return page;
+}
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/' || url === '/index.html') {
-    fs.readFile(path.join(__dirname, 'index.html'), (err, data) => {
-      if (err) { res.writeHead(500); res.end('index.html missing'); return; }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(data);
-    });
+    let pg; try { pg = getPage(); } catch { res.writeHead(500); res.end('index.html missing'); return; }
+    const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    const h = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' };
+    if (gz) h['Content-Encoding'] = 'gzip';
+    res.writeHead(200, h); res.end(req.method === 'HEAD' ? undefined : gz ? pg.gz : pg.raw);
+  } else if (url === '/healthz') { // for the host's health check
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: true, v: VERSION, up: Math.round(process.uptime()), players: players.size, floor: game.depth }));
   } else if (url === '/party') { // the lobby shows who is already playing as what
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ n: classCounts(), total: players.size, max: MAX_PLAYERS }));
+    res.end(JSON.stringify({ n: classCounts(), total: players.size, max: MAX_PLAYERS, v: VERSION, pw: PASSWORD ? 1 : 0, reset: EMPTY_RESET_SECS, afk: AFK_MINUTES }));
   } else { res.writeHead(404); res.end('Not found'); }
 });
+
+const allClients = new Set(), ipCount = new Map();
+const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?';
 
 server.on('upgrade', (req, socket) => {
   const key = req.headers['sec-websocket-key'];
   if (!key || String(req.headers.upgrade).toLowerCase() !== 'websocket') { socket.destroy(); return; }
+  const origin = req.headers.origin; // only pages served from this very site may open a game connection
+  if (origin && req.headers.host) { let oh = ''; try { oh = new URL(origin).host; } catch { /* malformed */ } if (oh !== req.headers.host) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; } }
+  const ip = clientIp(req);
+  if ((ipCount.get(ip) || 0) >= MAX_CONN_PER_IP) { socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n'); return; }
+  ipCount.set(ip, (ipCount.get(ip) || 0) + 1);
   const accept = crypto.createHash('sha1').update(key + GUID).digest('base64');
   socket.write(
     'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
     `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
   );
   socket.setNoDelay(true);
-  const client = { socket, player: null, closed: false };
+  const client = { socket, player: null, closed: false, ip, t0: Date.now(), lastRx: Date.now() };
+  allClients.add(client);
   let buf = Buffer.alloc(0);
   let frags = [];
 
   socket.on('data', (chunk) => {
+    client.lastRx = Date.now();
     buf = Buffer.concat([buf, chunk]);
     if (buf.length > 1 << 17) { socket.destroy(); return; }
     for (;;) {
@@ -1960,9 +2070,28 @@ server.on('upgrade', (req, socket) => {
       }
     }
   });
-  socket.on('close', () => onClose(client));
-  socket.on('error', () => { onClose(client); socket.destroy(); });
+  const gone = () => { if (allClients.delete(client)) { const n = (ipCount.get(ip) || 1) - 1; if (n > 0) ipCount.set(ip, n); else ipCount.delete(ip); } onClose(client); };
+  socket.on('end', () => socket.end()); // http sockets are half-open by default: when the peer hangs up without a close frame, hang up too
+  socket.on('close', gone);
+  socket.on('error', () => { gone(); socket.destroy(); });
 });
+
+// Keep-alive: ping everyone so proxies do not close quiet connections, and drop connections that have gone silent (a sleeping phone would otherwise stay in the
+// party as a ghost, and the stairs wait for every living player).
+setInterval(() => {
+  const now = Date.now();
+  for (const c of [...allClients]) {
+    if (now - c.lastRx > CONN_TIMEOUT_MS || (!c.player && !c.ended && now - c.t0 > Math.min(20000, CONN_TIMEOUT_MS))) { c.socket.destroy(); continue; }
+    if (!c.socket.destroyed && c.socket.writable) c.socket.write(frame(9, Buffer.alloc(0)));
+  }
+}, Math.max(1000, Math.min(10000, CONN_TIMEOUT_MS / 3)));
+function shutdown() { // the host sends SIGTERM before it stops or redeploys the service
+  try { broadcastAll({ t: 'shutdown' }); } catch { /* nothing to tell */ }
+  setTimeout(() => process.exit(0), 400);
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+process.on('uncaughtException', (err) => console.error('uncaught:', err));
 
 startFloor(1, true);
 setInterval(() => {
@@ -1970,7 +2099,7 @@ setInterval(() => {
 }, 1000 / TICK);
 
 server.listen(PORT, () => {
-  console.log(`\nCrypt running — friendly fire: ${FRIENDLY_FIRE ? 'ON' : 'OFF'}, up to ${MAX_PLAYERS} players`);
+  console.log(`\nCrypt ${VERSION} running — friendly fire: ${FRIENDLY_FIRE ? 'ON' : 'OFF'}, up to ${MAX_PLAYERS} players`);
   console.log(`  This machine:  http://localhost:${PORT}`);
   for (const list of Object.values(os.networkInterfaces())) {
     for (const i of list || []) if (i.family === 'IPv4' && !i.internal) console.log(`  Same network:  http://${i.address}:${PORT}`);
