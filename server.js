@@ -218,8 +218,10 @@ const CHECK_RUN = {
       if (res === 'fumble') { angerShopkeeper(false); return 'You say something unforgivable about his mother. He reaches for a cleaver!'; }
       if (res === 'fail') { p.disc = -0.2; return 'He sniffs and raises his prices for you. 20% extra.'; }
       if (res === 'ok') { p.disc = 0.25; return 'He grumbles, but gives you 25% off.'; }
-      p.disc = 0.4; const add = Math.round(maxHp(p) * 0.5); p.hp = Math.min(maxHp(p), p.hp + add);
-      return 'You charm him completely: 40% off and a free potion on the house!';
+      p.disc = 0.4;
+      if (p.potions < POTION_MAX) { p.potions++; sendRoster(); return 'You charm him completely: 40% off and a free potion on the house!'; }
+      const add = Math.round(maxHp(p) * 0.5); p.hp = Math.min(maxHp(p), p.hp + add); // belt full: he pours it down your throat instead
+      return 'You charm him completely: 40% off and a free potion on the house! (Your belt is full, so you drink it.)';
     },
   },
   intimidate: {
@@ -262,8 +264,9 @@ function rollCheck(p, c, h, quiet) {
 
 // ---------- shop ----------
 // Personal upgrades bought with the gold each player picks up. The shopkeeper sets up in a different room on every floor.
+const POTION_MAX = 2, POTION_HEAL = 0.5, POTION_CD = 0.8; // potions are stocked, not drunk on the spot: up to POTION_MAX per person, used with R
 const SHOP_ITEMS = [
-  { id: 'potion', name: 'Health Potion', desc: 'Instantly restores half of your max HP.', max: 0 },
+  { id: 'potion', name: 'Health Potion', desc: 'Stocks a potion (up to 2). Press R to drink: restores half of your max HP.', max: POTION_MAX },
   { id: 'dmg', name: 'Whetstone', desc: '+10% damage per level.', base: 40, max: 5 },
   { id: 'hp', name: 'Iron Heart', desc: '+20 max HP per level.', base: 50, max: 5 },
   { id: 'spd', name: 'Swift Boots', desc: '+6% move speed per level.', base: 40, max: 4 },
@@ -273,6 +276,24 @@ const SHOP_ITEMS = [
 ];
 const SHOP_RANGE = 72;
 const newUps = () => ({ dmg: 0, hp: 0, spd: 0, atk: 0, ab: 0 });
+
+// Bosses (and the shopkeeper when he turns on you) are tougher than ordinary monsters and scale much harder with party size: one player's damage
+// is worth a lot more than 18% of a boss's health, and a bigger party should not melt him.
+const BOSS_HP_MULT = 1.5, BOSS_NP_SCALE = 0.5;
+const bossNpMul = (np) => 1 + BOSS_NP_SCALE * (Math.max(1, np) - 1);
+
+// The Stone Shrine: found behind some cracked walls, it cannot be broken. It holds the party's shared bank and sells things the shopkeeper does not.
+// kind 'lvl': levels you keep (max); 'held': one you carry until it is used up; 'floor': a party-wide boon, once per floor, paid from the bank first.
+const SHRINE_ITEMS = [
+  { id: 'skin', name: 'Stoneskin', desc: 'Take 8% less damage per level.', kind: 'lvl', max: 4 },
+  { id: 'luck', name: "Gambler's Coin", desc: '+15% gold from pickups per level.', kind: 'lvl', max: 3 },
+  { id: 'phoenix', name: 'Phoenix Feather', desc: 'When a blow would knock you down, you rise at 40% health instead. One use; buy another to restock.', kind: 'held', max: 1 },
+  { id: 'rubbing', name: "Cartographer's Rubbing", desc: 'Reveals the whole floor for the party. Paid from the group bank first. Once per floor.', kind: 'floor', max: 1 },
+  { id: 'bless', name: "Shrine's Blessing", desc: 'The whole party deals +25% damage until the next floor. Paid from the group bank first. Once per floor.', kind: 'floor', max: 1 },
+  { id: 'spring', name: 'Mending Spring', desc: 'Heals every living party member to full. Paid from the group bank first. Once per floor.', kind: 'floor', max: 1 },
+];
+const newSh = () => ({ skin: 0, luck: 0, phoenix: 0 });
+const SHRINE_BOON = 1.25, SKIN_PER = 0.92;
 
 const rnd = (n) => Math.floor(Math.random() * n);
 const rr = (a, b) => a + rnd(b - a + 1);
@@ -289,14 +310,14 @@ const game = {
   enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], bossAt: {}, lastBoss: 0, secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
   phase: 'play', timer: 0, trans: '', msg: '',
   level: 1, xp: 0, events: [], tickN: 0,
-  runT0: Date.now(), kills: 0, bossesSlain: [], endVotes: new Set(), endVoteT: 0, emptySince: 0, dirty: false,
+  runT0: Date.now(), kills: 0, bossesSlain: [], endVotes: new Set(), endVoteT: 0, emptySince: 0, dirty: false, bank: 0, shrines: [], used: {}, bless: 0,
 };
 const parked = new Map(); // progress of players who dropped, kept for a few minutes so a reconnect picks up where they were (keyed by the browser's token)
 
 const maxHp = (p) => Math.max(30, CLASSES[p.cls].hp + 12 * (game.level - 1) + 20 * p.up.hp + (hasRelic(p, 'mushroom') ? 20 : 0) - (hasRelic(p, 'cannon') ? 30 : 0));
 const dmgMult = () => 1 + 0.1 * (game.level - 1);
 const adrenaline = (p) => hasRelic(p, 'adren') && p.state === 0 && p.hp < maxHp(p) * 0.35; // Adrenaline is live while you are nearly dead
-const pdm = (p) => dmgMult() * (1 + 0.1 * p.up.dmg) * (hasRelic(p, 'mushroom') ? 1.15 : 1) * (hasRelic(p, 'cannon') ? 1.45 : 1) * (adrenaline(p) ? 1.4 : 1);
+const pdm = (p) => dmgMult() * (1 + 0.1 * p.up.dmg) * (hasRelic(p, 'mushroom') ? 1.15 : 1) * (hasRelic(p, 'cannon') ? 1.45 : 1) * (adrenaline(p) ? 1.4 : 1) * (game.bless && game.bless === game.depth ? SHRINE_BOON : 1);
 const abMax = (p) => CLASSES[p.cls].abcd * Math.pow(0.88, p.up.ab) * (hasRelic(p, 'hourglass') ? 0.7 : 1);
 const xpNext = () => Math.round(30 * Math.pow(game.level, 1.4) + 20);
 
@@ -389,11 +410,12 @@ function bfsDist(sx, sy) {
   return dist;
 }
 
+const isBossLike = (type) => !!ETYPES[type].boss || type === SHOPKEEPER;
 function makeEnemy(type, x, y, np) {
-  const T = ETYPES[type];
-  const hp = Math.round(T.hp * (1 + 0.3 * (game.depth - 1)) * (1 + 0.18 * (np - 1)));
+  const T = ETYPES[type], big = isBossLike(type);
+  const hp = Math.round(T.hp * (1 + 0.3 * (game.depth - 1)) * (big ? BOSS_HP_MULT * bossNpMul(np) : 1 + 0.18 * (np - 1)));
   return {
-    id: game.nextEid++, type, x, y, hp, maxhp: hp, dmg: Math.round(T.dmg * (1 + 0.12 * (game.depth - 1))),
+    id: game.nextEid++, type, x, y, hp, maxhp: hp, np, dmg: Math.round(T.dmg * (1 + 0.12 * (game.depth - 1))),
     alive: true, awake: false, wind: 0, cd: Math.random(), kbx: 0, kby: 0, a: 0,
   };
 }
@@ -504,7 +526,7 @@ function pickBossType(depth) {
 function startFloor(depth, fullHeal) {
   const d = genDungeon(depth);
   Object.assign(game, { grid: d.g, W: d.W, H: d.H, rooms: d.rooms, depth, enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], secrets: [], hints: [], pings: [], pins: [], events: [], phase: 'play', timer: 0, msg: '' });
-  game.fields.clear();
+  game.fields.clear(); game.shrines = []; game.used = {}; game.bless = 0; // the bank carries over; shrines, once-per-floor boons and blessings do not
   const np = Math.max(1, players.size);
   const spawnRoom = d.rooms[0];
   const dist = bfsDist(spawnRoom.cx, spawnRoom.cy);
@@ -552,7 +574,7 @@ function startFloor(depth, fullHeal) {
   if (DEBUG) console.log(`floor ${depth}: ${d.W}x${d.H}, ${d.rooms.length} rooms, ${game.enemies.length} enemies`);
   broadcastAll(floorMsg());
   broadcastAll(pinsMsg());
-  for (const p of players.values()) { send(p.client, shopMsg(p)); sendChecks(p); compassReveal(p); }
+  for (const p of players.values()) { send(p.client, shopMsg(p)); send(p.client, shrineMsg(p)); sendChecks(p); compassReveal(p); }
   sendRoster();
 }
 function compassReveal(p) { // Compass: the stairs and the shop show up on the map
@@ -615,6 +637,7 @@ function damagePlayer(p, amount, srcX, srcY, isFF) {
     return;
   }
   if (hasRelic(p, 'wafer')) amount *= 0.75;
+  if (p.sh.skin) amount *= Math.pow(SKIN_PER, p.sh.skin);
   amount = Math.max(1, Math.round(amount));
   p.hp -= amount; p.calm = 0; p.stealth = 0; // being hit gives you away
   p.hurt = isFF ? 0.2 : 0.35;
@@ -627,6 +650,13 @@ function damagePlayer(p, amount, srcX, srcY, isFF) {
     ev({ k: 'banner', text: `${p.name}'s Dead Cat saved them!` });
     ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 14), txt: 'Dead Cat: 1 life used', col: '#9a8cff' });
     sendRoster();
+    return;
+  }
+  if (p.hp <= 0 && p.sh.phoenix > 0) { // Phoenix Feather: one more chance
+    p.sh.phoenix = 0; p.hp = Math.max(1, Math.round(maxHp(p) * 0.4)); p.invuln = 2;
+    ev({ k: 'banner', text: `${p.name} rose from the ashes!` });
+    ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 14), txt: 'Phoenix Feather used', col: '#ff9f43' });
+    send(p.client, shrineMsg(p));
     return;
   }
   if (p.hp <= 0) {
@@ -1099,14 +1129,22 @@ function finishBreak(changes, opened, who, verb, stash) {
 
 // What a stash wall hides: gold, bombs, health, a free shop upgrade, or an ambush.
 function crackReward(tx, ty, who) {
-  const x = (tx + 0.5) * TILE, y = (ty + 0.5) * TILE, d = game.depth, r = Math.random();
+  const x = (tx + 0.5) * TILE, y = (ty + 0.5) * TILE, d = game.depth; let r = Math.random();
   const at = (kind, v) => game.loot.push({ kind, x: x + (Math.random() - 0.5) * 16, y: y + (Math.random() - 0.5) * 16, v });
   let what;
-  if (r < 0.28) { for (let i = 3 + rnd(3); i > 0; i--) at(0, rr(6, 12) * d); what = 'a stash of gold'; }
-  else if (r < 0.46) { for (let i = 1 + rnd(2); i > 0; i--) at(2, 1); what = 'some bombs'; }
-  else if (r < 0.64) { at(1, 50); what = 'a health potion'; }
-  else if (r < 0.82) { at(3, -1); what = 'a free upgrade'; }
-  else { // ambush: monsters were sealed in the wall, with a little gold as bait
+  if (r >= 0.64 && r < 0.82 && game.shrines.length) r = Math.random() * 0.64; // one shrine a floor is plenty: this one becomes an ordinary reward
+  if (r < 0.2) { for (let i = 3 + rnd(3); i > 0; i--) at(0, rr(6, 12) * d); what = 'a stash of gold'; }
+  else if (r < 0.34) { for (let i = 1 + rnd(2); i > 0; i--) at(2, 1); what = 'some bombs'; }
+  else if (r < 0.5) { at(4, 1); what = 'a health potion'; }
+  else if (r < 0.64) { at(3, -1); what = 'a free upgrade'; }
+  else if (r < 0.82) { // a stone shrine: the niche is sealed with unbreakable stone (tile 4) and becomes something you can pray at
+    game.grid[ty * game.W + tx] = 4; game.shrines.push({ tx, ty, x, y });
+    broadcastAll({ t: 'tiles', c: [[tx, ty, 4]] });
+    ev({ k: 'banner', text: 'A Stone Shrine!' });
+    ev({ k: 'msg', text: `${who.name} uncovered a Stone Shrine! It holds the party's bank and sells things the shopkeeper does not.` });
+    for (const q of players.values()) send(q.client, shrineMsg(q));
+    return;
+  } else { // ambush: monsters were sealed in the wall, with a little gold as bait
     const spots = [[x, y]];
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (game.grid[(ty + dy) * game.W + tx + dx] === 0) spots.push([x + dx * TILE * 0.6, y + dy * TILE * 0.6]);
     for (let i = 2 + (Math.max(1, players.size) >> 1) + (d >= 4 ? 1 : 0); i > 0; i--) {
@@ -1619,11 +1657,15 @@ function updateLoot() {
     for (const p of players.values()) {
       if (p.state !== 0) continue;
       let d = Math.hypot(p.x - l.x, p.y - l.y);
-      if (d > 18 && d <= 54 && l.kind !== 3 && hasRelic(p, 'magnet') && (l.kind !== 2 || p.bombs < bombCap(p)) && (l.kind !== 1 || p.hp < maxHp(p))) { // Lodestone: pull useful pickups in
+      if (d > 18 && d <= 54 && l.kind !== 3 && hasRelic(p, 'magnet') && (l.kind !== 2 || p.bombs < bombCap(p)) && (l.kind !== 1 || p.hp < maxHp(p)) && (l.kind !== 4 || p.potions < POTION_MAX)) { // Lodestone: pull useful pickups in
         const s = Math.min(d, 230 * DT); l.x += ((p.x - l.x) / d) * s; l.y += ((p.y - l.y) / d) * s; d = Math.hypot(p.x - l.x, p.y - l.y);
       }
       if (d > 18) continue;
-      if (l.kind === 0) { p.gold += hasRelic(p, 'midas') ? Math.round(l.v * 1.5) : l.v; return false; }
+      if (l.kind === 0) { p.gold += Math.round(l.v * (hasRelic(p, 'midas') ? 1.5 : 1) * (1 + 0.15 * p.sh.luck)); return false; }
+      if (l.kind === 4) {
+        if (p.potions >= POTION_MAX) continue; // belt full: leave it for someone else
+        p.potions++; ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 12), txt: `+1 potion (${p.potions}/${POTION_MAX})`, col: '#ff7aa8' }); sendRoster(); return false;
+      }
       if (l.kind === 2) {
         if (p.bombs >= bombCap(p)) continue;
         p.bombs = Math.min(bombCap(p), p.bombs + (l.v || 1));
@@ -1645,8 +1687,17 @@ function updateLoot() {
 // ---------- runs ----------
 // A run lasts until the party ends it (a vote), everyone goes idle, or the party stays empty for a while. Ending one resets the dungeon, party level and
 // everyone's gear, so there is no need to wait for the host to spin down to get a fresh start.
+// A boss was sized for the party that was there when the floor began. When people join or leave, scale it to the new party, keeping its current health fraction.
+function rescaleBosses(newNp) {
+  newNp = Math.max(1, newNp);
+  for (const e of game.enemies) {
+    if (!e.alive || e.summoned || !isBossLike(e.type) || e.np === newNp) continue;
+    const k = bossNpMul(newNp) / bossNpMul(e.np || 1);
+    e.maxhp = Math.max(1, Math.round(e.maxhp * k)); e.hp = Math.max(1, Math.round(e.hp * k)); e.np = newNp;
+  }
+}
 function resetRun() {
-  Object.assign(game, { level: 1, xp: 0, bossAt: {}, lastBoss: 0, kills: 0, bossesSlain: [], pins: [], events: [], phase: 'play', timer: 0, trans: '', msg: '', runT0: Date.now(), emptySince: 0, dirty: false });
+  Object.assign(game, { level: 1, xp: 0, bossAt: {}, lastBoss: 0, kills: 0, bossesSlain: [], pins: [], events: [], phase: 'play', timer: 0, trans: '', msg: '', runT0: Date.now(), emptySince: 0, dirty: false, bank: 0 });
   game.endVotes.clear(); game.endVoteT = 0; game.fields.clear(); parked.clear();
   startFloor(1, true);
 }
@@ -1765,7 +1816,7 @@ function broadcastState() {
 }
 
 function sendRoster() {
-  const l = [...players.values()].map((p) => [p.id, p.name, p.cls, p.kills, p.gold, p.revived, p.downs, p.ffHits, p.relics]);
+  const l = [...players.values()].map((p) => [p.id, p.name, p.cls, p.kills, p.gold, p.revived, p.downs, p.ffHits, p.relics, p.potions]);
   broadcastAll({ t: 'ro', l });
 }
 
@@ -1808,7 +1859,7 @@ const itemPrice = (it, p) => {
   return Math.max(1, Math.round(base * (1 - (p.disc || 0)) * (hasRelic(p, 'sale') ? 0.75 : 1))); // p.disc: +0.25 = 25% off, -0.2 = 20% surcharge
 };
 function shopMsg(p, res) {
-  return { t: 'shop', items: SHOP_ITEMS.map((it) => [it.id, p.up[it.id] || 0, itemPrice(it, p)]), res: res || null, lk: lockedLeft() };
+  return { t: 'shop', items: SHOP_ITEMS.map((it) => [it.id, it.id === 'potion' ? p.potions : p.up[it.id] || 0, itemPrice(it, p)]), res: res || null, lk: lockedLeft() };
 }
 function handleBuy(p, id) {
   const it = SHOP_ITEMS.find((i) => i.id === id);
@@ -1819,16 +1870,13 @@ function handleBuy(p, id) {
   if (sh && sh.state === 1) return fail('The shopkeeper is busy trying to kill you!');
   if (sh && sh.state === 2) return fail('The stall has been ransacked.');
   if (!sh || Math.hypot(p.x - sh.x, p.y - sh.y) > SHOP_RANGE) return fail('Too far from the shopkeeper.');
-  if (it.max && p.up[it.id] >= it.max) return fail(`${it.name} is already maxed out.`);
+  if (it.id !== 'potion' && it.max && p.up[it.id] >= it.max) return fail(`${it.name} is already maxed out.`);
   if (it.id === 'bombs' && p.bombs >= bombCap(p)) return fail('You cannot carry any more bombs.');
+  if (it.id === 'potion' && p.potions >= POTION_MAX) return fail(`Your potion belt is full (${POTION_MAX}/${POTION_MAX}).`);
   const price = itemPrice(it, p);
   if (p.gold < price) return fail('Not enough gold.');
   if (it.id === 'potion') {
-    const mh = maxHp(p);
-    if (p.hp >= mh) return fail('You are already at full health.');
-    const add = Math.min(mh - p.hp, Math.round(mh * 0.5));
-    p.hp += add;
-    ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: add, t: 2 });
+    p.potions++;
   } else if (it.id === 'bombs') {
     p.bombs = Math.min(bombCap(p), p.bombs + 3);
   } else {
@@ -1839,6 +1887,83 @@ function handleBuy(p, id) {
   ev({ k: 'msg', text: `${p.name} bought ${it.name}` });
   send(p.client, shopMsg(p, { ok: true, text: `Bought ${it.name}` }));
   sendRoster();
+}
+
+// ---------- potions ----------
+function usePotion(p) {
+  const note = (text) => send(p.client, { t: 'cknote', text });
+  if (p.state !== 0 || game.phase !== 'play') return;
+  if (Date.now() < p.potT) return;
+  if (p.potions <= 0) return note('You have no potions. The shopkeeper sells them, and so do some cracked walls.');
+  const mh = maxHp(p);
+  if (p.hp >= mh) return note('You are already at full health.');
+  p.potT = Date.now() + POTION_CD * 1000;
+  p.potions--;
+  const add = Math.min(mh - p.hp, Math.round(mh * POTION_HEAL));
+  p.hp += add;
+  ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: add, t: 2 });
+  ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 18), txt: `Potion (${p.potions} left)`, col: '#ff7aa8' });
+  sendRoster();
+}
+
+// ---------- the stone shrine ----------
+const nearShrine = (p) => game.shrines.some((s) => Math.hypot(p.x - s.x, p.y - s.y) <= SHOP_RANGE);
+function shrineLvl(it, p) { return it.kind === 'floor' ? (game.used[it.id] ? 1 : 0) : p.sh[it.id] || 0; }
+function shrinePrice(it, p) {
+  const d = game.depth, np = Math.max(1, players.size);
+  switch (it.id) {
+    case 'skin': return 90 * (p.sh.skin + 1);
+    case 'luck': return 70 * (p.sh.luck + 1);
+    case 'phoenix': return 120 + 30 * d;
+    case 'rubbing': return 50 + 12 * d;
+    case 'bless': return 80 + 20 * d + 10 * np;
+    default: return 70 + 20 * d + 10 * np; // spring
+  }
+}
+function shrineMsg(p, res) {
+  return { t: 'shrine', bank: game.bank, items: SHRINE_ITEMS.map((it) => [it.id, shrineLvl(it, p), shrinePrice(it, p)]), near: nearShrine(p) ? 1 : 0, res: res || null };
+}
+function sendShrines() { for (const q of players.values()) send(q.client, shrineMsg(q)); }
+function handleShrine(p, m) {
+  const fail = (text) => send(p.client, shrineMsg(p, { ok: false, text }));
+  if (game.phase !== 'play' || p.state !== 0) return fail("You can't do that right now.");
+  if (!nearShrine(p)) return fail('Too far from the shrine.');
+  if (m.a === 'dep' || m.a === 'wd') {
+    const dep = m.a === 'dep', have = dep ? p.gold : game.bank;
+    let n = m.n === 'all' ? have : typeof m.n === 'number' ? Math.floor(m.n) : NaN; // numbers only: Number([1]) or Number('0x10') would sneak through
+    if (!Number.isFinite(n) || n <= 0) return fail('Choose an amount.');
+    n = Math.min(n, have);
+    if (n <= 0) return fail(dep ? 'You have no gold to deposit.' : 'The bank is empty.');
+    if (dep) { p.gold -= n; game.bank += n; } else { p.gold += n; game.bank -= n; }
+    ev({ k: 'msg', text: dep ? `${p.name} put ${n} gold in the group bank (${game.bank})` : `${p.name} took ${n} gold from the group bank (${game.bank} left)` });
+    sendShrines(); sendRoster();
+    return;
+  }
+  if (m.a !== 'buy') return;
+  const it = SHRINE_ITEMS.find((i) => i.id === m.id);
+  if (!it) return;
+  if (it.kind === 'lvl' && p.sh[it.id] >= it.max) return fail(`${it.name} is already maxed out.`);
+  if (it.kind === 'held' && p.sh[it.id] >= 1) return fail('You are already carrying one.');
+  if (it.kind === 'floor' && game.used[it.id]) return fail('Already used on this floor.');
+  const price = shrinePrice(it, p), fromBank = it.kind === 'floor' ? Math.min(game.bank, price) : 0;
+  if (p.gold + fromBank < price) return fail(it.kind === 'floor' ? 'Not enough gold (the group bank counts first).' : 'Not enough gold.');
+  if (it.id === 'spring' && ![...players.values()].some((q) => q.state === 0 && q.hp < maxHp(q))) return fail('Everyone is already at full health.');
+  game.bank -= fromBank; p.gold -= price - fromBank;
+  if (it.kind === 'floor') game.used[it.id] = 1; else p.sh[it.id] = Math.min(it.max, p.sh[it.id] + 1);
+  if (it.id === 'rubbing') {
+    broadcastAll({ t: 'reveal', c: [[Math.floor(game.W / 2), Math.floor(game.H / 2), Math.ceil(Math.hypot(game.W, game.H) / 2)]] });
+    ev({ k: 'msg', text: `${p.name} bought a Cartographer's Rubbing: the floor is mapped.` });
+  } else if (it.id === 'bless') {
+    game.bless = game.depth;
+    ev({ k: 'banner', text: "The Shrine's blessing: +25% damage" });
+    ev({ k: 'msg', text: `${p.name} bought the Shrine's Blessing for the whole party.` });
+  } else if (it.id === 'spring') {
+    for (const q of players.values()) if (q.state === 0 && q.hp < maxHp(q)) { ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: maxHp(q) - q.hp, t: 2 }); q.hp = maxHp(q); }
+    ev({ k: 'banner', text: 'The Mending Spring heals the party!' });
+    ev({ k: 'msg', text: `${p.name} bought a Mending Spring.` });
+  } else ev({ k: 'msg', text: `${p.name} bought ${it.name} at the shrine` });
+  sendShrines(); sendRoster();
+  send(p.client, shrineMsg(p, { ok: true, text: `Bought ${it.name}` }));
 }
 
 // ---------- message handling ----------
@@ -1872,12 +1997,12 @@ function onMessage(client, text) {
     const p = {
       id: nextPid++, client, name: cleanName(m.name), cls,
       x: 0, y: 0, a: 0, hp: 1, state: 0, cd: 0, abcd: 0, hurt: 0, invuln: 0, downT: 0, rev: 0,
-      up: newUps(), relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, cd2: 0, cd2max: 1, flame: null, sTap: 0, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
+      up: newUps(), sh: newSh(), potions: 0, potT: 0, relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, cd2: 0, cd2max: 1, flame: null, sTap: 0, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
       input: { mx: 0, my: 0, a: 0, f: 0, ab: 0, s: 0 },
     };
     p.tok = tok; p.activeT = Date.now();
     if (resume) { // a reconnect: keep what they had earned (but no free heal)
-      Object.assign(p, { up: resume.up, relics: resume.relics, bombs: resume.bombs, gold: resume.gold, kills: resume.kills, revived: resume.revived, downs: resume.downs, ffHits: resume.ffHits, ckUsed: resume.ckUsed, ckCd: resume.ckCd });
+      Object.assign(p, { up: resume.up, sh: resume.sh || newSh(), potions: resume.potions | 0, relics: resume.relics, bombs: resume.bombs, gold: resume.gold, kills: resume.kills, revived: resume.revived, downs: resume.downs, ffHits: resume.ffHits, ckUsed: resume.ckUsed, ckCd: resume.ckCd });
       p.hp = Math.max(Math.ceil(maxHp(p) * 0.25), Math.round(maxHp(p) * resume.hpf));
     } else p.hp = maxHp(p);
     game.dirty = true; game.emptySince = 0;
@@ -1888,15 +2013,17 @@ function onMessage(client, text) {
     if (buddy) { p.x = buddy.x + 12; p.y = buddy.y; if (circleHitsWall(p.x, p.y, PLAYER_R)) { p.x = buddy.x; p.y = buddy.y; } }
     client.player = p;
     players.set(p.id, p);
+    rescaleBosses(players.size);
     send(client, {
       t: 'init', id: p.id, tile: TILE, ff: FRIENDLY_FIRE, vis: VIS / TILE,
       et: ETYPES.map((e) => [e.n, e.r, e.reach, TELE(e), e.shot ? Math.round(e.shot.spd * e.shot.life) : e.charge ? Math.round(e.charge.spd * e.charge.time) : 0]),
-      shop: SHOP_ITEMS.map((i) => [i.id, i.name, i.desc, i.max]), urls: lanUrls(), rl: RELICS.map((r) => [r.id, r.name, r.desc, r.col, r.ic]),
+      shop: SHOP_ITEMS.map((i) => [i.id, i.name, i.desc, i.max]), shr: SHRINE_ITEMS.map((i) => [i.id, i.name, i.desc, i.max, i.kind]), pmax: POTION_MAX, urls: lanUrls(), rl: RELICS.map((r) => [r.id, r.name, r.desc, r.col, r.ic]),
       ck: CHECKS.map((c) => [c.id, c.name, c.ab.map((a) => a.toUpperCase()).join('/'), c.desc, c.ctx || '', c.once ? 1 : 0]),
     });
     send(client, floorMsg());
     send(client, pinsMsg());
     send(client, shopMsg(p));
+    send(client, shrineMsg(p));
     sendChecks(p);
     ev({ k: 'msg', text: resume ? `${p.name} (${CLASSES[cls].name}) rejoined the party` : `${p.name} (${CLASSES[cls].name}) joined the party` });
     if (game.endVotes.size) send(client, voteMsg());
@@ -1916,6 +2043,8 @@ function onMessage(client, text) {
     return;
   }
   if (m.t === 'buy') { handleBuy(p, String(m.id)); return; }
+  if (m.t === 'shrine') { handleShrine(p, m); return; }
+  if (m.t === 'potion') { usePotion(p); return; }
   if (m.t === 'bomb') { p.wantBomb = true; return; }
   if (m.t === 'shopfight') { // pick a fight with the shopkeeper on purpose: the only way to get his stash on demand
     const sh = game.shop;
@@ -1979,7 +2108,8 @@ function onClose(client) {
   const p = client.player;
   if (p) {
     players.delete(p.id);
-    if (p.tok) parked.set(p.tok, { t: Date.now(), cls: p.cls, up: p.up, relics: p.relics, bombs: p.bombs, gold: p.gold, kills: p.kills, revived: p.revived, downs: p.downs, ffHits: p.ffHits, ckUsed: p.ckUsed, ckCd: p.ckCd, hpf: p.state === 0 ? p.hp / maxHp(p) : 0.3 });
+    rescaleBosses(players.size);
+    if (p.tok) parked.set(p.tok, { t: Date.now(), cls: p.cls, up: p.up, sh: p.sh, potions: p.potions, relics: p.relics, bombs: p.bombs, gold: p.gold, kills: p.kills, revived: p.revived, downs: p.downs, ffHits: p.ffHits, ckUsed: p.ckUsed, ckCd: p.ckCd, hpf: p.state === 0 ? p.hp / maxHp(p) : 0.3 });
     if (!players.size) game.emptySince = Date.now();
     if (game.pins.some((q) => q.pid === p.id)) { game.pins = game.pins.filter((q) => q.pid !== p.id); broadcastAll(pinsMsg()); }
     game.fields.delete(p.id);

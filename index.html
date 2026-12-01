@@ -139,20 +139,28 @@
   #gold { color: #ffd34d; font-weight: 700; font-variant-numeric: tabular-nums; }
   #shopHint { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); display: none; background: rgba(10,12,20,.82); border: 1px solid #5a4a20; padding: 6px 14px; border-radius: 8px; font-size: 13px; pointer-events: none; }
   #shopHint b { color: #ffd34d; }
-  #shop { position: fixed; right: 12px; bottom: 12px; width: 310px; display: none; background: rgba(14,16,28,.93); border: 1px solid #3a4160; border-radius: 10px; padding: 10px 12px 8px; font-size: 13px; z-index: 5; }
-  #shop .sh-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; padding-bottom: 6px; border-bottom: 1px solid #2a2f48; }
-  #shop .sh-h span { color: #ffd34d; font-weight: 700; font-variant-numeric: tabular-nums; }
-  #shop .si { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; margin-top: 5px; padding: 6px; background: #0f1220; border: 1px solid #262b44; border-radius: 8px; }
-  #shop .si.no { opacity: .55; }
-  #shop .ic { font-size: 19px; text-align: center; }
-  #shop .si b { font-size: 13px; }
-  #shop .si .pips { color: #ffd34d; font-size: 9px; letter-spacing: 2px; margin-left: 6px; }
-  #shop .si small { display: block; opacity: .7; font-size: 11px; line-height: 1.3; }
-  #shop button { min-width: 66px; padding: 6px 8px; border: 0; border-radius: 6px; background: #ffd34d; color: #111; font-weight: 800; font-size: 12px; cursor: pointer; }
-  #shop button:disabled { background: #343a58; color: #8a90a8; cursor: default; }
-  #shop .key { display: block; opacity: .5; font-size: 10px; text-align: center; margin-top: 2px; }
-  #shop .note { min-height: 16px; margin-top: 6px; font-size: 12px; font-weight: 700; }
-  #shop .foot { opacity: .5; font-size: 11px; text-align: right; }
+  #shop, #shrine { position: fixed; right: 12px; bottom: 12px; width: 310px; display: none; background: rgba(14,16,28,.93); border: 1px solid #3a4160; border-radius: 10px; padding: 10px 12px 8px; font-size: 13px; z-index: 5; }
+  #shop .sh-h, #shrine .sh-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; padding-bottom: 6px; border-bottom: 1px solid #2a2f48; }
+  #shop .sh-h span, #shrine .sh-h span { color: #ffd34d; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #shop .si, #shrine .si { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; margin-top: 5px; padding: 6px; background: #0f1220; border: 1px solid #262b44; border-radius: 8px; }
+  #shop .si.no, #shrine .si.no { opacity: .55; }
+  #shop .ic, #shrine .ic { font-size: 19px; text-align: center; }
+  #shop .si b, #shrine .si b { font-size: 13px; }
+  #shop .si .pips, #shrine .si .pips { color: #ffd34d; font-size: 9px; letter-spacing: 2px; margin-left: 6px; }
+  #shop .si small, #shrine .si small { display: block; opacity: .7; font-size: 11px; line-height: 1.3; }
+  #shop button, #shrine button { min-width: 66px; padding: 6px 8px; border: 0; border-radius: 6px; background: #ffd34d; color: #111; font-weight: 800; font-size: 12px; cursor: pointer; }
+  #shop button:disabled, #shrine button:disabled { background: #343a58; color: #8a90a8; cursor: default; }
+  #shop .key, #shrine .key { display: block; opacity: .5; font-size: 10px; text-align: center; margin-top: 2px; }
+  #shop .note, #shrine .note { min-height: 16px; margin-top: 6px; font-size: 12px; font-weight: 700; }
+  #shop .foot, #shrine .foot { opacity: .5; font-size: 11px; text-align: right; }
+  #shrine { max-height: calc(100vh - 24px); overflow-y: auto; width: 330px; border-color: #2f5a6a; }
+  #shrine .bank { margin-top: 6px; padding: 8px; background: #0b1a22; border: 1px solid #234a5a; border-radius: 8px; text-align: center; }
+  #shrine .bank .bal { font-size: 20px; font-weight: 800; color: #9be8ff; font-variant-numeric: tabular-nums; }
+  #shrine .bank .lbl { font-size: 11px; opacity: .65; }
+  #shrine .bank .row { display: flex; gap: 4px; align-items: center; justify-content: center; margin-top: 6px; }
+  #shrine .bank .row span { font-size: 11px; opacity: .7; width: 58px; text-align: right; margin-right: 2px; }
+  #shrine .bank .row button { min-width: 44px; padding: 4px 6px; background: #5bc8e8; }
+  #shrine .bank .row button:disabled { background: #343a58; }
 </style>
 </head>
 <body>
@@ -177,12 +185,13 @@
 <div id="endrun" title="Ends the run for the whole party and sends everyone back to the lobby. With friends in the party, most of you must agree."></div>
 <div id="reconn"></div>
 <div id="shop"></div>
+<div id="shrine"></div>
 <div id="checks"></div>
 <div id="roll"></div>
 <div id="relics"></div>
 <div id="relicpop"></div>
-<div id="shopHint">Press <b>F</b> to open the shop</div>
-<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>Q / Middle-click: secondary attack<br>B: drop a bomb (rocks, cracked walls)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor)<br>Enter: chat · hold G: emotes · G + right-click: pin the map<br>M / click the minimap: big map · I: invite link</div>
+<div id="shopHint">Press <b>F</b> to <span id="shopHintTxt">open the shop</span></div>
+<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>Q / Middle-click: secondary attack<br>B: drop a bomb (rocks, cracked walls)<br>R: drink a potion (you can carry 2)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor) or a Stone Shrine<br>Enter: chat · hold G: emotes · G + right-click: pin the map<br>M / click the minimap: big map · I: invite link</div>
 
 <div id="runend"><div class="box">
   <h1>RUN OVER</h1>
@@ -243,6 +252,8 @@ let cam = { x: 0, y: 0 };
 let INVITE = '';
 let CAT = [], shopItems = [], shopStash = [], shopFightArm = 0, tele = [], shopPos = null, shopOpen = false, shopNote = '', shopNoteOk = true, shopNoteT = 0, myGold = 0;
 const SHOP_OPEN = 64, SHOP_KEEP = 76;
+let SHR_CAT = [], POT_MAX = 2, shrRows = [], shrBank = 0, shrOpen = false, shrNote = '', shrNoteOk = true, shrNoteT = 0, shrines = [], myPots = 0;
+const SHR_ICON = { skin: '🪨', luck: '🪙', phoenix: '🔥', rubbing: '🗺️', bless: '✨', spring: '⛲' };
 
 // ---------- lobby ----------
 const clsBox = $('classes');
@@ -379,7 +390,7 @@ function onMsg(m) {
   if (m.t === 'init') {
     if (reconnecting) { reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; } $('reconn').style.display = 'none'; bannerText = 'Reconnected'; bannerUntil = performance.now() + 2500; }
     players.clear(); enemies.clear(); voteV = []; voteNeed = 0;
-    myId = m.id; FF = m.ff; { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
+    myId = m.id; FF = m.ff; { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; SHR_CAT = m.shr || []; POT_MAX = m.pmax || 2; shrRows = []; shrBank = 0; myPots = 0; closeShrine(); CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
     // if the host opened the game via localhost, friends need the network address instead
     INVITE = /^(localhost|127\.|\[?::1)/.test(location.hostname) ? ((m.urls && m.urls[0]) || location.origin) : location.origin;
     $('invite').style.display = 'block'; joined = true; $('lobby').style.display = 'none'; renderEndRun();
@@ -391,7 +402,8 @@ function onMsg(m) {
     sizeMinimap();
     crack = new Set(); for (const [cx, cy] of m.cr || []) crack.add(cy * W + cx);
     buildTorches(); resetRender();
-    shopPos = m.sh; closeShop(); closeChecks(); shopState = 0;
+    shopPos = m.sh; closeShop(); closeShrine(); closeChecks(); shopState = 0;
+    shrines = []; for (let i = 0; i < W * H; i++) if (grid[i] === 4) shrines.push([((i % W) + .5) * TILE, (((i / W) | 0) + .5) * TILE]);
     pings = new Set(); for (const [px, py] of m.pg || []) pings.add(py * W + px);
     enemies.clear(); loot = []; arrows = []; eshots = []; tele = []; bombs = []; stairsSeen = false; fx = []; floaters = [];
     pins = []; pinBorn.clear(); pinsSynced = false;
@@ -419,8 +431,13 @@ function onMsg(m) {
     for (const [px, py] of m.d) pings.add(py * W + px);
   } else if (m.t === 'ro') {
     roster = m.l; renderRelics(); renderEndRun();
-    const mine = roster.find((x) => x[0] === myId); myGold = mine ? mine[4] : 0; $('gold').textContent = myGold;
+    const mine = roster.find((x) => x[0] === myId); myGold = mine ? mine[4] : 0; myPots = mine ? mine[9] | 0 : 0; $('gold').textContent = myGold;
     if (shopOpen) renderShop();
+    if (shrOpen) renderShrine();
+  } else if (m.t === 'shrine') {
+    shrRows = m.items; shrBank = m.bank | 0;
+    if (m.res) { shrNote = m.res.text; shrNoteOk = m.res.ok; shrNoteT = 3; }
+    if (shrOpen) renderShrine();
   } else if (m.t === 'shop') {
     shopItems = m.items; shopStash = m.lk || [];
     if (m.res) { shopNote = m.res.text; shopNoteOk = m.res.ok; shopNoteT = 3; }
@@ -746,7 +763,7 @@ const fmtDur = (s) => { s = Math.max(0, s | 0); const h = (s / 3600) | 0, m = ((
 function showRunEnd(m) {
   runEnded = true; joined = false; reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; }
   sockGen++; try { if (ws) ws.close(); } catch { /* the server closes it anyway */ } ws = null; // the server lets go after the summary: do not treat that as a dropped connection
-  closeShop(); closeChecks(); closeWheel();
+  closeShop(); closeShrine(); closeChecks(); closeWheel();
   players.clear(); enemies.clear(); voteV = []; voteNeed = 0; bannerUntil = 0;
   for (const id of ['invite', 'endrun', 'reconn', 'help']) $(id).style.display = 'none';
   $('reWhy').textContent = m.reason === 'idle' ? 'Nobody did anything for a while, so the run was ended and the server is free to sleep.' : 'The party voted to end the run.';
@@ -776,9 +793,51 @@ function shopDist() {
   if (!shopPos || !me || me.state !== 0) return Infinity;
   return Math.hypot(me.x - shopPos[0], me.y - shopPos[1]);
 }
-function toggleShop() {
+function toggleShop() { // F: the shopkeeper's stall or a Stone Shrine, whichever you are standing at
   if (shopOpen) closeShop();
-  else if (shopDist() < SHOP_OPEN && !phase && !shopState) { closeChecks(); shopOpen = true; shopNote = ''; renderShop(); }
+  else if (shrOpen) closeShrine();
+  else if (shopDist() < SHOP_OPEN && !phase && !shopState) { closeChecks(); closeShrine(); shopOpen = true; shopNote = ''; renderShop(); }
+  else if (shrDist() < SHOP_OPEN && !phase) { closeChecks(); closeShop(); shrOpen = true; shrNote = ''; renderShrine(); }
+}
+// ---------- stone shrine UI: the group bank and the shrine's own stock ----------
+function shrDist() {
+  const me = players.get(myId);
+  if (!shrines.length || !me || me.state !== 0) return Infinity;
+  let d = Infinity; for (const [x, y] of shrines) d = Math.min(d, Math.hypot(me.x - x, me.y - y));
+  return d;
+}
+function closeShrine() { shrOpen = false; $('shrine').style.display = 'none'; }
+const shrSend = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+function renderShrine() {
+  const el = $('shrine'); el.style.display = shrOpen ? 'block' : 'none';
+  if (!shrOpen) return;
+  el.textContent = '';
+  const mkEl = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const hd = mkEl('div', 'sh-h'); hd.append(mkEl('b', '', 'Stone Shrine'), mkEl('span', '', '💰 ' + myGold)); el.appendChild(hd);
+  const bank = mkEl('div', 'bank'); bank.append(mkEl('div', 'lbl', 'Group bank: shared by the whole party'), mkEl('div', 'bal', '🏦 ' + shrBank));
+  for (const [lab, act, have] of [['Deposit', 'dep', myGold], ['Withdraw', 'wd', shrBank]]) {
+    const row = mkEl('div', 'row'); row.appendChild(mkEl('span', '', lab));
+    for (const n of [10, 50, 'all']) {
+      const amt = n === 'all' ? have : Math.min(n, have), b = mkEl('button', '', n === 'all' ? 'All' : String(n));
+      b.disabled = have <= 0 || (n !== 'all' && have < n); b.title = amt > 0 ? `${lab} ${amt}` : ''; b.onclick = () => shrSend({ t: 'shrine', a: act, n });
+      row.appendChild(b);
+    }
+    bank.appendChild(row);
+  }
+  el.appendChild(bank);
+  SHR_CAT.forEach(([id, name, desc, max, kind]) => {
+    const row = shrRows.find((x) => x[0] === id) || [id, 0, 0], lvl = row[1], price = row[2];
+    const maxed = kind === 'floor' ? lvl >= 1 : lvl >= max, can = !maxed && (kind === 'floor' ? myGold + shrBank >= price : myGold >= price);
+    const d = mkEl('div', 'si' + (can ? '' : ' no')), info = document.createElement('div'), side = document.createElement('div');
+    const b = mkEl('b', '', name); info.appendChild(b);
+    if (kind === 'lvl') info.appendChild(mkEl('span', 'pips', '●'.repeat(lvl) + '○'.repeat(max - lvl)));
+    if (kind === 'held' && lvl) info.appendChild(mkEl('span', 'pips', 'CARRYING'));
+    info.appendChild(mkEl('small', '', desc));
+    const btn = mkEl('button', '', maxed ? (kind === 'floor' ? 'USED' : kind === 'held' ? 'HELD' : 'MAX') : '💰 ' + price); btn.disabled = !can; btn.onclick = () => shrSend({ t: 'shrine', a: 'buy', id });
+    side.appendChild(btn); d.append(mkEl('div', 'ic', SHR_ICON[id] || '•'), info, side); el.appendChild(d);
+  });
+  const note = mkEl('div', 'note', shrNote); note.style.color = shrNoteOk ? '#7dffa0' : '#ff8a80';
+  el.append(note, mkEl('div', 'foot', 'F / Esc to close'));
 }
 function closeShop() { shopOpen = false; $('shop').style.display = 'none'; }
 function buy(id) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'buy', id })); }
@@ -792,7 +851,7 @@ function renderShop() {
   hd.append(t, g); el.appendChild(hd);
   CAT.forEach(([id, name, desc, max], i) => {
     const row = shopItems.find((x) => x[0] === id) || [id, 0, 0];
-    const lvl = row[1], price = row[2], maxed = max > 0 && lvl >= max, can = !maxed && myGold >= price;
+    const lvl = id === 'potion' ? myPots : row[1], price = row[2], maxed = max > 0 && lvl >= max, can = !maxed && myGold >= price; // the potion count comes from the roster so it is never stale
     const d = document.createElement('div'); d.className = 'si' + (can ? '' : ' no');
     const ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = SHOP_ICON[id] || '•';
     const info = document.createElement('div');
@@ -800,7 +859,7 @@ function renderShop() {
     if (max) { const pp = document.createElement('span'); pp.className = 'pips'; pp.textContent = '●'.repeat(lvl) + '○'.repeat(max - lvl); info.appendChild(pp); }
     const sm = document.createElement('small'); sm.textContent = desc; info.appendChild(sm);
     const side = document.createElement('div');
-    const btn = document.createElement('button'); btn.textContent = maxed ? 'MAX' : '💰 ' + price; btn.disabled = !can; btn.onclick = () => buy(id);
+    const btn = document.createElement('button'); btn.textContent = maxed ? (id === 'potion' ? 'FULL' : 'MAX') : '💰 ' + price; btn.disabled = !can; btn.onclick = () => buy(id);
     const k = document.createElement('span'); k.className = 'key'; k.textContent = `[${i + 1}]`;
     side.append(btn, k); d.append(ic, info, side); el.appendChild(d);
   });
@@ -847,7 +906,7 @@ const CK_ICON = { insight: '👁️', stealth: '🥷', haggle: '💬', intimidat
 const CK_KEY = { haggle: 'H', intimidate: 'J' }; // shop hotkeys
 const RES_TXT = { crit: ['CRITICAL SUCCESS!', '#ffd34d'], ok: ['SUCCESS', '#7dffa0'], fail: ['FAILURE', '#ff8a80'], fumble: ['CRITICAL FAILURE!', '#ff4d4d'] };
 const sgn = (n) => (n < 0 ? '\u2212' : '+') + Math.abs(n);
-function toggleChecks() { if (ckOpen) closeChecks(); else { closeShop(); ckOpen = true; renderChecks(); } }
+function toggleChecks() { if (ckOpen) closeChecks(); else { closeShop(); closeShrine(); ckOpen = true; renderChecks(); } }
 function closeChecks() { ckOpen = false; $('checks').style.display = 'none'; }
 function rollCheck(id) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'check', id })); }
 const generalChecks = () => CKS.filter((c) => !c[4]); // the C menu; the shop checks (haggling) live in the merchant menu
@@ -936,7 +995,8 @@ addEventListener('keydown', (e) => {
     else if (e.code === 'KeyG' && !e.repeat) openWheel();
     else if (e.code === 'KeyM' && !e.repeat) toggleMap();
     else if (e.code === 'KeyF' && !e.repeat) toggleShop();
-    else if (e.code === 'Escape') { closeShop(); closeChecks(); closeWheel(); setMap(false); }
+    else if (e.code === 'Escape') { closeShop(); closeShrine(); closeChecks(); closeWheel(); setMap(false); }
+    else if (e.code === 'KeyR' && !e.repeat) shrSend({ t: 'potion' });
     else if (e.code === 'KeyC' && !e.repeat) toggleChecks();
     else if (ckOpen && /^(Digit|Numpad)[1-9]$/.test(e.code)) { const c = generalChecks()[+e.code.slice(-1) - 1]; if (c) rollCheck(c[0]); }
     else if (shopOpen && !e.repeat && (e.code === 'KeyH' || e.code === 'KeyJ')) { const c = shopChecks().find((x) => CK_KEY[x[0]] === e.code.slice(-1)); if (c) rollCheck(c[0]); }
@@ -1025,6 +1085,7 @@ function applyTiles(m) {
   const dirty = new Set(), secret = !!(m.sr && m.sr.length);
   for (const [x, y, v] of m.c) {
     const i = y * W + x, old = grid[i]; grid[i] = v;
+    if (v === 4 && old !== 4) shrines.push([(x + .5) * TILE, (y + .5) * TILE]);
     mmState[i] = 255; if (old === 1 && secret) mmSec[i] = 1;
     if (old !== v && (old === 1 || old === 2)) {
       const cols = old === 2 ? ['#8a7766', '#6c5d4e', '#a69582'] : ['#6b6f90', '#4d5070'];
@@ -1154,6 +1215,21 @@ function buildRock(P, vi) { // a breakable boulder, drawn on top of a floor tile
   g.restore();
   return c;
 }
+function buildShrine() { // an unbreakable stone shrine filling its niche: a carved block with a glowing basin and a rune
+  const c = mk(), g = c.getContext('2d');
+  const stone = (x, y, w, h, r, a, b) => { const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, a); gr.addColorStop(1, b); g.fillStyle = gr; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+  stone(6, 44, 52, 14, 3, '#6a7388', '#454b5c');      // plinth
+  stone(11, 14, 42, 34, 5, '#8c96ac', '#59607a');     // body
+  g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 1.5; g.beginPath(); g.roundRect(11, 14, 42, 34, 5); g.stroke();
+  stone(8, 8, 48, 10, 4, '#a6b0c6', '#6d758c');       // cap
+  g.fillStyle = '#0c2430'; g.beginPath(); g.ellipse(32, 30, 13, 7, 0, 0, 6.283); g.fill(); // basin
+  g.strokeStyle = '#7fd8ee'; g.lineWidth = 1.6; g.stroke();
+  g.fillStyle = 'rgba(120,225,255,.5)'; g.beginPath(); g.ellipse(32, 30, 9, 4.5, 0, 0, 6.283); g.fill();
+  g.strokeStyle = 'rgba(150,235,255,.85)'; g.lineWidth = 1.8; g.lineCap = 'round'; g.beginPath(); // a carved rune
+  g.moveTo(32, 36); g.lineTo(32, 45); g.moveTo(27, 40); g.lineTo(32, 36); g.lineTo(37, 40); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(14, 16, 3, 28);
+  return c;
+}
 function buildCrack(vi) { // a hairline crack drawn over a wall tile: the only hint that a wall can be bombed (some are decoys)
   const c = mk(), g = c.getContext('2d'), R = srand(333 + vi * 29), path = new Path2D();
   let x = 18 + R() * 28, y = 3; path.moveTo(x, y);
@@ -1171,11 +1247,12 @@ function ensureAtlas() {
   if (atlasDepth === depth) return;
   atlasDepth = depth;
   const P = PALS[(depth - 1) % PALS.length];
-  atlas = { f: [], wx: [], wi: [], rock: [], crack: [] };
+  atlas = { f: [], wx: [], wi: [], rock: [], crack: [], shrine: null };
   for (let i = 0; i < 10; i++) atlas.f.push(buildFloor(P, i));
   for (let i = 0; i < 4; i++) { atlas.wx.push(buildWall(P, i, true)); atlas.wi.push(buildWall(P, i, false)); }
   for (let i = 0; i < 3; i++) atlas.rock.push(buildRock(P, i));
   for (let i = 0; i < 2; i++) atlas.crack.push(buildCrack(i));
+  atlas.shrine = buildShrine();
 }
 
 function buildTorches() {
@@ -1230,6 +1307,7 @@ function paintTile(g, tx, ty, ox, oy) { // one tile into a chunk canvas (ox/oy =
   if (isWall(tx - 1, ty)) { g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(X, Y, 8, TS); }
   if (isWall(tx + 1, ty)) { g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(X + TS - 8, Y, 8, TS); }
   if (grid[i] === 2) g.drawImage(atlas.rock[h % 3], X, Y);
+  if (grid[i] === 4) g.drawImage(atlas.shrine, X, Y);
 }
 function buildChunk(rx, ry, ci) { // paints only the tiles the party has seen (unseen tiles stay transparent = black)
   ensureAtlas();
@@ -1304,7 +1382,7 @@ function lightSprite(rad, col) {
 }
 // A torch never moves, so its walls-masked glow is baked once into its own sprite, cropped to the tiles it can reach.
 const TORCH_RAD = 125, TORCH_PEAK = .46;
-const LOOT_GLOW = ['255,210,80', '255,80,110', '255,160,70', '200,130,255'];
+const LOOT_GLOW = ['255,210,80', '255,80,110', '255,160,70', '200,130,255', '255,110,170'];
 function bakeTorchLight(t) {
   const lx = t.tx * TILE + 16, ly = t.ty * TILE + TILE + 3, n = Math.ceil(TORCH_RAD / TILE);
   const t0x = Math.floor(lx / TILE), t0y = Math.floor(ly / TILE), lit = [];
@@ -1336,6 +1414,7 @@ function drawLights(now, nearT, x0, y0, x1, y1) {
   for (const p of players.values()) if (p.state !== 2) glow(p.x, p.y, 78, '255,226,170', .17);
   if (shopPos && shopState !== 2) glow(shopPos[0], shopPos[1] - 4, 70, shopState ? '255,110,90' : '255,196,110', .26 + .03 * Math.sin(now / 200));
   if (stairs && stairsSeen && stairs.open) glow(stairs.x, stairs.y, 56, '255,205,90', .38 + .08 * Math.sin(now / 300));
+  for (const [sx, sy] of shrines) if (seen[Math.floor(sy / TILE) * W + Math.floor(sx / TILE)]) glow(sx, sy, 62, '120,220,255', .3 + .06 * Math.sin(now / 420 + sx));
   for (const [kind, x, y, rv] of loot) {
     const RD = kind === 3 ? RELIC_DEF[RELIC_ORDER[rv]] : null;
     glow(x, y, kind === 3 ? 38 : 20, kind === 3 ? hexRgb(RD ? RD.c : '#5be3b0') : (LOOT_GLOW[kind] || LOOT_GLOW[0]), kind === 3 ? .5 + .12 * Math.sin(now / 250) : .28);
@@ -1748,14 +1827,27 @@ function frame(now) {
     ctx.restore();
   }
 
+  for (const [sx, sy] of shrines) { // a slow rise of motes from the basin
+    if (!seen[Math.floor(sy / TILE) * W + Math.floor(sx / TILE)]) continue;
+    for (let k = 0; k < 3; k++) {
+      const u = ((now / 1800) + k / 3 + sx * .013) % 1; ctx.globalAlpha = (1 - u) * .8; ctx.fillStyle = '#aef0ff';
+      ctx.beginPath(); ctx.arc(sx + Math.sin(u * 9 + k * 2) * 6, sy - 4 - u * 22, 1.6, 0, 6.283); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
   // shopkeeper
   const nearShop = shopDist() < SHOP_OPEN;
   if (shopPos) {
     const sti = Math.floor(shopPos[1] / TILE) * W + Math.floor(shopPos[0] / TILE);
     if (seen[sti]) { ctx.save(); drawShopStall(now); ctx.restore(); }
   }
-  setCss('shopHint', 'display', (nearShop && !shopOpen && !phase && !shopState) ? 'block' : 'none');
+  const nearShr = shrDist() < SHOP_OPEN;
+  const hintShop = nearShop && !shopOpen && !shrOpen && !phase && !shopState, hintShr = !hintShop && nearShr && !shopOpen && !shrOpen && !phase;
+  setCss('shopHint', 'display', (hintShop || hintShr) ? 'block' : 'none');
+  if (hintShop || hintShr) setText('shopHintTxt', hintShr ? 'pray at the Stone Shrine' : 'open the shop');
   if (shopOpen && (shopDist() > SHOP_KEEP || phase || shopState)) closeShop();
+  if (shrOpen && (shrDist() > SHOP_KEEP || phase)) closeShrine();
+  if (shrNoteT > 0) { shrNoteT -= dt; if (shrNoteT <= 0) { shrNote = ''; if (shrOpen) renderShrine(); } }
   if (ckOpen && (phase || !me || me.state !== 0)) closeChecks();
   if (shopNoteT > 0) { shopNoteT -= dt; if (shopNoteT <= 0) { shopNote = ''; if (shopOpen) renderShop(); } }
 
@@ -1804,6 +1896,9 @@ function frame(now) {
       ctx.fillStyle = '#2a2b36'; ctx.strokeStyle = '#ffb15a'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(x, y + bob + 1, 5, 0, 6.283); ctx.fill(); ctx.stroke();
       ctx.strokeStyle = '#caa86a'; ctx.beginPath(); ctx.moveTo(x + 1, y + bob - 4); ctx.quadraticCurveTo(x + 4, y + bob - 7, x + 6, y + bob - 5); ctx.stroke();
       ctx.fillStyle = Math.sin(now / 80 + x) > 0 ? '#ffd34d' : '#ff7a1a'; ctx.fillRect(x + 5, y + bob - 7, 2.5, 2.5);
+    } else if (kind === 4) { // stocked potion: a stoppered pink bottle
+      ctx.fillStyle = '#c96a8e'; ctx.strokeStyle = '#4a1b2e'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y + bob + 1.5, 5, 0, 6.283); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e8d6a8'; ctx.fillRect(x - 1.8, y + bob - 7.5, 3.6, 4); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x - 3, y + bob - .5, 1.6, 2.6);
     } else { // relic: a stone pedestal with the relic's glyph floating above it in its own colour
       const RD = RELIC_DEF[RELIC_ORDER[rv]], col = RD ? RD.c : '#5be3b0'; // no relic: a free shop upgrade orb
       ctx.fillStyle = '#3a3d52'; ctx.fillRect(x - 8, y + 1, 16, 5); ctx.fillStyle = '#555972'; ctx.fillRect(x - 6, y - 3, 12, 5);
@@ -2143,6 +2238,12 @@ function drawMinimap(now) {
       mctx.textAlign = 'start'; mctx.textBaseline = 'alphabetic';
     }
   }
+  for (const [sx0, sy0] of shrines) { // shrines: a teal diamond once the niche has been seen
+    if (!seen[Math.floor(sy0 / TILE) * W + Math.floor(sx0 / TILE)]) continue;
+    const sx = (sx0 / TILE) * s, sy = (sy0 / TILE) * s, q = big ? s * .85 : 5;
+    mctx.fillStyle = '#7fe0ff'; mctx.strokeStyle = '#12131f'; mctx.lineWidth = 1;
+    mctx.beginPath(); mctx.moveTo(sx, sy - q); mctx.lineTo(sx + q, sy); mctx.lineTo(sx, sy + q); mctx.lineTo(sx - q, sy); mctx.closePath(); mctx.fill(); mctx.stroke();
+  }
   if (pings.size && Math.sin(now / 260) > -.3) { const q = big ? s * .8 : 5; mctx.fillStyle = '#ffd34d'; for (const i of pings) mctx.fillRect((i % W) * s + s / 2 - q / 2, ((i / W) | 0) * s + s / 2 - q / 2, q, q); }
   mctx.fillStyle = '#ff4d4d';
   const eq = big ? Math.max(4, s * .45) : 3;
@@ -2189,7 +2290,7 @@ function updateHud(me, dt) {
     const sn = SEC[me.cls][me.cls === 5 ? me.elem | 0 : 0], sr = 1 - (me.s2 || 0);
     setCss('sbbar', 'width', (100 * sr).toFixed(1) + '%'); setCss('sbbar', 'background', sr >= 1 ? '#8fd0ff' : '#4a5a70');
     setText('sbtxt', sr >= 1 ? `Q / middle-click: ${sn}` : `${sn} recharging`);
-    setText('bombtxt', `💣 ${me.bombs == null ? 0 : me.bombs}  ·  B: drop a bomb  ·  C: checks` + (me.st ? '  ·  🥷 hidden' : ''));
+    setText('bombtxt', `💣 ${me.bombs == null ? 0 : me.bombs}  ·  B: bomb  ·  🧪 ${myPots}/${POT_MAX}  ·  R: potion  ·  C: checks` + (me.st ? '  ·  🥷 hidden' : ''));
   }
   let msg = '';
   if (phase && phaseMsg) msg = phaseMsg;
