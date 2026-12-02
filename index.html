@@ -92,7 +92,7 @@
   @keyframes tumble { to { transform: rotate(360deg); } }
   @keyframes pop { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
   #flash { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 40%, rgba(255,0,0,.55)); opacity: 0; }
-  #help { position: fixed; left: 12px; bottom: 12px; font-size: 12px; opacity: .55; line-height: 1.5; }
+  #help { position: fixed; left: 12px; bottom: 12px; max-width: 370px; font-size: 12px; opacity: .55; line-height: 1.5; pointer-events: none; }
   #lobby { position: fixed; inset: 0; background: rgba(5,6,12,.94); display: flex; z-index: 10; overflow: auto; }
   #lobby .box { background: #161a2b; border: 1px solid #3a4160; border-radius: 14px; padding: 26px 30px; width: 520px; max-width: 94vw; text-align: center; margin: auto; }
   #lobby h1 { margin: 0 0 6px; letter-spacing: .12em; }
@@ -115,6 +115,10 @@
   #invite { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); display: none; background: rgba(10,12,20,.72); border: 1px solid #3a4160; color: #cfd3e6; padding: 4px 12px; border-radius: 14px; font-size: 12px; cursor: pointer; }
   #invite:hover { border-color: #ffd34d; color: #fff; }
   #endrun { position: fixed; left: 50%; top: 92px; transform: translateX(-50%); display: none; background: rgba(10,12,20,.72); border: 1px solid #3a4160; color: #cfd3e6; padding: 4px 12px; border-radius: 14px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  #kick { position: fixed; left: 50%; top: 124px; transform: translateX(-50%); width: max-content; max-width: min(380px, 90vw); text-align: center; display: none; background: rgba(10,12,20,.82); border: 1px solid #5a4a20; color: #ffe3a8; padding: 6px 12px; border-radius: 10px; font-size: 12px; line-height: 1.4; cursor: pointer; z-index: 4; }
+  #kick:hover { border-color: #ff9f43; color: #fff; }
+  #kick.vote { border-color: #ff9f43; background: rgba(40,24,8,.9); }
+  #kick.mine { border-color: #7dffa0; color: #cfffe0; background: rgba(10,40,24,.9); cursor: default; }
   #endrun:hover { border-color: #ff9f43; color: #fff; }
   #endrun.arm, #endrun.vote { border-color: #ff9f43; color: #ffd9a8; background: rgba(40,24,8,.85); }
   #endrun.mine { border-color: #7dffa0; color: #cfffe0; background: rgba(10,40,24,.85); }
@@ -135,13 +139,33 @@
   #runend td { padding: 4px 6px; text-align: right; font-variant-numeric: tabular-nums; border-top: 1px solid #262b44; }
   #runend th:first-child, #runend td:first-child { text-align: left; }
   #runend button { margin-top: 16px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #ffd34d; color: #111; font-weight: 800; font-size: 16px; cursor: pointer; }
+  #give .gv { margin-top: 6px; padding: 7px 8px; background: #0f1220; border: 1px solid #262b44; border-radius: 8px; }
+  #give .gv.far { opacity: .55; }
+  #give .gn { display: flex; justify-content: space-between; font-size: 13px; }
+  #give .gn i { font-style: normal; opacity: .7; font-size: 12px; }
+  #give .gb { display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
+  #give .gb button { flex: 1; min-width: 62px; padding: 5px 4px; border: 1px solid #3a4160; border-radius: 6px; background: #1a2038; color: #e6e8f5; font-size: 12px; cursor: pointer; }
+  #give .gb button:disabled { opacity: .35; cursor: default; }
+  #give .gb button:not(:disabled):hover { background: #26305a; }
+  #give .gb button.rv { background: #3a1f28; border-color: #ff7a8a; }
+  #give .gf { margin-top: 8px; font-size: 11px; opacity: .6; line-height: 1.4; }
+  #runend .awh { font-size: 11px; letter-spacing: .14em; opacity: .6; margin: 2px 0 6px; }
+  #runend .awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 0 0 14px; text-align: left; }
+  #runend .aw { background: #10142a; border: 1px solid #2c3354; border-radius: 10px; padding: 8px 10px; display: flex; gap: 10px; align-items: center; }
+  #runend .aw .ic { font-size: 26px; line-height: 1; }
+  #runend .aw .tt { font-size: 10px; opacity: .65; text-transform: uppercase; letter-spacing: .06em; }
+  #runend .aw .nm { font-weight: 700; font-size: 14px; }
+  #runend .aw .dt { font-size: 11px; opacity: .7; }
+  #srvlink { margin-top: 6px; font-size: 11px; }
+  #srvlink a { color: #8fa3ff; opacity: .85; text-decoration: none; }
+  #srvlink a:hover { text-decoration: underline; opacity: 1; }
   #srvnote { margin-top: 8px; font-size: 11px; opacity: .5; line-height: 1.4; }
   #gold { color: #ffd34d; font-weight: 700; font-variant-numeric: tabular-nums; }
   #shopHint { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); display: none; background: rgba(10,12,20,.82); border: 1px solid #5a4a20; padding: 6px 14px; border-radius: 8px; font-size: 13px; pointer-events: none; }
   #shopHint b { color: #ffd34d; }
-  #shop, #shrine { position: fixed; right: 12px; bottom: 12px; width: 310px; display: none; background: rgba(14,16,28,.93); border: 1px solid #3a4160; border-radius: 10px; padding: 10px 12px 8px; font-size: 13px; z-index: 5; }
-  #shop .sh-h, #shrine .sh-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; padding-bottom: 6px; border-bottom: 1px solid #2a2f48; }
-  #shop .sh-h span, #shrine .sh-h span { color: #ffd34d; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #shop, #shrine, #give { position: fixed; right: 12px; bottom: 12px; width: 310px; display: none; background: rgba(14,16,28,.93); border: 1px solid #3a4160; border-radius: 10px; padding: 10px 12px 8px; font-size: 13px; z-index: 5; }
+  #shop .sh-h, #shrine .sh-h, #give .sh-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; padding-bottom: 6px; border-bottom: 1px solid #2a2f48; }
+  #shop .sh-h span, #shrine .sh-h span, #give .sh-h span { color: #ffd34d; font-weight: 700; font-variant-numeric: tabular-nums; }
   #shop .si, #shrine .si { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; margin-top: 5px; padding: 6px; background: #0f1220; border: 1px solid #262b44; border-radius: 8px; }
   #shop .si.no, #shrine .si.no { opacity: .55; }
   #shop .ic, #shrine .ic { font-size: 19px; text-align: center; }
@@ -183,21 +207,24 @@
 <div id="flash"></div>
 <div id="invite" title="Copy a link your friends can click to join">🔗 Copy invite link</div>
 <div id="endrun" title="Ends the run for the whole party and sends everyone back to the lobby. With friends in the party, most of you must agree."></div>
+<div id="kick" title="Someone who has done nothing for a minute can be voted out by the rest of the party"></div>
 <div id="reconn"></div>
 <div id="shop"></div>
 <div id="shrine"></div>
+<div id="give"></div>
 <div id="checks"></div>
 <div id="roll"></div>
 <div id="relics"></div>
 <div id="relicpop"></div>
 <div id="shopHint">Press <b>F</b> to <span id="shopHintTxt">open the shop</span></div>
-<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>Q / Middle-click: secondary attack<br>B: drop a bomb (rocks, cracked walls)<br>R: drink a potion (you can carry 2)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor) or a Stone Shrine<br>Enter: chat · hold G: emotes · G + right-click: pin the map<br>M / click the minimap: big map · I: invite link</div>
+<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>Q / Middle-click: secondary attack<br>B: drop a bomb (rocks, cracked walls)<br>R: drink a potion (you can carry 2)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor) or a Stone Shrine<br>Enter: chat · hold G: emotes · G + right-click: pin the map, or mark an enemy (+25% dmg)<br>T: give a friend a potion, bomb or gold (a potion revives)<br>Plates, barred vaults, rune circles: teamwork puzzles that pay a relic<br>M / click the minimap: big map · I: invite link</div>
 
 <div id="runend"><div class="box">
   <h1>RUN OVER</h1>
   <div class="why" id="reWhy"></div>
   <div class="stats" id="reStats"></div>
   <div class="bosses" id="reBosses"></div>
+  <div id="reAwards"></div>
   <table id="reTeam"></table>
   <button id="reNew">Start a new run</button>
 </div></div>
@@ -213,6 +240,7 @@
   <button id="go">Enter the crypt</button>
   <div class="err" id="err"></div>
   <div id="srvnote"></div>
+  <div id="srvlink"><a href="https://github.com/hvboulders/claude-crypt" target="_blank" rel="noopener">Source on GitHub</a></div>
 </div></div>
 
 <script>
@@ -234,6 +262,7 @@ let ws = null, joined = false, myId = null, FF = true, selCls = 0;
 let runEnded = false, reconnecting = false, reconnSince = 0, reconnTimer = 0, sockGen = 0, myCls = null, joinName = '', joinCls = 0, PW = '', srvPw = false;
 const RECONN_MAX_MS = 90000; // a free host can take a minute or so to wake up
 let voteV = [], voteNeed = 0, endArm = 0;
+let kickD = 0, idleL = [], kickV = null; // vote kick: the idle threshold (0 = off), who is idle [id, seconds], and the running vote
 const store = { get(k) { try { return sessionStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* private mode */ } } };
 const newTok = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return [...a].map((b) => b.toString(16).padStart(2, '0')).join(''); };
 let TOK = store.get('crypt_tok'); if (!/^[\w-]{8,40}$/.test(TOK)) { TOK = newTok(); store.set('crypt_tok', TOK); }
@@ -253,6 +282,8 @@ let INVITE = '';
 let CAT = [], shopItems = [], shopStash = [], shopFightArm = 0, tele = [], shopPos = null, shopOpen = false, shopNote = '', shopNoteOk = true, shopNoteT = 0, myGold = 0;
 const SHOP_OPEN = 64, SHOP_KEEP = 76;
 let SHR_CAT = [], POT_MAX = 2, shrRows = [], shrBank = 0, shrOpen = false, shrNote = '', shrNoteOk = true, shrNoteT = 0, shrines = [], myPots = 0;
+let puzDefs = [], pzSt = new Map(), pzHint = new Set(); // co-op puzzles: static layout (floor message) + live state [state, progress, mask] (snapshots)
+const RITE_MIN = 2;
 const SHR_ICON = { skin: '🪨', luck: '🪙', phoenix: '🔥', rubbing: '🗺️', bless: '✨', spring: '⛲' };
 
 // ---------- lobby ----------
@@ -383,6 +414,13 @@ function onMsg(m) {
     reconnecting = false; $('reconn').style.display = 'none';
     $('err').textContent = PW ? 'Wrong password.' : 'This server needs a password.'; store.set('crypt_pw', ''); $('pw').style.display = ''; $('pw').focus(); return;
   }
+  if (m.t === 'idle') { idleL = m.l || []; renderKick(); return; }
+  if (m.t === 'kickvote') {
+    const had = kickV; kickV = m.to ? { to: m.to, name: m.name, v: m.v || [], need: m.need | 0 } : null;
+    if (kickV && kickV.to === myId && (!had || had.to !== myId)) { bannerText = 'Your party is voting to remove you for being idle. Move to stay!'; bannerUntil = performance.now() + 6000; }
+    renderKick(); return;
+  }
+  if (m.t === 'kicked') { showKicked(m); return; }
   if (m.t === 'endvote') { voteV = m.v || []; voteNeed = m.need | 0; renderEndRun(); return; }
   if (m.t === 'afkwarn') { bannerText = `Still there? The run ends in ${m.secs}s if nobody does anything.`; bannerUntil = performance.now() + 6000; return; }
   if (m.t === 'shutdown') { bannerText = 'The server is restarting — you will be reconnected automatically.'; bannerUntil = performance.now() + 8000; return; }
@@ -390,7 +428,7 @@ function onMsg(m) {
   if (m.t === 'init') {
     if (reconnecting) { reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; } $('reconn').style.display = 'none'; bannerText = 'Reconnected'; bannerUntil = performance.now() + 2500; }
     players.clear(); enemies.clear(); voteV = []; voteNeed = 0;
-    myId = m.id; FF = m.ff; { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; SHR_CAT = m.shr || []; POT_MAX = m.pmax || 2; shrRows = []; shrBank = 0; myPots = 0; closeShrine(); CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
+    myId = m.id; kickD = m.kd | 0; idleL = []; kickV = null; FF = m.ff; { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; SHR_CAT = m.shr || []; POT_MAX = m.pmax || 2; shrRows = []; shrBank = 0; myPots = 0; closeShrine(); CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
     // if the host opened the game via localhost, friends need the network address instead
     INVITE = /^(localhost|127\.|\[?::1)/.test(location.hostname) ? ((m.urls && m.urls[0]) || location.origin) : location.origin;
     $('invite').style.display = 'block'; joined = true; $('lobby').style.display = 'none'; renderEndRun();
@@ -405,6 +443,7 @@ function onMsg(m) {
     shopPos = m.sh; closeShop(); closeShrine(); closeChecks(); shopState = 0;
     shrines = []; for (let i = 0; i < W * H; i++) if (grid[i] === 4) shrines.push([((i % W) + .5) * TILE, (((i / W) | 0) + .5) * TILE]);
     pings = new Set(); for (const [px, py] of m.pg || []) pings.add(py * W + px);
+    puzDefs = m.pz || []; pzSt = new Map(); pzHint = new Set(); closeGive();
     enemies.clear(); loot = []; arrows = []; eshots = []; tele = []; bombs = []; stairsSeen = false; fx = []; floaters = [];
     pins = []; pinBorn.clear(); pinsSynced = false;
     bannerText = `Floor ${depth}`; bannerUntil = performance.now() + 2500;
@@ -430,10 +469,11 @@ function onMsg(m) {
   } else if (m.t === 'ping') {
     for (const [px, py] of m.d) pings.add(py * W + px);
   } else if (m.t === 'ro') {
-    roster = m.l; renderRelics(); renderEndRun();
+    roster = m.l; renderRelics(); renderEndRun(); renderKick();
     const mine = roster.find((x) => x[0] === myId); myGold = mine ? mine[4] : 0; myPots = mine ? mine[9] | 0 : 0; $('gold').textContent = myGold;
     if (shopOpen) renderShop();
     if (shrOpen) renderShrine();
+    if (giveOpen) renderGive();
   } else if (m.t === 'shrine') {
     shrRows = m.items; shrBank = m.bank | 0;
     if (m.res) { shrNote = m.res.text; shrNoteOk = m.res.ok; shrNoteT = 3; }
@@ -457,15 +497,16 @@ function onMsg(m) {
     }
     for (const id of [...players.keys()]) if (!ids.has(id)) players.delete(id);
     const eids = new Set();
-    for (const [id, type, x, y, hp, mh, a, wf, aw, fz, sx, bn, ld, spf] of m.e) {
+    for (const [id, type, x, y, hp, mh, a, wf, aw, fz, sx, bn, ld, spf, mk, mke] of m.e) {
       eids.add(id);
       let e = enemies.get(id);
       if (!e) { e = { x, y, a }; enemies.set(id, e); }
       if (e.hp != null && hp < e.hp) e.hit = .14;
-      Object.assign(e, { tx: x, ty: y, ta: a, type, hp, mh, wf, aw, fz, sx: sx || 0, bn: bn || 0, ld: ld || 0, spf: spf || 0, id }); // sx: 1 stunned, 2 charging
+      Object.assign(e, { tx: x, ty: y, ta: a, type, hp, mh, wf, aw, fz, sx: sx || 0, bn: bn || 0, ld: ld || 0, spf: spf || 0, mk: mk || 0, mke: mke | 0, id }); // sx: 1 stunned, 2 charging
     }
     eshots = m.eb || []; eshotsT = performance.now(); tele = m.tg || []; // tele: boss ground attacks [x, y, r, progress, colour] and rush lanes [x, y, 0, progress, colour, angle, length, width]
     for (const id of [...enemies.keys()]) if (!eids.has(id)) enemies.delete(id);
+    pzSt = new Map(); for (const [id, st, pr, mk2] of m.pz || []) pzSt.set(id, [st, pr, mk2]);
     loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || [];
     stairs = { x: m.st[0], y: m.st[1], open: !!m.st[2] };
     shopState = m.sk || 0;
@@ -744,6 +785,38 @@ function copyInvite() {
 $('invite').onclick = copyInvite;
 
 // ---------- ending the run ----------
+const fmtIdle = (s) => (s >= 60 ? `${(s / 60) | 0}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`);
+function renderKick() { // a small button under the party panel: appears when a teammate has been idle, then tracks the vote
+  const el = $('kick');
+  if (!joined || !kickD) { el.style.display = 'none'; return; }
+  let txt = '', cls = '', to = 0;
+  if (kickV) {
+    if (kickV.to === myId) { el.style.display = 'none'; return; }
+    const mine = kickV.v.includes(myId); to = kickV.to; cls = mine ? 'mine' : 'vote';
+    txt = mine ? `✔ You voted to remove ${kickV.name} (${kickV.v.length}/${kickV.need})` : `🗳 Remove ${kickV.name} for being idle? (${kickV.v.length}/${kickV.need}) Click to vote yes`;
+  } else {
+    const c = idleL.filter((x) => x[0] !== myId && players.has(x[0])).sort((a, b) => b[1] - a[1])[0];
+    if (!c || players.size < 2) { el.style.display = 'none'; return; }
+    const r = roster.find((x) => x[0] === c[0]); to = c[0];
+    txt = `💤 ${r ? r[1] : 'A teammate'} has been idle for ${fmtIdle(c[1])}. Click to start a vote to remove them`;
+  }
+  el.style.display = 'block'; el.className = cls; el.textContent = txt; el.dataset.to = to;
+}
+$('kick').onclick = () => {
+  const to = +$('kick').dataset.to; if (!to || !ws || ws.readyState !== 1 || (kickV && kickV.v.includes(myId))) return;
+  ws.send(JSON.stringify({ t: 'kick', to }));
+};
+function showKicked(m) { // voted out for being idle: back to the lobby, and no automatic reconnect
+  joined = false; reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; }
+  sockGen++; try { if (ws) ws.close(); } catch { /* the server lets go anyway */ } ws = null;
+  closeShop(); closeShrine(); closeChecks(); closeGive(); closeWheel();
+  players.clear(); enemies.clear(); voteV = []; voteNeed = 0; kickV = null; idleL = []; bannerUntil = 0;
+  for (const id of ['invite', 'endrun', 'reconn', 'help', 'kick']) $(id).style.display = 'none';
+  const mins = Math.max(1, Math.ceil((m.secs || 300) / 60));
+  $('lobby').style.display = ''; lastAct = Date.now();
+  $('err').textContent = `You were voted out of the party for being idle. You can rejoin in about ${mins} minute${mins > 1 ? 's' : ''}.`;
+  pollParty();
+}
 function renderEndRun() {
   const el = $('endrun');
   if (!joined) { el.style.display = 'none'; return; }
@@ -763,7 +836,7 @@ const fmtDur = (s) => { s = Math.max(0, s | 0); const h = (s / 3600) | 0, m = ((
 function showRunEnd(m) {
   runEnded = true; joined = false; reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; }
   sockGen++; try { if (ws) ws.close(); } catch { /* the server closes it anyway */ } ws = null; // the server lets go after the summary: do not treat that as a dropped connection
-  closeShop(); closeShrine(); closeChecks(); closeWheel();
+  closeShop(); closeShrine(); closeChecks(); closeGive(); closeWheel();
   players.clear(); enemies.clear(); voteV = []; voteNeed = 0; bannerUntil = 0;
   for (const id of ['invite', 'endrun', 'reconn', 'help']) $(id).style.display = 'none';
   $('reWhy').textContent = m.reason === 'idle' ? 'Nobody did anything for a while, so the run was ended and the server is free to sleep.' : 'The party voted to end the run.';
@@ -772,6 +845,20 @@ function showRunEnd(m) {
     const d = document.createElement('div'), b = document.createElement('b'), sp = document.createElement('span'); b.textContent = v; sp.textContent = l; d.append(b, sp); st.appendChild(d);
   }
   $('reBosses').textContent = m.bosses && m.bosses.length ? 'Slain: ' + m.bosses.join(', ') : 'No bosses slain this run.';
+  const aw = $('reAwards'); aw.textContent = ''; aw.style.display = m.awards && m.awards.length ? '' : 'none';
+  if (m.awards && m.awards.length) {
+    const h = document.createElement('div'); h.className = 'awh'; h.textContent = 'AWARDS'; aw.appendChild(h);
+    const grid2 = document.createElement('div'); grid2.className = 'awards'; aw.appendChild(grid2);
+    for (const [icon, title, name, cls, detail] of m.awards) {
+      const card = document.createElement('div'); card.className = 'aw';
+      const ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = icon;
+      const tx = document.createElement('div');
+      const t1 = document.createElement('div'); t1.className = 'tt'; t1.textContent = title;
+      const t2 = document.createElement('div'); t2.className = 'nm'; t2.textContent = name; t2.style.color = (CLS[cls] || CLS[0]).col;
+      const t3 = document.createElement('div'); t3.className = 'dt'; t3.textContent = detail;
+      tx.append(t1, t2, t3); card.append(ic, tx); grid2.appendChild(card);
+    }
+  }
   const tb = $('reTeam'); tb.textContent = '';
   const hr = document.createElement('tr'); for (const h of ['Hero', 'Class', 'Kills', 'Revives', 'Downs']) { const th = document.createElement('th'); th.textContent = h; hr.appendChild(th); } tb.appendChild(hr);
   for (const [name, cls, kills, rev, downs] of m.team || []) {
@@ -798,6 +885,46 @@ function toggleShop() { // F: the shopkeeper's stall or a Stone Shrine, whicheve
   else if (shrOpen) closeShrine();
   else if (shopDist() < SHOP_OPEN && !phase && !shopState) { closeChecks(); closeShrine(); shopOpen = true; shopNote = ''; renderShop(); }
   else if (shrDist() < SHOP_OPEN && !phase) { closeChecks(); closeShop(); shrOpen = true; shrNote = ''; renderShrine(); }
+}
+// ---------- gifting: T lists the friends beside you; potions, bombs and gold go straight into their pockets ----------
+const GIVE_NEAR = 90; // the server allows 96
+let giveOpen = false, giveSig = '', giveT = 0;
+const giveSend = (to, what, n) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'give', to, what, n })); };
+function toggleGive() {
+  if (giveOpen) { closeGive(); return; }
+  const me = players.get(myId); if (phase || !me || me.state !== 0) return;
+  closeShop(); closeShrine(); closeChecks(); giveOpen = true; giveSig = ''; giveT = 0; renderGive();
+}
+function closeGive() { giveOpen = false; $('give').style.display = 'none'; }
+function renderGive() {
+  const el = $('give'); el.style.display = giveOpen ? 'block' : 'none';
+  if (!giveOpen) return;
+  const me = players.get(myId); if (!me) return;
+  const rows = [];
+  for (const [id, p] of players) {
+    if (id === myId || p.state === 2) continue;
+    const r = roster.find((x) => x[0] === id) || [];
+    rows.push({ id, name: r[1] || '?', cls: p.cls, hp: Math.round(p.hp), mh: Math.round(p.mh), down: p.state === 1, pots: r[9] | 0, near: Math.hypot(p.x - me.x, p.y - me.y) <= GIVE_NEAR });
+  }
+  const sig = JSON.stringify([rows, myPots, me.bombs | 0, myGold]);
+  if (sig === giveSig) return; // rebuilding every tick would eat clicks
+  giveSig = sig; el.textContent = '';
+  const mkEl = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const hd = mkEl('div', 'sh-h'); hd.append(mkEl('b', '', 'Give to a friend'), mkEl('span', '', '💰 ' + myGold)); el.appendChild(hd);
+  if (!rows.length) el.appendChild(mkEl('div', 'gf', 'Nobody else is in the crypt with you right now.'));
+  for (const r of rows) {
+    const c = CLS[r.cls] || CLS[0], box = mkEl('div', 'gv' + (r.near ? '' : ' far')), nm = mkEl('div', 'gn');
+    const b = mkEl('b', '', r.name); b.style.color = c.col;
+    nm.append(b, mkEl('i', '', (r.down ? 'DOWNED' : `${r.hp}/${r.mh} HP`) + (r.near ? '' : ' · too far')));
+    box.appendChild(nm);
+    const bar = mkEl('div', 'gb');
+    const add = (label, title, ok, fn, cls) => { const bt = mkEl('button', cls || '', label); bt.title = title; bt.disabled = !ok; bt.onclick = fn; bar.appendChild(bt); };
+    add(r.down ? '🧪 Revive!' : '🧪 Potion', r.down ? 'A potion revives a downed friend at half health' : `Give a potion (${r.pots}/${POT_MAX} carried)`, r.near && myPots > 0 && (r.down || r.pots < POT_MAX), () => giveSend(r.id, 'potion', 1), r.down ? 'rv' : '');
+    add('💣 Bomb', 'Give a bomb', r.near && (me.bombs | 0) > 0, () => giveSend(r.id, 'bomb', 1));
+    for (const n of [25, 100]) add('💰 ' + n, `Give ${n} gold`, r.near && myGold >= n, () => giveSend(r.id, 'gold', n));
+    box.appendChild(bar); el.appendChild(box);
+  }
+  el.appendChild(mkEl('div', 'gf', 'Stand close to them to give. T or Esc closes this.'));
 }
 // ---------- stone shrine UI: the group bank and the shrine's own stock ----------
 function shrDist() {
@@ -995,9 +1122,10 @@ addEventListener('keydown', (e) => {
     else if (e.code === 'KeyG' && !e.repeat) openWheel();
     else if (e.code === 'KeyM' && !e.repeat) toggleMap();
     else if (e.code === 'KeyF' && !e.repeat) toggleShop();
-    else if (e.code === 'Escape') { closeShop(); closeShrine(); closeChecks(); closeWheel(); setMap(false); }
+    else if (e.code === 'Escape') { closeShop(); closeShrine(); closeChecks(); closeGive(); closeWheel(); setMap(false); }
     else if (e.code === 'KeyR' && !e.repeat) shrSend({ t: 'potion' });
     else if (e.code === 'KeyC' && !e.repeat) toggleChecks();
+    else if (e.code === 'KeyT' && !e.repeat) toggleGive();
     else if (ckOpen && /^(Digit|Numpad)[1-9]$/.test(e.code)) { const c = generalChecks()[+e.code.slice(-1) - 1]; if (c) rollCheck(c[0]); }
     else if (shopOpen && !e.repeat && (e.code === 'KeyH' || e.code === 'KeyJ')) { const c = shopChecks().find((x) => CK_KEY[x[0]] === e.code.slice(-1)); if (c) rollCheck(c[0]); }
     else if (e.code === 'KeyI' && !e.repeat) copyInvite();
@@ -1087,8 +1215,8 @@ function applyTiles(m) {
     const i = y * W + x, old = grid[i]; grid[i] = v;
     if (v === 4 && old !== 4) shrines.push([(x + .5) * TILE, (y + .5) * TILE]);
     mmState[i] = 255; if (old === 1 && secret) mmSec[i] = 1;
-    if (old !== v && (old === 1 || old === 2)) {
-      const cols = old === 2 ? ['#8a7766', '#6c5d4e', '#a69582'] : ['#6b6f90', '#4d5070'];
+    if (old !== v && (old === 1 || old === 2 || old === 5)) {
+      const cols = old === 5 ? ['#aab0c4', '#6e748c', '#d8dcec'] : old === 2 ? ['#8a7766', '#6c5d4e', '#a69582'] : ['#6b6f90', '#4d5070'];
       for (let k = 0; k < (old === 2 ? 9 : 5); k++) {
         const a = Math.random() * 6.283, sp = 30 + Math.random() * 90;
         particles.push({ x: (x + .5) * TILE, y: (y + .5) * TILE, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .6, max: .6, col: cols[k % cols.length] });
@@ -1230,6 +1358,18 @@ function buildShrine() { // an unbreakable stone shrine filling its niche: a car
   g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(14, 16, 3, 28);
   return c;
 }
+function buildGate() { // an iron portcullis over the doorway: [bars running up-down, bars running left-right]; the floor shows through
+  const v = mk(), g = v.getContext('2d');
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, TS, TS);
+  const bar = (x) => { const gr = g.createLinearGradient(x, 0, x + 6, 0); gr.addColorStop(0, '#9aa0b4'); gr.addColorStop(.5, '#6a7088'); gr.addColorStop(1, '#3a3f52'); g.fillStyle = gr; g.fillRect(x, 3, 6, TS - 6); g.fillStyle = '#c4c9dc'; g.beginPath(); g.moveTo(x, 3); g.lineTo(x + 3, 0); g.lineTo(x + 6, 3); g.fill(); };
+  for (const x of [8, 20, 32, 44, 54]) bar(x - 3);
+  g.fillStyle = '#4a4f66'; g.fillRect(2, 12, TS - 4, 5); g.fillRect(2, TS - 20, TS - 4, 5);
+  g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(2, 12, TS - 4, 1.5); g.fillRect(2, TS - 20, TS - 4, 1.5);
+  g.fillStyle = '#d8b24a'; g.beginPath(); g.roundRect(TS / 2 - 6, TS / 2 - 7, 12, 14, 3); g.fill(); g.strokeStyle = '#6a4f10'; g.lineWidth = 1.2; g.stroke();
+  g.fillStyle = '#2a1e06'; g.beginPath(); g.arc(TS / 2, TS / 2 - 1, 2, 0, 6.283); g.fill(); g.fillRect(TS / 2 - 1, TS / 2, 2, 4);
+  const h = mk(), hg = h.getContext('2d'); hg.translate(TS / 2, TS / 2); hg.rotate(Math.PI / 2); hg.drawImage(v, -TS / 2, -TS / 2);
+  return [v, h];
+}
 function buildCrack(vi) { // a hairline crack drawn over a wall tile: the only hint that a wall can be bombed (some are decoys)
   const c = mk(), g = c.getContext('2d'), R = srand(333 + vi * 29), path = new Path2D();
   let x = 18 + R() * 28, y = 3; path.moveTo(x, y);
@@ -1247,12 +1387,12 @@ function ensureAtlas() {
   if (atlasDepth === depth) return;
   atlasDepth = depth;
   const P = PALS[(depth - 1) % PALS.length];
-  atlas = { f: [], wx: [], wi: [], rock: [], crack: [], shrine: null };
+  atlas = { f: [], wx: [], wi: [], rock: [], crack: [], shrine: null, gate: null };
   for (let i = 0; i < 10; i++) atlas.f.push(buildFloor(P, i));
   for (let i = 0; i < 4; i++) { atlas.wx.push(buildWall(P, i, true)); atlas.wi.push(buildWall(P, i, false)); }
   for (let i = 0; i < 3; i++) atlas.rock.push(buildRock(P, i));
   for (let i = 0; i < 2; i++) atlas.crack.push(buildCrack(i));
-  atlas.shrine = buildShrine();
+  atlas.shrine = buildShrine(); atlas.gate = buildGate();
 }
 
 function buildTorches() {
@@ -1308,6 +1448,7 @@ function paintTile(g, tx, ty, ox, oy) { // one tile into a chunk canvas (ox/oy =
   if (isWall(tx + 1, ty)) { g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(X + TS - 8, Y, 8, TS); }
   if (grid[i] === 2) g.drawImage(atlas.rock[h % 3], X, Y);
   if (grid[i] === 4) g.drawImage(atlas.shrine, X, Y);
+  if (grid[i] === 5) g.drawImage(atlas.gate[isWall(tx - 1, ty) && isWall(tx + 1, ty) ? 0 : 1], X, Y);
 }
 function buildChunk(rx, ry, ci) { // paints only the tiles the party has seen (unseen tiles stay transparent = black)
   ensureAtlas();
@@ -1399,6 +1540,99 @@ function bakeTorchLight(t) {
   gr.addColorStop(0, `rgba(255,150,60,${TORCH_PEAK})`); gr.addColorStop(1, 'rgba(255,150,60,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
   return { c, ox, oy, w, h, any: true };
 }
+const PZ_COL = { twin: '#8fd0ff', gate: '#ffc45a', rite: '#c69bff' };
+const PZ_HINT = {
+  twin: 'A barred vault with two pressure plates: stand on both at once, one of you on each, and hold.',
+  gate: 'A barred vault and a plate: stand on the plate to lift the gate while a partner slips inside.',
+  rite: 'A rune circle: two or more of you must stand in it together. Something will answer the rite.',
+};
+function pzAnchor(z) { // the point a puzzle is "at" (for seen-ness, captions and the minimap)
+  if (z.k === 'rite' && z.c) return [z.c[0], z.c[1]];
+  if (z.p && z.p.length > 1) return [(z.p[0][0] + z.p[1][0]) / 2, (z.p[0][1] + z.p[1][1]) / 2];
+  if (z.p) return [z.p[0][0], z.p[0][1]];
+  return z.g ? [(z.g[0] + .5) * TILE, (z.g[1] + .5) * TILE] : [0, 0];
+}
+const pzSeen = (x, y) => !!seen[Math.floor(y / TILE) * W + Math.floor(x / TILE)];
+const pzLit = (x, y) => !!vis[Math.floor(y / TILE) * W + Math.floor(x / TILE)];
+function drawPlate(x, y, on, col, prog, done, now) {
+  const w = 30;
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.roundRect(-w / 2 - 2, -w / 2 - 1, w + 4, w + 4, 6); ctx.fill();
+  const dep = on ? 2 : 0, gr = ctx.createLinearGradient(0, -w / 2, 0, w / 2);
+  gr.addColorStop(0, done ? '#5d6376' : on ? '#9aa4c4' : '#7d86a2'); gr.addColorStop(1, done ? '#3a3e4e' : on ? '#59627f' : '#4c5470');
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.roundRect(-w / 2, -w / 2 + dep, w, w, 5); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.lineCap = 'round'; ctx.lineWidth = 2;
+  if (done) { ctx.strokeStyle = 'rgba(170,180,200,.7)'; ctx.beginPath(); ctx.moveTo(-6, dep); ctx.lineTo(-1.5, dep + 5); ctx.lineTo(7, dep - 5); ctx.stroke(); }
+  else {
+    ctx.globalAlpha = on ? 1 : .5 + .25 * Math.sin(now / 420 + x); ctx.strokeStyle = col;
+    ctx.beginPath(); ctx.arc(0, dep, 7, 0, 6.283); ctx.moveTo(0, dep - 11); ctx.lineTo(0, dep - 7); ctx.moveTo(0, dep + 7); ctx.lineTo(0, dep + 11); ctx.moveTo(-11, dep); ctx.lineTo(-7, dep); ctx.moveTo(7, dep); ctx.lineTo(11, dep); ctx.stroke();
+    ctx.globalAlpha = 1;
+    if (on) { ctx.fillStyle = col; ctx.globalAlpha = .75; ctx.beginPath(); ctx.arc(0, dep, 3, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1; }
+  }
+  if (prog > 0 && !done) { ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 22, -1.5708, -1.5708 + 6.283 * Math.min(1, prog)); ctx.stroke(); }
+  ctx.restore();
+}
+function pzCaption(text, x, y, col) {
+  ctx.font = '700 11px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(text, x, y); ctx.fillStyle = col; ctx.fillText(text, x, y);
+}
+function drawPuzzles(now) {
+  if (!puzDefs.length) return;
+  const me = players.get(myId);
+  ctx.save();
+  for (const z of puzDefs) {
+    const [ax, ay] = pzAnchor(z);
+    if (!pzSeen(ax, ay)) continue;
+    if (!pzHint.has(z.i)) { pzHint.add(z.i); const d = document.createElement('div'); d.textContent = PZ_HINT[z.k] || ''; d.style.color = PZ_COL[z.k]; addFeed(d, 9000); }
+    const st = pzSt.get(z.i) || [0, 0, 0], done = st[0] === 2, col = PZ_COL[z.k], lit = pzLit(ax, ay);
+    ctx.globalAlpha = lit ? 1 : .6;
+    if (z.k === 'twin' && z.p) {
+      const [p0, p1] = z.p, m = st[2] | 0;
+      if (!done && m) { // a beam that thickens as both plates are held
+        ctx.strokeStyle = col; ctx.lineCap = 'round'; ctx.setLineDash([6, 8]); ctx.lineDashOffset = -now / 40; ctx.lineWidth = 1.5 + 3 * st[1]; ctx.globalAlpha = (lit ? 1 : .6) * (.25 + .6 * st[1] + (m === 3 ? .2 : 0));
+        ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = lit ? 1 : .6;
+      }
+      drawPlate(p0[0], p0[1], !!(m & 1), col, st[1], done, now); drawPlate(p1[0], p1[1], !!(m & 2), col, st[1], done, now);
+    } else if (z.k === 'gate' && z.p) {
+      const [p0] = z.p, gx = (z.g[0] + .5) * TILE, gy = (z.g[1] + .5) * TILE, open = st[0] === 1;
+      if (!done) { ctx.strokeStyle = col; ctx.lineCap = 'round'; ctx.setLineDash([3, 9]); ctx.lineDashOffset = -now / 60; ctx.lineWidth = 2; ctx.globalAlpha = (lit ? 1 : .6) * (open ? .8 : .22);
+        ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(gx, gy); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = lit ? 1 : .6; }
+      drawPlate(p0[0], p0[1], !!st[2], col, open && !done ? 1 : st[1], done, now);
+    } else if (z.k === 'rite' && z.c) {
+      const [cx, cy, R] = z.c, act = st[0] === 1, n = st[2] | 0;
+      ctx.save(); ctx.translate(cx, cy); if (done) ctx.globalAlpha *= .35;
+      ctx.fillStyle = `rgba(170,110,255,${.05 + (act ? .07 : 0) + (n >= RITE_MIN ? .05 : 0)})`; ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.283); ctx.fill();
+      if (!done && st[1] > 0) { ctx.fillStyle = 'rgba(190,140,255,.2)'; ctx.beginPath(); ctx.arc(0, 0, R * st[1], 0, 6.283); ctx.fill(); }
+      ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.setLineDash([12, 9]); ctx.lineDashOffset = -now / 70; ctx.globalAlpha *= .55 + .3 * Math.sin(now / 500) * (act ? 1 : .4);
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = done ? .35 : 1;
+      ctx.lineWidth = 1.6; ctx.globalAlpha *= .5; ctx.beginPath(); ctx.arc(0, 0, R * .55, 0, 6.283); ctx.stroke(); ctx.globalAlpha = done ? .35 : 1;
+      for (let k = 0; k < 8; k++) { // little carved runes between the two rings
+        const a = k * .7854 + now / 5000, rr = R * .78; ctx.save(); ctx.rotate(a); ctx.translate(rr, 0); ctx.rotate(1.5708); ctx.globalAlpha *= .6;
+        ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(0, 5); ctx.moveTo(-3.5, -1); ctx.lineTo(0, -5); ctx.lineTo(3.5, -1); ctx.stroke(); ctx.restore();
+      }
+      if (!done && st[1] > 0) { ctx.strokeStyle = '#e6d0ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, R + 5, -1.5708, -1.5708 + 6.283 * st[1]); ctx.stroke(); }
+      if (!done) {
+        ctx.font = '800 15px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)';
+        const t = n >= RITE_MIN ? n + ' ✦' : n + '/' + RITE_MIN; ctx.strokeText(t, 0, 0); ctx.fillStyle = n >= RITE_MIN ? '#f0e0ff' : '#b79adf'; ctx.fillText(t, 0, 0); ctx.textBaseline = 'alphabetic';
+      }
+      ctx.restore();
+      if (act && !done) for (let k = 0; k < 6; k++) { // sparks rising off the circle while the rite is running
+        const u = ((now / 1500) + k / 6 + cx * .01) % 1, an = k * 1.05 + cy; ctx.globalAlpha = (1 - u) * .8; ctx.fillStyle = '#e6d0ff';
+        ctx.beginPath(); ctx.arc(cx + Math.cos(an) * R * .8, cy + Math.sin(an) * R * .8 - u * 26, 1.8, 0, 6.283); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (!done && me && me.state === 0 && Math.hypot(me.x - ax, me.y - ay) < (z.k === 'rite' ? z.c[2] + 120 : 190)) { // a short caption while you are near
+      let t = '', cy2 = ay - 30;
+      if (z.k === 'twin') t = `Hold both plates together (${((st[2] & 1) ? 1 : 0) + ((st[2] & 2) ? 1 : 0)}/2)`;
+      else if (z.k === 'gate') t = st[0] === 1 ? 'Keep holding the plate: a partner must step inside' : 'Hold the plate to lift the gate, then a partner slips in';
+      else { t = n2(st) >= RITE_MIN ? 'The rite is under way: hold the circle!' : st[0] === 1 ? 'The rite is stalling: get back in the circle together' : `Stand together in the circle (${n2(st)}/${RITE_MIN}+)`; cy2 = ay - z.c[2] - 12; }
+      pzCaption(t, ax, cy2, col);
+    }
+  }
+  ctx.restore();
+}
+const n2 = (st) => st[2] | 0;
 function drawLights(now, nearT, x0, y0, x1, y1) {
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   for (const t of nearT) {
@@ -1415,6 +1649,12 @@ function drawLights(now, nearT, x0, y0, x1, y1) {
   if (shopPos && shopState !== 2) glow(shopPos[0], shopPos[1] - 4, 70, shopState ? '255,110,90' : '255,196,110', .26 + .03 * Math.sin(now / 200));
   if (stairs && stairsSeen && stairs.open) glow(stairs.x, stairs.y, 56, '255,205,90', .38 + .08 * Math.sin(now / 300));
   for (const [sx, sy] of shrines) if (seen[Math.floor(sy / TILE) * W + Math.floor(sx / TILE)]) glow(sx, sy, 62, '120,220,255', .3 + .06 * Math.sin(now / 420 + sx));
+  for (const z of puzDefs) { // puzzles glow while they are waiting for you, and brighter while someone is working them
+    const st = pzSt.get(z.i) || [0, 0, 0]; if (st[0] === 2) continue;
+    const rgb = z.k === 'twin' ? '140,200,255' : z.k === 'gate' ? '255,196,90' : '190,130,255', a = .2 + (st[0] === 1 ? .16 : 0) + .04 * Math.sin(now / 380 + z.i);
+    if (z.k === 'rite' && z.c) { if (pzSeen(z.c[0], z.c[1])) glow(z.c[0], z.c[1], z.c[2] * 1.5, rgb, a); }
+    else for (const q of z.p || []) if (pzSeen(q[0], q[1])) glow(q[0], q[1], 46, rgb, a);
+  }
   for (const [kind, x, y, rv] of loot) {
     const RD = kind === 3 ? RELIC_DEF[RELIC_ORDER[rv]] : null;
     glow(x, y, kind === 3 ? 38 : 20, kind === 3 ? hexRgb(RD ? RD.c : '#5be3b0') : (LOOT_GLOW[kind] || LOOT_GLOW[0]), kind === 3 ? .5 + .12 * Math.sin(now / 250) : .28);
@@ -1835,6 +2075,7 @@ function frame(now) {
     }
     ctx.globalAlpha = 1;
   }
+  drawPuzzles(now);
   // shopkeeper
   const nearShop = shopDist() < SHOP_OPEN;
   if (shopPos) {
@@ -1849,6 +2090,7 @@ function frame(now) {
   if (shrOpen && (shrDist() > SHOP_KEEP || phase)) closeShrine();
   if (shrNoteT > 0) { shrNoteT -= dt; if (shrNoteT <= 0) { shrNote = ''; if (shrOpen) renderShrine(); } }
   if (ckOpen && (phase || !me || me.state !== 0)) closeChecks();
+  if (giveOpen) { if (phase || !me || me.state !== 0 || shopOpen || shrOpen || ckOpen) closeGive(); else { giveT -= dt; if (giveT <= 0) { giveT = .25; renderGive(); } } }
   if (shopNoteT > 0) { shopNoteT -= dt; if (shopNoteT <= 0) { shopNote = ''; if (shopOpen) renderShop(); } }
 
   // lights (additive sprites), then the fog (black over unseen, dim over remembered); the party, enemies and loot are drawn on top of the fog
@@ -2078,6 +2320,15 @@ function frame(now) {
       ctx.font = '800 11px system-ui'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(nm, e.x, by - 5);
       ctx.fillStyle = BOSS_COL[e.type]; ctx.fillText(nm, e.x, by - 5);
     }
+    if (e.mk > 0) { // a focus mark: a turning reticle that runs down with the timer, and the emote badge floating above
+      const em = EMOTES[e.mke] || EMOTES[1], rr = r + 9, spin = now / 900;
+      ctx.save(); ctx.translate(e.x, e.y); ctx.lineCap = 'round'; ctx.strokeStyle = em[2];
+      ctx.globalAlpha = .35; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, rr, 0, 6.283); ctx.stroke();
+      ctx.globalAlpha = .95; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, rr, spin, spin + 6.283 * Math.min(1, e.mk)); ctx.stroke();
+      ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { const a = spin * -1.4 + k * 1.5708, c = Math.cos(a), sn = Math.sin(a); ctx.beginPath(); ctx.moveTo(c * (rr + 3), sn * (rr + 3)); ctx.lineTo(c * (rr + 9), sn * (rr + 9)); ctx.stroke(); }
+      ctx.restore();
+      drawPinBadge(ctx, e.x, by - (BOSS_COL[e.type] ? 24 : 12) + Math.sin(now / 260) * 1.5, 8, em, Math.round(8 * (em[1].length > 1 ? 1.0 : 1.3)));
+    }
   }
 
   // players
@@ -2124,6 +2375,7 @@ function frame(now) {
     ctx.fillStyle = c.col; ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, 6.283); ctx.fill();
     ctx.lineWidth = id === myId ? 2.5 : 1.5; ctx.strokeStyle = id === myId ? '#fff' : 'rgba(0,0,0,.6)'; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.fillText(nameOf.get(id) || '', p.x, p.y - 17);
+    if (idleL.length && idleL.some((q) => q[0] === id)) { ctx.font = '12px system-ui'; ctx.fillText('\u{1F4A4}', p.x + 16, p.y - 24 + Math.sin(now / 500) * 2); ctx.font = '600 10px system-ui'; }
     if (p.hp < p.mh) {
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(p.x - 11, p.y + 12, 22, 3);
       ctx.fillStyle = hpCol(p.hp / p.mh); ctx.fillRect(p.x - 11, p.y + 12, 22 * p.hp / p.mh, 3);
@@ -2201,7 +2453,7 @@ function updateMinimapTerrain() { // only the tiles whose state changed are repa
     const x = (i % W) * 3, y = ((i / W) | 0) * 3;
     if (!st) mmTc.clearRect(x, y, 3, 3);
     else {
-      mmTc.fillStyle = mmSec[i] ? (st === 2 ? '#e0b838' : '#8a7424') : grid[i] === 1 ? '#171a2b' : grid[i] === 2 ? (st === 2 ? '#7a6350' : '#4e4035') : st === 2 ? '#4a507a' : '#2a2e48';
+      mmTc.fillStyle = mmSec[i] ? (st === 2 ? '#e0b838' : '#8a7424') : grid[i] === 5 ? (st === 2 ? '#c9a84a' : '#8a7434') : grid[i] === 1 ? '#171a2b' : grid[i] === 2 ? (st === 2 ? '#7a6350' : '#4e4035') : st === 2 ? '#4a507a' : '#2a2e48';
       mmTc.fillRect(x, y, 3, 3);
     }
   }
@@ -2244,10 +2496,17 @@ function drawMinimap(now) {
     mctx.fillStyle = '#7fe0ff'; mctx.strokeStyle = '#12131f'; mctx.lineWidth = 1;
     mctx.beginPath(); mctx.moveTo(sx, sy - q); mctx.lineTo(sx + q, sy); mctx.lineTo(sx, sy + q); mctx.lineTo(sx - q, sy); mctx.closePath(); mctx.fill(); mctx.stroke();
   }
+  for (const z of puzDefs) { // puzzles: a violet diamond once seen (faded when solved)
+    const [px0, py0] = pzAnchor(z); if (!pzSeen(px0, py0)) continue;
+    const st = pzSt.get(z.i), px = (px0 / TILE) * s, py = (py0 / TILE) * s, q = big ? s * .85 : 5;
+    mctx.globalAlpha = st && st[0] === 2 ? .35 : 1; mctx.fillStyle = PZ_COL[z.k] || '#c69bff'; mctx.strokeStyle = '#12131f'; mctx.lineWidth = 1;
+    mctx.beginPath(); mctx.moveTo(px, py - q); mctx.lineTo(px + q, py); mctx.lineTo(px, py + q); mctx.lineTo(px - q, py); mctx.closePath(); mctx.fill(); mctx.stroke(); mctx.globalAlpha = 1;
+  }
   if (pings.size && Math.sin(now / 260) > -.3) { const q = big ? s * .8 : 5; mctx.fillStyle = '#ffd34d'; for (const i of pings) mctx.fillRect((i % W) * s + s / 2 - q / 2, ((i / W) | 0) * s + s / 2 - q / 2, q, q); }
   mctx.fillStyle = '#ff4d4d';
   const eq = big ? Math.max(4, s * .45) : 3;
   for (const e of enemies.values()) mctx.fillRect((e.x / TILE) * s - eq / 2, (e.y / TILE) * s - eq / 2, eq, eq);
+  for (const e of enemies.values()) if (e.mk > 0) { const em = EMOTES[e.mke] || EMOTES[1]; mctx.strokeStyle = em[2]; mctx.lineWidth = 1.5; mctx.beginPath(); mctx.arc((e.x / TILE) * s, (e.y / TILE) * s, eq + 2, 0, 6.283); mctx.stroke(); }
   for (const [uid, pid, e, x, y] of pins) { // map pins: the emote's icon, with its name and owner on the big map
     const em = EMOTES[e]; if (!em) continue;
     const pr = big ? s * .95 : 5.5, bx = (x / TILE) * s, by = (y / TILE) * s, age = (now - (pinBorn.get(uid) || 0)) / 1000;
@@ -2290,7 +2549,7 @@ function updateHud(me, dt) {
     const sn = SEC[me.cls][me.cls === 5 ? me.elem | 0 : 0], sr = 1 - (me.s2 || 0);
     setCss('sbbar', 'width', (100 * sr).toFixed(1) + '%'); setCss('sbbar', 'background', sr >= 1 ? '#8fd0ff' : '#4a5a70');
     setText('sbtxt', sr >= 1 ? `Q / middle-click: ${sn}` : `${sn} recharging`);
-    setText('bombtxt', `💣 ${me.bombs == null ? 0 : me.bombs}  ·  B: bomb  ·  🧪 ${myPots}/${POT_MAX}  ·  R: potion  ·  C: checks` + (me.st ? '  ·  🥷 hidden' : ''));
+    setText('bombtxt', `💣 ${me.bombs == null ? 0 : me.bombs}  ·  B: bomb  ·  🧪 ${myPots}/${POT_MAX}  ·  R: potion  ·  C: checks  ·  T: give` + (me.st ? '  ·  🥷 hidden' : ''));
   }
   let msg = '';
   if (phase && phaseMsg) msg = phaseMsg;

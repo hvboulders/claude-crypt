@@ -12,6 +12,7 @@ const PORT = Number(process.env.PORT) || 3000;
 //   ROOM_PASSWORD     if set, joining the party needs this password
 //   EMPTY_RESET_SECS  a party that stays empty this long loses its run and starts again at floor 1 (default 120, 0 = never)
 //   AFK_MINUTES       if every player has been idle this long, the run ends and everyone is sent back to the lobby (default 8, 0 = never)
+//   KICK_IDLE_SECS    a player who has done nothing for this long can be voted out by the rest of the party (default 60, 0 = vote kick off)
 //   MAX_CONN_PER_IP   most simultaneous connections from one address (default 16)
 const envNum = (k, d) => { const v = Number(process.env[k]); return process.env[k] !== undefined && process.env[k] !== '' && Number.isFinite(v) ? v : d; };
 const PASSWORD = process.env.ROOM_PASSWORD || '';
@@ -20,6 +21,8 @@ const AFK_MINUTES = envNum('AFK_MINUTES', 8);
 const MAX_CONN_PER_IP = envNum('MAX_CONN_PER_IP', 16);
 const CONN_TIMEOUT_MS = envNum('CONN_TIMEOUT_SECS', 30) * 1000; // a connection that has sent nothing for this long is dropped (phone asleep, wifi gone)
 const END_VOTE_MS = 30000, PARK_MS = 10 * 60000;
+const KICK_IDLE_SECS = envNum('KICK_IDLE_SECS', 60), KICK_VOTE_MS = 30000, KICK_BAN_MS = 5 * 60000, KICK_COOL_MS = 20000;
+const kickBans = new Map(); // token -> time until which a voted-out player cannot rejoin
 let VERSION = '';
 try { VERSION = require('./package.json').version || ''; } catch { /* running without package.json */ }
 const FRIENDLY_FIRE = !/^(0|off|false|no)$/i.test(process.env.FRIENDLY_FIRE || 'off');
@@ -293,6 +296,13 @@ const SHRINE_ITEMS = [
   { id: 'spring', name: 'Mending Spring', desc: 'Heals every living party member to full. Paid from the group bank first. Once per floor.', kind: 'floor', max: 1 },
 ];
 const newSh = () => ({ skin: 0, luck: 0, phoenix: 0 });
+
+// ---- teamwork ----
+const MARK_SECS = 8, MARK_BONUS = 1.25, MARK_GAP = 1000;     // focus marks: ping an enemy and everyone deals 25% more to it for a while
+const GIVE_RANGE = 96, GIVE_GAP = 300;                       // gifting to a teammate who is standing close
+const PLATE_R = 20, TWIN_HOLD = 1.2, GATE_GRACE = 0.3;        // co-op puzzles: pressure plates and the vault gate
+const RITE_NEED = 14, RITE_MIN = 2, RITE_WAVES = 3;           // ritual circle: seconds with two people inside, waves that come while it runs
+const newStat = () => ({ taken: 0, bombs: 0, gifts: 0, marks: 0, banked: 0, bosses: 0, puzzles: 0, healed: 0 }); // what the end-of-run awards are made from
 const SHRINE_BOON = 1.25, SKIN_PER = 0.92;
 
 const rnd = (n) => Math.floor(Math.random() * n);
@@ -310,7 +320,7 @@ const game = {
   enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], bossAt: {}, lastBoss: 0, secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
   phase: 'play', timer: 0, trans: '', msg: '',
   level: 1, xp: 0, events: [], tickN: 0,
-  runT0: Date.now(), kills: 0, bossesSlain: [], endVotes: new Set(), endVoteT: 0, emptySince: 0, dirty: false, bank: 0, shrines: [], used: {}, bless: 0,
+  runT0: Date.now(), kills: 0, bossesSlain: [], endVotes: new Set(), endVoteT: 0, kick: null, kickCool: 0, idleSent: false, emptySince: 0, dirty: false, bank: 0, shrines: [], used: {}, bless: 0, puzzles: [],
 };
 const parked = new Map(); // progress of players who dropped, kept for a few minutes so a reconnect picks up where they were (keyed by the browser's token)
 
@@ -485,20 +495,160 @@ function pickHints(spawnRoom, shopRoom) {
   const { W, rooms, grid } = game, hints = game.secrets.map((x) => x.door.slice());
   const decoys = 3 + rnd(3), OUT = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (let tries = 0, got = 0; tries < 400 && got < decoys; tries++) {
-    const R = rooms[rnd(rooms.length)]; if (R === spawnRoom || R === shopRoom) continue;
+    const R = rooms[rnd(rooms.length)]; if (R === spawnRoom || R === shopRoom || puzRoom(R)) continue;
     const side = rnd(4);
     const x = side === 0 ? R.x + R.w : side === 1 ? R.x - 1 : R.x + 1 + rnd(R.w - 2);
     const y = side === 2 ? R.y + R.h : side === 3 ? R.y - 1 : R.y + 1 + rnd(R.h - 2);
+    if (game.puzzles.some((z) => z.ch && x >= z.ch.x - 1 && x <= z.ch.x + z.ch.w && y >= z.ch.y - 1 && y <= z.ch.y + z.ch.h)) continue; // a stash niche next to a vault chamber would be a way in
     if (grid[y * W + x] !== 1 || grid[(y + OUT[side][1]) * W + x + OUT[side][0]] !== 1 || hints.some((h) => Math.abs(h[0] - x) + Math.abs(h[1] - y) < 4)) continue;
     grid[y * W + x] = 3; hints.push([x, y]); got++;
   }
   return hints;
 }
 
+// ---------- co-op puzzle rooms ----------
+// twin: two pressure plates far apart; hold both at once and a vault gate opens for good.
+// gate: one plate holds a vault gate open while someone else slips in; once they are inside it stays open.
+// rite: a ritual circle that only fills while two or more people stand in it, and calls waves of monsters while it does.
+const puzRoom = (R) => game.puzzles.some((z) => z.room === R);
+function carveChamber(R, iw, ih) { // a small sealed chamber off one side of a room, closed by an iron gate (tile 5); returns null if there is no room in the rock
+  const { W, H, grid } = game;
+  for (let tries = 0; tries < 80; tries++) {
+    const side = rnd(4);
+    let door, ix, iy;
+    if (side === 0) { door = [R.x + R.w, R.y + 1 + rnd(R.h - 2)]; ix = door[0] + 1; iy = door[1] - rnd(ih); }
+    else if (side === 1) { door = [R.x - 1, R.y + 1 + rnd(R.h - 2)]; ix = door[0] - iw; iy = door[1] - rnd(ih); }
+    else if (side === 2) { door = [R.x + 1 + rnd(R.w - 2), R.y + R.h]; ix = door[0] - rnd(iw); iy = door[1] + 1; }
+    else { door = [R.x + 1 + rnd(R.w - 2), R.y - 1]; ix = door[0] - rnd(iw); iy = door[1] - ih; }
+    let ok = ix - 1 >= 1 && iy - 1 >= 1 && ix + iw <= W - 2 && iy + ih <= H - 2;
+    for (let y = iy - 1; ok && y <= iy + ih; y++) for (let x = ix - 1; x <= ix + iw; x++) if (grid[y * W + x] !== 1) { ok = false; break; }
+    if (!ok) continue;
+    for (let y = iy; y < iy + ih; y++) for (let x = ix; x < ix + iw; x++) grid[y * W + x] = 0;
+    grid[door[1] * W + door[0]] = 5;
+    return { door, x: ix, y: iy, w: iw, h: ih };
+  }
+  return null;
+}
+const tc = (t) => (t + 0.5) * TILE;
+function stockChamber(ch) { // the prize sits behind the bars where everyone can see it
+  const tiles = [];
+  for (let y = ch.y; y < ch.y + ch.h; y++) for (let x = ch.x; x < ch.x + ch.w; x++) tiles.push([x, y]);
+  for (let i = tiles.length - 1; i > 0; i--) { const j = rnd(i + 1); [tiles[i], tiles[j]] = [tiles[j], tiles[i]]; }
+  const at = () => { const t = tiles.pop(); return t ? [tc(t[0]), tc(t[1])] : [tc(ch.x), tc(ch.y)]; };
+  let q = at(); dropRelic(q[0], q[1]);
+  for (let i = 0; i < 3; i++) { q = at(); game.loot.push({ kind: 0, x: q[0], y: q[1], v: rr(8, 14) * game.depth }); }
+  q = at(); game.loot.push({ kind: 4, x: q[0], y: q[1], v: 1 });
+}
+function buildPuzzle(kind, R) {
+  const z = { id: game.puzzles.length + 1, kind, room: R, done: false };
+  if (kind === 'rite') {
+    z.circle = { x: (R.cx + 1) * TILE, y: (R.cy + 1) * TILE, r: 72 }; z.prog = 0; z.wave = 0; z.n = 0; z.started = false;
+    return z;
+  }
+  const ch = carveChamber(R, 3, 2);
+  if (!ch) return null;
+  z.ch = ch; z.gate = { tx: ch.door[0], ty: ch.door[1] }; z.open = false; z.grace = 0; z.hold = 0;
+  const corners = [[R.x + 1, R.y + 1], [R.x + R.w - 2, R.y + 1], [R.x + 1, R.y + R.h - 2], [R.x + R.w - 2, R.y + R.h - 2]];
+  if (kind === 'twin') {
+    const diag = Math.random() < 0.5 ? [0, 3] : [1, 2];
+    z.plates = diag.map((i) => ({ x: tc(corners[i][0]), y: tc(corners[i][1]), on: 0 }));
+  } else {
+    corners.sort((a, b) => Math.hypot(b[0] - ch.door[0], b[1] - ch.door[1]) - Math.hypot(a[0] - ch.door[0], a[1] - ch.door[1])); // as far from the gate as the room allows
+    z.plates = [{ x: tc(corners[0][0]), y: tc(corners[0][1]), on: 0 }];
+  }
+  stockChamber(ch);
+  return z;
+}
+function carvePuzzles(spawnRoom, bossRoom, shopRoom) {
+  const depth = game.depth, kinds = ['twin', 'gate', 'rite'];
+  for (let i = kinds.length - 1; i > 0; i--) { const j = rnd(i + 1); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
+  let want = Math.random() < (depth <= 1 ? 0.35 : 0.5) ? 1 : 0; // every puzzle pays a relic, so they are kept fairly rare
+  if (depth >= 4 && Math.random() < 0.3) want++;
+  for (let n = 0; n < want; n++) {
+    const pool = game.rooms.filter((r) => r !== spawnRoom && r !== bossRoom && r !== shopRoom && !puzRoom(r) && r.w >= 6 && r.h >= 6);
+    for (let i = pool.length - 1; i > 0; i--) { const j = rnd(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    for (const R of pool) { const z = buildPuzzle(kinds[n % kinds.length], R); if (z) { game.puzzles.push(z); break; } }
+  }
+}
+const standing = (x, y, r) => { const o = []; for (const q of players.values()) if (q.state === 0 && Math.hypot(q.x - x, q.y - y) <= r) o.push(q); return o; };
+function setGate(z, open) {
+  z.open = open; game.grid[z.gate.ty * game.W + z.gate.tx] = open ? 0 : 5;
+  broadcastAll({ t: 'tiles', c: [[z.gate.tx, z.gate.ty, open ? 0 : 5]] });
+}
+function solvePuzzle(z, who) {
+  z.done = true;
+  const uniq = [...new Set(who)];
+  for (const q of uniq) q.stat.puzzles++;
+  if (z.kind !== 'rite') { if (!z.open) setGate(z, true); ev({ k: 'banner', text: z.kind === 'twin' ? 'The vault gate opens!' : 'You are in: the gate stays open' }); }
+  else {
+    for (const e of game.enemies) if (e.rite === z.id && e.alive) { e.alive = false; ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 22, c: '#b070ff' }); } // the rite's summoned foes vanish
+    dropRelic(z.circle.x, z.circle.y - 6);
+    for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; game.loot.push({ kind: 0, x: z.circle.x + Math.cos(a) * 26, y: z.circle.y + Math.sin(a) * 26, v: rr(8, 14) * game.depth }); }
+    game.loot.push({ kind: 4, x: z.circle.x, y: z.circle.y + 24, v: 1 });
+    ev({ k: 'banner', text: 'The ritual is complete!' });
+  }
+  ev({ k: 'msg', text: `Puzzle solved: ${uniq.map((q) => q.name).join(', ')}` });
+  sendRoster();
+}
+function spawnWave(z) {
+  const np = Math.max(1, players.size), n = 2 + (game.depth >> 1) + (np >> 1);
+  for (let i = 0; i < n; i++) {
+    let p = roomPoint(z.room);
+    for (let k = 0; k < 6 && Math.hypot(p.x - z.circle.x, p.y - z.circle.y) < z.circle.r + 40; k++) p = roomPoint(z.room);
+    const e = makeEnemy(pickType(game.depth), p.x, p.y, np); e.awake = true; e.rite = z.id; game.enemies.push(e);
+    ev({ k: 'ring', x: r1(p.x), y: r1(p.y), r: 18, c: '#b070ff' });
+  }
+  z.wave++;
+  ev({ k: 'banner', text: `The ritual calls: wave ${z.wave} of ${RITE_WAVES}` });
+}
+function updatePuzzles() {
+  for (const z of game.puzzles) {
+    if (z.kind === 'twin') {
+      const on = z.plates.map((pl) => standing(pl.x, pl.y, PLATE_R));
+      z.plates.forEach((pl, i) => { pl.on = on[i].length ? 1 : 0; });
+      if (z.done) continue;
+      if (on[0].length && on[1].length) { z.hold += DT; if (z.hold >= TWIN_HOLD) solvePuzzle(z, [...on[0], ...on[1]]); }
+      else z.hold = Math.max(0, z.hold - DT * 1.5);
+    } else if (z.kind === 'gate') {
+      const pl = z.plates[0], holders = standing(pl.x, pl.y, PLATE_R);
+      pl.on = holders.length ? 1 : 0;
+      if (z.done) continue;
+      z.grace = pl.on ? GATE_GRACE : Math.max(0, z.grace - DT);
+      const gx = tc(z.gate.tx), gy = tc(z.gate.ty);
+      let blocked = false; // never close the gate on someone standing in it
+      for (const q of players.values()) if (q.state < 2 && Math.hypot(q.x - gx, q.y - gy) < 38) blocked = true; // (this only keeps an already-open gate open)
+      for (const e of game.enemies) if (e.alive && Math.hypot(e.x - gx, e.y - gy) < 38) blocked = true;
+      const want = !!(pl.on || z.grace > 0 || (z.open && blocked));
+      if (want !== z.open) setGate(z, want);
+      if (z.open && pl.on) {
+        const ch = z.ch, inside = [...players.values()].filter((q) => q.state === 0 && q.x >= ch.x * TILE && q.x < (ch.x + ch.w) * TILE && q.y >= ch.y * TILE && q.y < (ch.y + ch.h) * TILE);
+        if (inside.length) solvePuzzle(z, [...holders, ...inside]);
+      }
+    } else {
+      const inside = standing(z.circle.x, z.circle.y, z.circle.r);
+      z.n = inside.length;
+      if (z.done) continue;
+      if (inside.length >= RITE_MIN) { z.started = true; z.prog += (DT / RITE_NEED) * (1 + 0.5 * (inside.length - RITE_MIN)); }
+      else if (z.started) z.prog = Math.max(0, z.prog - (DT / RITE_NEED) * 0.5);
+      while (z.started && z.wave < RITE_WAVES && z.prog >= z.wave / RITE_WAVES) spawnWave(z);
+      if (z.prog >= 1) { z.prog = 1; solvePuzzle(z, inside); }
+    }
+  }
+}
+const r2p = (v) => Math.round(v * 100) / 100;
+function pzMsg() { // dynamic state, sent with every snapshot: [id, state 0 idle / 1 active / 2 solved, progress 0..1, plates pressed bitmask or people inside]
+  return game.puzzles.map((z) => z.kind === 'twin' ? [z.id, z.done ? 2 : z.plates.some((q) => q.on) ? 1 : 0, r2p(Math.min(1, z.hold / TWIN_HOLD)), (z.plates[0].on ? 1 : 0) | (z.plates[1].on ? 2 : 0)]
+    : z.kind === 'gate' ? [z.id, z.done ? 2 : z.open ? 1 : 0, z.open ? 1 : r2p(z.grace / GATE_GRACE), z.plates[0].on]
+    : [z.id, z.done ? 2 : z.started ? 1 : 0, r2p(z.prog), z.n]);
+}
+function puzzleDefs() { // static layout, sent with the floor
+  return game.puzzles.map((z) => ({ i: z.id, k: z.kind, p: z.plates ? z.plates.map((q) => [Math.round(q.x), Math.round(q.y)]) : null, g: z.gate ? [z.gate.tx, z.gate.ty] : null, c: z.circle ? [z.circle.x, z.circle.y, z.circle.r] : null }));
+}
+
 function placeRocks(spawnRoom, bossRoom, shopRoom) {
   const { W, grid, rooms } = game;
   for (const R of rooms) {
-    if (R === spawnRoom || R === bossRoom || R === shopRoom || Math.random() < 0.12) continue;
+    if (R === spawnRoom || R === bossRoom || R === shopRoom || puzRoom(R) || Math.random() < 0.12) continue;
     const placed = [], clusters = 2 + rnd(2) + (R.w * R.h > 80 ? 1 : 0);
     for (let c = 0; c < clusters; c++) {
       let x = R.x + 1 + rnd(R.w - 2), y = R.y + 1 + rnd(R.h - 2);
@@ -543,10 +693,11 @@ function startFloor(depth, fullHeal) {
   game.shopRoom = shopRoom;
   game.shop = { x: (shopRoom.x + 1.5) * TILE, y: (shopRoom.y + 1.5) * TILE, state: 0 }; // state: 0 open, 1 hostile, 2 ransacked
   game.secrets = carveSecrets(depth, spawnRoom, sr, shopRoom);
+  game.puzzles = []; carvePuzzles(spawnRoom, sr, shopRoom);
   placeRocks(spawnRoom, sr, shopRoom);
   game.hints = pickHints(spawnRoom, shopRoom);
   for (const room of d.rooms) {
-    if (room === spawnRoom || room === shopRoom) continue;
+    if (room === spawnRoom || room === shopRoom || puzRoom(room)) continue; // puzzle rooms are calm until the puzzle itself calls monsters
     if (room === sr) {
       const c = { x: (sr.cx + 0.5) * TILE, y: (sr.cy + 1.5) * TILE };
       game.enemies.push(makeEnemy(pickBossType(depth), c.x, c.y, np));
@@ -561,7 +712,7 @@ function startFloor(depth, fullHeal) {
   }
   // Vault: from floor 2 a normal room may hold a relic on a pedestal, guarded by extra monsters
   if (depth >= 2 && Math.random() < 0.5) {
-    const cands = d.rooms.filter((r) => r !== spawnRoom && r !== sr && r !== shopRoom);
+    const cands = d.rooms.filter((r) => r !== spawnRoom && r !== sr && r !== shopRoom && !puzRoom(r));
     const vr = cands[rnd(cands.length)];
     if (vr && dropRelic((vr.cx + 1) * TILE, (vr.cy + 1) * TILE)) { // (cx+1, cy+1) is the corner shared by the four tiles of the rock-free centre cross
       for (let i = 0; i < 3 + (np >> 1); i++) { const p = roomPoint(vr); game.enemies.push(makeEnemy(pickType(depth), p.x, p.y, np)); }    }
@@ -600,7 +751,7 @@ function floorMsg() {
   const g = Uint8Array.from(game.grid), { W } = game;
   for (let i = 0; i < g.length; i++) if (g[i] === 3) g[i] = 1;
   for (const s of game.secrets) if (!s.open) for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) g[y * W + x] = 1; // hidden from clients until bombed
-  return { t: 'floor', w: game.W, h: game.H, g: Array.from(g).join(''), d: game.depth, cr: game.hints, pg: game.pings.filter((d) => game.grid[d[1] * game.W + d[0]] === 3),
+  return { t: 'floor', w: game.W, h: game.H, g: Array.from(g).join(''), d: game.depth, cr: game.hints, pg: game.pings.filter((d) => game.grid[d[1] * game.W + d[0]] === 3), pz: puzzleDefs(),
     sh: game.shop ? [Math.round(game.shop.x), Math.round(game.shop.y)] : null };
 }
 
@@ -639,6 +790,7 @@ function damagePlayer(p, amount, srcX, srcY, isFF) {
   if (hasRelic(p, 'wafer')) amount *= 0.75;
   if (p.sh.skin) amount *= Math.pow(SKIN_PER, p.sh.skin);
   amount = Math.max(1, Math.round(amount));
+  p.stat.taken += Math.min(amount, Math.max(0, p.hp)); // what actually came off their health
   p.hp -= amount; p.calm = 0; p.stealth = 0; // being hit gives you away
   p.hurt = isFF ? 0.2 : 0.35;
   const a = Math.atan2(p.y - srcY, p.x - srcX);
@@ -667,6 +819,7 @@ function damagePlayer(p, amount, srcX, srcY, isFF) {
 
 function hurtEnemy(e, amt, p, kb, ang, crit) {
   if (!e.alive) return;
+  if (e.mark) amt *= MARK_BONUS; // a focus mark: the whole party hits it harder
   amt = Math.max(1, Math.round(amt));
   e.hp -= amt;
   const k = resists(e) ? kb * 0.25 : kb;
@@ -701,7 +854,7 @@ function killEnemy(e, p) {
     ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 26, c: '#8be36a' });
   }
   if (e.type === SHOPKEEPER) {
-    game.shop.state = 2; game.bossesSlain.push('Shopkeeper');
+    game.shop.state = 2; game.bossesSlain.push('Shopkeeper'); p.stat.bosses++;
     game.loot.push({ kind: 0, x: e.x + 10, y: e.y, v: 60 * game.depth }, { kind: 2, x: e.x, y: e.y + 10, v: 2 }, { kind: 1, x: e.x, y: e.y - 10, v: 60 });
     // His stash holds the two relics nothing else drops. If both are already taken he leaves an ordinary relic instead.
     const got = [dropLockedRelic(e.x - 16, e.y - 8, 'sale'), dropLockedRelic(e.x + 16, e.y - 8, 'midas')].filter(Boolean);
@@ -710,6 +863,7 @@ function killEnemy(e, p) {
     ev({ k: 'msg', text: got.length ? `The stall is ransacked. His stash held: ${got.join(' and ')}!` : 'The stall is ransacked: grab the loot he was hiding.' });
   }
   if (T.boss) {
+    p.stat.bosses++;
     game.bossesSlain.push(T.n);
     for (let i = 0; i < 2; i++) game.loot.push({ kind: 1, x: e.x + rr(-24, 24), y: e.y + rr(-24, 24), v: 35 });
     game.stairs.open = true;
@@ -923,7 +1077,7 @@ function finishPrayer(p, res) {
   for (const q of players.values()) {
     if (q.state !== 0 || Math.hypot(q.x - p.x, q.y - p.y) > r) continue;
     const add = Math.min(maxHp(q) - q.hp, Math.round(heal));
-    q.hp += add;
+    q.hp += add; if (q !== p) p.stat.healed += add;
     ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: Math.round(add), t: 2 });
   }
   p.abcd = abMax(p) * (res === 'perfect' ? 0.6 : 1);
@@ -1030,7 +1184,7 @@ function updateArrows() {
       if (!dead && b.holy) { // the holy bolt heals the first hurt ally it touches
         for (const q of players.values()) {
           if (q === b.owner || q.state !== 0 || q.hp >= maxHp(q) || Math.hypot(q.x - b.x, q.y - b.y) > PLAYER_R + 8) continue;
-          const add = Math.min(maxHp(q) - q.hp, b.heal); q.hp += add;
+          const add = Math.min(maxHp(q) - q.hp, b.heal); q.hp += add; b.owner.stat.healed += add;
           ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: add, t: 2 }); ev({ k: 'ring', x: r1(q.x), y: r1(q.y), r: 18, c: '#7dffa0' });
           dead = true; break;
         }
@@ -1055,7 +1209,7 @@ function placeBomb(p) {
   p.bombCd = 0.4;
   if (p.bombs <= 0 || game.bombs.filter((b) => b.owner === p).length >= BOMB_MAX_LIVE) return;
   if (game.bombs.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 10)) return;
-  p.bombs--; p.stealth = 0; // bombs are loud
+  p.bombs--; p.stealth = 0; p.stat.bombs++; // bombs are loud
   game.bombs.push({ x: p.x, y: p.y, owner: p, fuse: hasRelic(p, 'fuse') ? 0.9 : BOMB_FUSE });
 }
 
@@ -1698,14 +1852,43 @@ function rescaleBosses(newNp) {
 }
 function resetRun() {
   Object.assign(game, { level: 1, xp: 0, bossAt: {}, lastBoss: 0, kills: 0, bossesSlain: [], pins: [], events: [], phase: 'play', timer: 0, trans: '', msg: '', runT0: Date.now(), emptySince: 0, dirty: false, bank: 0 });
-  game.endVotes.clear(); game.endVoteT = 0; game.fields.clear(); parked.clear();
+  game.endVotes.clear(); game.endVoteT = 0; game.kick = null; game.kickCool = 0; game.fields.clear(); parked.clear();
   startFloor(1, true);
+}
+// Run-end awards: one fun title per stat, given to whoever leads it (ties and zeroes get nothing). Social awards come first so they are not crowded out.
+const AWARDS = [
+  ['gift', '🎁', 'Generous Soul', (p) => p.stat.gifts, (v) => `${v} gift${v === 1 ? '' : 's'} to teammates`],
+  ['rev', '👼', 'Guardian Angel', (p) => p.revived | 0, (v) => `${v} revive${v === 1 ? '' : 's'}`],
+  ['mark', '📣', 'Shot Caller', (p) => p.stat.marks, (v) => `${v} target${v === 1 ? '' : 's'} marked`],
+  ['puz', '🧩', 'Puzzle Master', (p) => p.stat.puzzles, (v) => `${v} puzzle${v === 1 ? '' : 's'} solved`],
+  ['heal', '💚', 'Field Medic', (p) => p.stat.healed, (v) => `${v} HP healed on allies`],
+  ['bank', '🏦', 'Treasurer', (p) => p.stat.banked, (v) => `${v} gold banked`],
+  ['boss', '👑', 'Boss Slayer', (p) => p.stat.bosses, (v) => `${v} killing blow${v === 1 ? '' : 's'} on bosses`],
+  ['dmg', '⚔️', 'Heavy Hitter', (p) => Math.round(p.dmgDone || 0), (v) => `${v} damage dealt`],
+  ['kills', '💀', 'Executioner', (p) => p.kills | 0, (v) => `${v} kills`],
+  ['taken', '🛡️', 'Damage Sponge', (p) => p.stat.taken, (v) => `${v} damage soaked`],
+  ['bomb', '💣', 'Bomb Enthusiast', (p) => p.stat.bombs, (v) => `${v} bombs dropped`],
+  ['ff', '🎯', 'Friendly-Fire Champion', (p) => p.ffHits | 0, (v) => `${v} teammate${v === 1 ? '' : 's'} hit`],
+  ['downs', '🥴', 'Professional Floor Inspector', (p) => p.downs | 0, (v) => `knocked down ${v} time${v === 1 ? '' : 's'}`],
+];
+function computeAwards(list) {
+  const won = [], count = new Map();
+  for (const [id, icon, title, get, fmt] of AWARDS) {
+    let best = null, bv = 0, tie = false;
+    for (const q of list) { const v = get(q); if (v > bv) { best = q; bv = v; tie = false; } else if (v === bv && v > 0) tie = true; }
+    if (!best || tie) continue;
+    if ((count.get(best.id) || 0) >= 2 && won.length >= 3) continue; // spread the glory around once there are a few
+    count.set(best.id, (count.get(best.id) || 0) + 1);
+    won.push([icon, title, best.name, best.cls, fmt(bv)]);
+    if (won.length >= 6) break;
+  }
+  return won;
 }
 function endRun(reason) {
   const list = [...players.values()];
   const sum = {
     t: 'runend', reason, depth: game.depth, secs: Math.round((Date.now() - game.runT0) / 1000), kills: game.kills, lvl: game.level, bosses: game.bossesSlain.slice(),
-    team: list.map((p) => [p.name, p.cls, p.kills, p.revived | 0, p.downs | 0]),
+    team: list.map((p) => [p.name, p.cls, p.kills, p.revived | 0, p.downs | 0]), awards: computeAwards(list),
   };
   const buf = frame(1, Buffer.from(JSON.stringify(sum))), clients = list.map((p) => p.client);
   for (const c of clients) { sendRaw(c, buf); c.player = null; c.ended = true; }
@@ -1722,8 +1905,75 @@ function checkEndVotes() { // a majority of the party must agree; leavers' votes
   if (!game.endVotes.size) game.endVoteT = 0;
   return false;
 }
+// ---------- vote kick: only for players who have genuinely done nothing for KICK_IDLE_SECS ----------
+const idleSecs = (p, now = Date.now()) => Math.max(0, Math.floor((now - (p.activeT || now)) / 1000));
+const kickNeed = () => Math.floor((players.size - 1) / 2) + 1; // a majority of everyone except the player in question
+function kickMsg() {
+  const k = game.kick, t = k && players.get(k.to);
+  if (!k || !t) return { t: 'kickvote', to: 0 };
+  return { t: 'kickvote', to: k.to, name: t.name, v: [...k.v], need: kickNeed(), secs: Math.max(0, Math.ceil((KICK_VOTE_MS - (Date.now() - k.t0)) / 1000)) };
+}
+function doKick(t) {
+  game.kick = null;
+  const c = t.client;
+  if (t.tok) kickBans.set(t.tok, Date.now() + KICK_BAN_MS);
+  ev({ k: 'msg', text: `${t.name} was voted out of the party for being idle` });
+  send(c, { t: 'kicked', secs: Math.round(KICK_BAN_MS / 1000) });
+  c.kicked = true; onClose(c); c.player = null; c.ended = true;
+  setTimeout(() => { try { c.socket.end(frame(8, Buffer.alloc(0))); } catch { /* already gone */ } }, 500);
+  console.log(`vote kick: ${t.name} removed for being idle`);
+  broadcastAll(kickMsg());
+}
+function checkKick() { // true when the vote is over (kicked, or the target left on their own)
+  const k = game.kick; if (!k) return false;
+  const t = players.get(k.to);
+  if (!t) { game.kick = null; broadcastAll(kickMsg()); return true; }
+  for (const id of [...k.v]) if (!players.has(id) || id === k.to) k.v.delete(id);
+  if (!k.v.size) { game.kick = null; broadcastAll(kickMsg()); return true; } // everyone who wanted it has left
+  if (players.size >= 2 && k.v.size >= kickNeed()) { doKick(t); return true; }
+  return false;
+}
+function cancelKick(text, cool) {
+  game.kick = null; if (cool) game.kickCool = Date.now() + KICK_COOL_MS;
+  ev({ k: 'msg', text }); broadcastAll(kickMsg());
+}
+function handleKick(p, m) {
+  const note = (text) => send(p.client, { t: 'cknote', text });
+  if (KICK_IDLE_SECS <= 0) return note('Vote kick is switched off on this server.');
+  const t = players.get(Number(m.to) | 0), k = game.kick, now = Date.now();
+  if (!t || t === p) return;
+  if (k) { // a vote is already running: pressing the button for the same player adds your yes
+    if (k.to !== t.id || p.id === k.to) return;
+    if (!k.v.has(p.id)) { k.v.add(p.id); ev({ k: 'msg', text: `${p.name} votes to remove ${t.name} (${k.v.size}/${kickNeed()})` }); }
+    if (!checkKick()) broadcastAll(kickMsg());
+    return;
+  }
+  if (now < game.kickCool) return note('Give it a moment before calling another vote.');
+  if (t.state !== 0) return note(`${t.name} is down, not away.`);
+  if (idleSecs(t, now) < KICK_IDLE_SECS) return note(`${t.name} has been active in the last ${KICK_IDLE_SECS} seconds, so they cannot be voted out.`);
+  game.kick = { to: t.id, v: new Set([p.id]), t0: now };
+  ev({ k: 'msg', text: `${p.name} started a vote to remove ${t.name} for being idle (1/${kickNeed()})` });
+  if (!checkKick()) broadcastAll(kickMsg());
+}
+function kickHousekeeping(now) {
+  for (const [tok, until] of kickBans) if (until < now) kickBans.delete(tok);
+  const k = game.kick;
+  if (k) {
+    const t = players.get(k.to);
+    if (!t) checkKick();
+    else if (t.activeT > k.t0) cancelKick(`${t.name} is back: the vote was called off`, true);
+    else if (t.state !== 0) cancelKick(`${t.name} is down: the vote was called off`, false);
+    else if (now - k.t0 > KICK_VOTE_MS) cancelKick(`The vote to remove ${t.name} expired`, true);
+    else checkKick();
+  }
+  if (KICK_IDLE_SECS <= 0) return;
+  const l = [];
+  if (players.size > 1) for (const p of players.values()) if (p.state === 0) { const sc = idleSecs(p, now); if (sc >= KICK_IDLE_SECS) l.push([p.id, sc]); }
+  if (l.length || game.idleSent) { game.idleSent = l.length > 0; broadcastAll({ t: 'idle', l }); }
+}
 function housekeeping() { // once a second
   const now = Date.now();
+  kickHousekeeping(now);
   for (const [k, v] of parked) if (now - v.t > PARK_MS) parked.delete(k);
   if (!players.size) {
     if (EMPTY_RESET_SECS > 0 && game.dirty && game.emptySince && now - game.emptySince > EMPTY_RESET_SECS * 1000) { console.log('run reset: the party stayed empty'); resetRun(); }
@@ -1760,8 +2010,10 @@ function tick() {
     updateBombs();
     updateFlasks();
     updateEnemies();
+    for (const e of game.enemies) if (e.mark && (e.mark.t -= DT) <= 0) e.mark = null;
     updateTele();
     updateLoot();
+    updatePuzzles();
     const alive = [...players.values()].filter((p) => p.state === 0);
     const st = game.stairs;
     if (alive.length === 0) {
@@ -1789,7 +2041,7 @@ function broadcastState() {
   for (const e of game.enemies) {
     if (!visible(e.x, e.y)) continue;
     const T = ETYPES[e.type];
-    es.push([e.id, e.type, r1(e.x), r1(e.y), e.hp, e.maxhp, r2(e.a), r2(e.wind > 0 ? 1 - e.wind / T.wind : 0), e.awake ? 1 : 0, e.frozen > 0 ? 1 : 0, e.stun > 0 ? 1 : e.charge ? 2 : 0, e.burn ? 1 : 0, e.lodged ? Object.values(e.lodged).reduce((a, b) => a + b, 0) : 0, e.sp ? Math.max(0.02, r2(1 - e.sp.t / e.sp.tot)) : 0]);
+    es.push([e.id, e.type, r1(e.x), r1(e.y), e.hp, e.maxhp, r2(e.a), r2(e.wind > 0 ? 1 - e.wind / T.wind : 0), e.awake ? 1 : 0, e.frozen > 0 ? 1 : 0, e.stun > 0 ? 1 : e.charge ? 2 : 0, e.burn ? 1 : 0, e.lodged ? Object.values(e.lodged).reduce((a, b) => a + b, 0) : 0, e.sp ? Math.max(0.02, r2(1 - e.sp.t / e.sp.tot)) : 0, e.mark ? Math.max(0.02, r2(e.mark.t / MARK_SECS)) : 0, e.mark ? e.mark.emote : 0]);
   }
   const eb = [];
   for (const s of game.eshots) if (visible(s.x, s.y)) eb.push([r1(s.x), r1(s.y), r2(s.a), s.kind]);
@@ -1809,6 +2061,7 @@ function broadcastState() {
     t: 's', p: ps, e: es, l: ls, ar, eb, bm, fk, pl, tg, sk: game.shop ? game.shop.state : 0, st: [st.x, st.y, st.open ? 1 : 0],
     d: game.depth, lv: game.level, xp: game.xp, xn: xpNext(),
     ph: game.phase === 'trans' ? 1 : 0, pm: game.msg, ev: game.events,
+    pz: game.puzzles.length ? pzMsg() : undefined,
   };
   game.events = [];
   broadcastAll(msg);
@@ -1906,6 +2159,43 @@ function usePotion(p) {
   sendRoster();
 }
 
+// ---------- gifting ----------
+function handleGive(p, m) {
+  const note = (text) => send(p.client, { t: 'cknote', text });
+  const now = Date.now();
+  if (game.phase !== 'play' || p.state !== 0 || now - p.giveAt < GIVE_GAP) return;
+  p.giveAt = now;
+  const q = players.get(Number(m.to));
+  if (!q || q === p || q.state === 2) return note('Pick a teammate who is still in the fight.');
+  if (Math.hypot(q.x - p.x, q.y - p.y) > GIVE_RANGE) return note(`${q.name} is too far away: stand next to them.`);
+  const spot = (txt, col) => ev({ k: 'pick', x: r1(q.x), y: r1(q.y - 14), txt, col });
+  if (m.what === 'potion') {
+    if (p.potions <= 0) return note('You have no potion to give.');
+    if (q.state === 1) { // a potion down the throat of a downed ally gets them up at once
+      p.potions--; q.state = 0; q.hp = Math.max(1, Math.round(maxHp(q) * 0.5)); q.invuln = 1.5; q.rev = 0; q.downT = 0; p.revived++;
+      ev({ k: 'msg', text: `${p.name} poured a potion down ${q.name}'s throat: back on their feet!` });
+    } else {
+      if (q.potions >= POTION_MAX) return note(`${q.name}'s potion belt is full.`);
+      p.potions--; q.potions++; spot(`+1 potion from ${p.name}`, '#ff7aa8');
+      ev({ k: 'msg', text: `${p.name} gave ${q.name} a potion` });
+    }
+  } else if (m.what === 'bomb') {
+    if (p.bombs <= 0) return note('You have no bombs to give.');
+    if (q.bombs >= bombCap(q)) return note(`${q.name} cannot carry any more bombs.`);
+    p.bombs--; q.bombs++; spot(`+1 bomb from ${p.name}`, '#ffb15a');
+    ev({ k: 'msg', text: `${p.name} gave ${q.name} a bomb` });
+  } else if (m.what === 'gold') {
+    let n = typeof m.n === 'number' ? Math.floor(m.n) : NaN;
+    if (!(n >= 1)) return;
+    n = Math.min(n, p.gold);
+    if (n <= 0) return note('You have no gold to give.');
+    p.gold -= n; q.gold += n; spot(`+${n} gold from ${p.name}`, '#ffd34d');
+    ev({ k: 'msg', text: `${p.name} gave ${q.name} ${n} gold` });
+  } else return;
+  p.stat.gifts++;
+  sendRoster();
+}
+
 // ---------- the stone shrine ----------
 const nearShrine = (p) => game.shrines.some((s) => Math.hypot(p.x - s.x, p.y - s.y) <= SHOP_RANGE);
 function shrineLvl(it, p) { return it.kind === 'floor' ? (game.used[it.id] ? 1 : 0) : p.sh[it.id] || 0; }
@@ -1934,7 +2224,7 @@ function handleShrine(p, m) {
     if (!Number.isFinite(n) || n <= 0) return fail('Choose an amount.');
     n = Math.min(n, have);
     if (n <= 0) return fail(dep ? 'You have no gold to deposit.' : 'The bank is empty.');
-    if (dep) { p.gold -= n; game.bank += n; } else { p.gold += n; game.bank -= n; }
+    if (dep) { p.gold -= n; game.bank += n; p.stat.banked += n; } else { p.gold += n; game.bank -= n; }
     ev({ k: 'msg', text: dep ? `${p.name} put ${n} gold in the group bank (${game.bank})` : `${p.name} took ${n} gold from the group bank (${game.bank} left)` });
     sendShrines(); sendRoster();
     return;
@@ -1988,6 +2278,8 @@ function onMessage(client, text) {
 
   if (m.t === 'join' && !client.player) {
     if (PASSWORD && !pwOk(m.pw)) { send(client, { t: 'badpw' }); setTimeout(() => { try { client.socket.end(frame(8, Buffer.alloc(0))); } catch { /* gone */ } }, 300); return; }
+    const banUntil = typeof m.tok === 'string' ? kickBans.get(m.tok) : 0;
+    if (banUntil && banUntil > Date.now()) { send(client, { t: 'kicked', secs: Math.ceil((banUntil - Date.now()) / 1000), again: 1 }); setTimeout(() => { try { client.socket.end(frame(8, Buffer.alloc(0))); } catch { /* gone */ } }, 300); return; }
     if (players.size >= MAX_PLAYERS) { send(client, { t: 'full' }); return; }
     const tok = typeof m.tok === 'string' && /^[\w-]{8,40}$/.test(m.tok) && ![...players.values()].some((q) => q.tok === m.tok) ? m.tok : '';
     const back = tok && parked.get(tok);
@@ -1997,12 +2289,12 @@ function onMessage(client, text) {
     const p = {
       id: nextPid++, client, name: cleanName(m.name), cls,
       x: 0, y: 0, a: 0, hp: 1, state: 0, cd: 0, abcd: 0, hurt: 0, invuln: 0, downT: 0, rev: 0,
-      up: newUps(), sh: newSh(), potions: 0, potT: 0, relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, cd2: 0, cd2max: 1, flame: null, sTap: 0, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
+      up: newUps(), sh: newSh(), potions: 0, potT: 0, stat: newStat(), markAt: 0, giveAt: 0, relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, cd2: 0, cd2max: 1, flame: null, sTap: 0, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
       input: { mx: 0, my: 0, a: 0, f: 0, ab: 0, s: 0 },
     };
     p.tok = tok; p.activeT = Date.now();
     if (resume) { // a reconnect: keep what they had earned (but no free heal)
-      Object.assign(p, { up: resume.up, sh: resume.sh || newSh(), potions: resume.potions | 0, relics: resume.relics, bombs: resume.bombs, gold: resume.gold, kills: resume.kills, revived: resume.revived, downs: resume.downs, ffHits: resume.ffHits, ckUsed: resume.ckUsed, ckCd: resume.ckCd });
+      Object.assign(p, { up: resume.up, sh: resume.sh || newSh(), stat: resume.stat || newStat(), potions: resume.potions | 0, relics: resume.relics, bombs: resume.bombs, gold: resume.gold, kills: resume.kills, revived: resume.revived, downs: resume.downs, ffHits: resume.ffHits, ckUsed: resume.ckUsed, ckCd: resume.ckCd });
       p.hp = Math.max(Math.ceil(maxHp(p) * 0.25), Math.round(maxHp(p) * resume.hpf));
     } else p.hp = maxHp(p);
     game.dirty = true; game.emptySince = 0;
@@ -2015,7 +2307,7 @@ function onMessage(client, text) {
     players.set(p.id, p);
     rescaleBosses(players.size);
     send(client, {
-      t: 'init', id: p.id, tile: TILE, ff: FRIENDLY_FIRE, vis: VIS / TILE,
+      t: 'init', id: p.id, tile: TILE, ff: FRIENDLY_FIRE, kd: KICK_IDLE_SECS, vis: VIS / TILE,
       et: ETYPES.map((e) => [e.n, e.r, e.reach, TELE(e), e.shot ? Math.round(e.shot.spd * e.shot.life) : e.charge ? Math.round(e.charge.spd * e.charge.time) : 0]),
       shop: SHOP_ITEMS.map((i) => [i.id, i.name, i.desc, i.max]), shr: SHRINE_ITEMS.map((i) => [i.id, i.name, i.desc, i.max, i.kind]), pmax: POTION_MAX, urls: lanUrls(), rl: RELICS.map((r) => [r.id, r.name, r.desc, r.col, r.ic]),
       ck: CHECKS.map((c) => [c.id, c.name, c.ab.map((a) => a.toUpperCase()).join('/'), c.desc, c.ctx || '', c.once ? 1 : 0]),
@@ -2027,6 +2319,7 @@ function onMessage(client, text) {
     sendChecks(p);
     ev({ k: 'msg', text: resume ? `${p.name} (${CLASSES[cls].name}) rejoined the party` : `${p.name} (${CLASSES[cls].name}) joined the party` });
     if (game.endVotes.size) send(client, voteMsg());
+    if (game.kick) send(client, kickMsg());
     sendRoster();
     return;
   }
@@ -2042,8 +2335,10 @@ function onMessage(client, text) {
     broadcastAll(voteMsg());
     return;
   }
+  if (m.t === 'kick') { handleKick(p, m); return; }
   if (m.t === 'buy') { handleBuy(p, String(m.id)); return; }
   if (m.t === 'shrine') { handleShrine(p, m); return; }
+  if (m.t === 'give') { handleGive(p, m); return; }
   if (m.t === 'potion') { usePotion(p); return; }
   if (m.t === 'bomb') { p.wantBomb = true; return; }
   if (m.t === 'shopfight') { // pick a fight with the shopkeeper on purpose: the only way to get his stash on demand
@@ -2066,6 +2361,7 @@ function onMessage(client, text) {
     if (!Number.isInteger(id) || id < 0 || id >= EMOTE_COUNT || !Number.isFinite(x) || !Number.isFinite(y) || now - (p.pinAt || 0) < 300) return;
     p.pinAt = now;
     const px = Math.max(0, Math.min(game.W * TILE, x)), py = Math.max(0, Math.min(game.H * TILE, y));
+    if (tryMark(p, id, px, py, now)) return; // pinging an enemy marks it instead of dropping a map pin
     const mine = game.pins.filter((q) => q.pid === p.id), near = mine.find((q) => Math.hypot(q.x - px, q.y - py) < 28);
     if (near) game.pins = game.pins.filter((q) => q !== near);
     else {
@@ -2100,6 +2396,24 @@ function onMessage(client, text) {
   } else if (m.t === 'qte') qtePress(p, Number(m.q));
 }
 
+// Ping an enemy to call it out: it takes MARK_BONUS more damage from everyone for MARK_SECS. One mark per player (a new one moves it).
+const partySees = (x, y) => { for (const v of players.values()) if (v.state < 2 && (v.x - x) ** 2 + (v.y - y) ** 2 <= VIS2 && los(v.x, v.y, x, y)) return true; return false; };
+function tryMark(p, emote, x, y, now) {
+  if (game.phase !== 'play' || p.state !== 0 || now - p.markAt < MARK_GAP) return false;
+  let best = null, bd = 1e9;
+  for (const e of game.enemies) {
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - x, e.y - y);
+    if (d <= ETYPES[e.type].r + 16 && d < bd && partySees(e.x, e.y)) { best = e; bd = d; }
+  }
+  if (!best) return false;
+  p.markAt = now;
+  const fresh = !(best.mark && best.mark.by === p.id);
+  for (const e of game.enemies) if (e !== best && e.mark && e.mark.by === p.id) e.mark = null;
+  best.mark = { by: p.id, t: MARK_SECS, emote };
+  if (fresh) { p.stat.marks++; ev({ k: 'msg', text: `${p.name} marked the ${ETYPES[best.type].n}: +${Math.round((MARK_BONUS - 1) * 100)}% damage on it` }); }
+  return true;
+}
 function pinsMsg() { return { t: 'pins', l: game.pins.map((q) => [q.id, q.pid, q.e, Math.round(q.x), Math.round(q.y)]) }; }
 
 function onClose(client) {
@@ -2109,12 +2423,13 @@ function onClose(client) {
   if (p) {
     players.delete(p.id);
     rescaleBosses(players.size);
-    if (p.tok) parked.set(p.tok, { t: Date.now(), cls: p.cls, up: p.up, sh: p.sh, potions: p.potions, relics: p.relics, bombs: p.bombs, gold: p.gold, kills: p.kills, revived: p.revived, downs: p.downs, ffHits: p.ffHits, ckUsed: p.ckUsed, ckCd: p.ckCd, hpf: p.state === 0 ? p.hp / maxHp(p) : 0.3 });
+    if (p.tok) parked.set(p.tok, { t: Date.now(), cls: p.cls, up: p.up, sh: p.sh, stat: p.stat, potions: p.potions, relics: p.relics, bombs: p.bombs, gold: p.gold, kills: p.kills, revived: p.revived, downs: p.downs, ffHits: p.ffHits, ckUsed: p.ckUsed, ckCd: p.ckCd, hpf: p.state === 0 ? p.hp / maxHp(p) : 0.3 });
     if (!players.size) game.emptySince = Date.now();
     if (game.pins.some((q) => q.pid === p.id)) { game.pins = game.pins.filter((q) => q.pid !== p.id); broadcastAll(pinsMsg()); }
     game.fields.delete(p.id);
-    ev({ k: 'msg', text: `${p.name} left the party` });
+    if (!client.kicked) ev({ k: 'msg', text: `${p.name} left the party` });
     sendRoster();
+    if (game.kick && !client.kicked) { if (!checkKick()) broadcastAll(kickMsg()); }
     if (game.endVotes.has(p.id) || game.endVotes.size) { game.endVotes.delete(p.id); if (!checkEndVotes()) broadcastAll(voteMsg()); }
   }
 }
