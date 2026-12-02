@@ -2382,9 +2382,9 @@ function onMessage(client, text) {
     return;
   }
   if (m.t === 'in') {
-    const sign = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);
-    p.input.mx = sign(Number(m.mx));
-    p.input.my = sign(Number(m.my));
+    const axis = (x) => (Number.isFinite(x) ? Math.max(-1, Math.min(1, Math.round(x * 100) / 100)) : 0); // keys send -1/0/1, a touch stick sends any direction; the speed is the same either way (the tick normalises it)
+    p.input.mx = axis(Number(m.mx));
+    p.input.my = axis(Number(m.my));
     const a = Number(m.a);
     if (Number.isFinite(a)) p.input.a = a;
     p.input.f = m.f ? 1 : 0;
