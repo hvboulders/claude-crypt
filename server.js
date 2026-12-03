@@ -13,6 +13,9 @@ const PORT = Number(process.env.PORT) || 3000;
 //   EMPTY_RESET_SECS  a party that stays empty this long loses its run and starts again at floor 1 (default 120, 0 = never)
 //   AFK_MINUTES       if every player has been idle this long, the run ends and everyone is sent back to the lobby (default 8, 0 = never)
 //   KICK_IDLE_SECS    a player who has done nothing for this long can be voted out by the rest of the party (default 60, 0 = vote kick off)
+//   UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN   switch the all-time leaderboard on (a free Upstash Redis database; see LEADERBOARD.md). Unset = no leaderboard.
+//   LB_MIN_DEPTH      a run must reach this floor to be recorded (default 2)
+//   LB_PREFIX         key prefix in Redis (default crypt:lb); change it to start a fresh season
 //   MAX_CONN_PER_IP   most simultaneous connections from one address (default 16)
 const envNum = (k, d) => { const v = Number(process.env[k]); return process.env[k] !== undefined && process.env[k] !== '' && Number.isFinite(v) ? v : d; };
 const PASSWORD = process.env.ROOM_PASSWORD || '';
@@ -1890,6 +1893,7 @@ function endRun(reason) {
     t: 'runend', reason, depth: game.depth, secs: Math.round((Date.now() - game.runT0) / 1000), kills: game.kills, lvl: game.level, bosses: game.bossesSlain.slice(),
     team: list.map((p) => [p.name, p.cls, p.kills, p.revived | 0, p.downs | 0]), awards: computeAwards(list),
   };
+  sum.rid = lbNew(); sum.lb = LB_ON && sum.depth >= LB_MIN_DEPTH ? 1 : 0; lbSubmit(sum);
   const buf = frame(1, Buffer.from(JSON.stringify(sum))), clients = list.map((p) => p.client);
   for (const c of clients) { sendRaw(c, buf); c.player = null; c.ended = true; }
   players.clear();
@@ -1904,6 +1908,66 @@ function checkEndVotes() { // a majority of the party must agree; leavers' votes
   if (players.size && game.endVotes.size >= voteNeed()) { endRun('vote'); return true; }
   if (!game.endVotes.size) game.endVoteT = 0;
   return false;
+}
+// ---------- all-time leaderboard: Upstash Redis through its REST API (plain fetch, no packages) ----------
+// Two sorted sets: the deepest runs (party), and the best single-run kill counts (heroes). Each member is a small JSON string.
+const LB_URL = String(process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/+$/, ''), LB_TOKEN = String(process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+const LB_ON = /^https?:\/\//.test(LB_URL) && !!LB_TOKEN;
+const LB_PREFIX = String(process.env.LB_PREFIX || 'crypt:lb'), LB_MIN_DEPTH = envNum('LB_MIN_DEPTH', 2), LB_KEEP = envNum('LB_KEEP', 100), LB_SHOW = 50, LB_CACHE_MS = 60000;
+const LB_RUNS = LB_PREFIX + ':runs', LB_HEROES = LB_PREFIX + ':heroes';
+const lb = { cache: null, cacheT: 0, inflight: null, queue: [], busy: false, lastErr: '' };
+async function lbCmd(cmds) { // one pipeline request; returns the results in order, or throws
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const r = await fetch(LB_URL + '/pipeline', { method: 'POST', headers: { Authorization: 'Bearer ' + LB_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(cmds), signal: ctl.signal });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !Array.isArray(j)) throw new Error('HTTP ' + r.status + (j && j.error ? ' ' + String(j.error).slice(0, 120) : ''));
+    const bad = j.find((x) => x && x.error); if (bad) throw new Error(String(bad.error).slice(0, 120));
+    return j.map((x) => x.result);
+  } finally { clearTimeout(to); }
+}
+const lbNew = () => crypto.randomBytes(5).toString('hex');
+function lbBuild(sum) { // the commands that record one finished run
+  const at = Date.now(), team = (sum.team || []).map((t) => [String(t[0] || '?').slice(0, 14), t[1] | 0, t[2] | 0]);
+  const run = { i: sum.rid, d: sum.depth | 0, k: sum.kills | 0, s: sum.secs | 0, l: sum.lvl | 0, b: (sum.bosses || []).length, t: team.map((t) => [t[0], t[1]]), at };
+  const cmds = [['ZADD', LB_RUNS, run.d * 1e6 + Math.min(run.k, 999999), JSON.stringify(run)], ['ZREMRANGEBYRANK', LB_RUNS, 0, -(LB_KEEP + 1)]];
+  const heroes = team.filter((t) => t[2] > 0).map((t, n) => [t[2] * 100 + Math.min(run.d, 99), JSON.stringify({ i: sum.rid + '.' + n, n: t[0], c: t[1], k: t[2], d: run.d, at })]);
+  if (heroes.length) cmds.push(['ZADD', LB_HEROES, ...heroes.flat()], ['ZREMRANGEBYRANK', LB_HEROES, 0, -(LB_KEEP + 1)]);
+  return cmds;
+}
+function lbSubmit(sum) { // fire and forget: a failure is retried a few times, and never bothers the game
+  if (!LB_ON || !sum || (sum.depth | 0) < LB_MIN_DEPTH || !(sum.team || []).length) return;
+  lb.queue.push({ cmds: lbBuild(sum), tries: 0, next: 0 }); lbFlush();
+}
+async function lbFlush() {
+  if (lb.busy || !lb.queue.length) return;
+  lb.busy = true;
+  try {
+    const now = Date.now(), item = lb.queue.find((q) => q.next <= now);
+    if (item) {
+      try { await lbCmd(item.cmds); lb.queue.splice(lb.queue.indexOf(item), 1); lb.cache = null; lb.cacheT = 0; lb.lastErr = ''; console.log('leaderboard: run recorded'); }
+      catch (e) { item.tries++; item.next = Date.now() + 5000 * item.tries; lb.lastErr = e.message; console.log(`leaderboard: could not record a run (${e.message})` + (item.tries >= 5 ? ', giving up' : ', will retry')); if (item.tries >= 5) lb.queue.splice(lb.queue.indexOf(item), 1); }
+    }
+  } finally { lb.busy = false; }
+  if (lb.queue.some((q) => q.next <= Date.now())) lbFlush();
+}
+const lbParse = (arr, shape) => (arr || []).map((m) => { try { return shape(JSON.parse(m)); } catch { return null; } }).filter(Boolean);
+const lbStr = (v, n) => String(v == null ? '' : v).slice(0, n), lbNum = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+async function lbRead() { // the boards, cached for a minute so a busy lobby cannot burn through the free quota
+  if (lb.cache && Date.now() - lb.cacheT < LB_CACHE_MS) return lb.cache;
+  if (lb.inflight) return lb.inflight;
+  lb.inflight = (async () => {
+    try {
+      const [runs, heroes] = await lbCmd([['ZREVRANGE', LB_RUNS, 0, LB_SHOW - 1], ['ZREVRANGE', LB_HEROES, 0, LB_SHOW - 1]]);
+      lb.cache = {
+        runs: lbParse(runs, (r) => ({ i: lbStr(r.i, 20), d: lbNum(r.d), k: lbNum(r.k), s: lbNum(r.s), l: lbNum(r.l), b: lbNum(r.b), t: (r.t || []).slice(0, 8).map((x) => [lbStr(x[0], 14), lbNum(x[1])]), at: lbNum(r.at) })),
+        heroes: lbParse(heroes, (r) => ({ i: lbStr(r.i, 24), n: lbStr(r.n, 14), c: lbNum(r.c), k: lbNum(r.k), d: lbNum(r.d), at: lbNum(r.at) })),
+      };
+      lb.cacheT = Date.now(); lb.lastErr = ''; return lb.cache;
+    } catch (e) { lb.lastErr = e.message; console.log(`leaderboard: could not read (${e.message})`); if (lb.cache) return lb.cache; throw e; }
+    finally { lb.inflight = null; }
+  })();
+  return lb.inflight;
 }
 // ---------- vote kick: only for players who have genuinely done nothing for KICK_IDLE_SECS ----------
 const idleSecs = (p, now = Date.now()) => Math.max(0, Math.floor((now - (p.activeT || now)) / 1000));
@@ -1974,9 +2038,10 @@ function kickHousekeeping(now) {
 function housekeeping() { // once a second
   const now = Date.now();
   kickHousekeeping(now);
+  if (lb.queue.length) lbFlush();
   for (const [k, v] of parked) if (now - v.t > PARK_MS) parked.delete(k);
   if (!players.size) {
-    if (EMPTY_RESET_SECS > 0 && game.dirty && game.emptySince && now - game.emptySince > EMPTY_RESET_SECS * 1000) { console.log('run reset: the party stayed empty'); resetRun(); }
+    if (EMPTY_RESET_SECS > 0 && game.dirty && game.emptySince && now - game.emptySince > EMPTY_RESET_SECS * 1000) { console.log('run reset: the party stayed empty'); lbSubmit({ rid: lbNew(), depth: game.depth, secs: Math.round((now - game.runT0) / 1000), kills: game.kills, lvl: game.level, bosses: game.bossesSlain, team: [...parked.values()].filter((v) => v.name).map((v) => [v.name, v.cls, v.kills | 0]) }); resetRun(); }
     return;
   }
   if (game.endVotes.size && now - game.endVoteT > END_VOTE_MS) { game.endVotes.clear(); game.endVoteT = 0; ev({ k: 'msg', text: 'The vote to end the run expired.' }); broadcastAll(voteMsg()); }
@@ -2423,7 +2488,7 @@ function onClose(client) {
   if (p) {
     players.delete(p.id);
     rescaleBosses(players.size);
-    if (p.tok) parked.set(p.tok, { t: Date.now(), cls: p.cls, up: p.up, sh: p.sh, stat: p.stat, potions: p.potions, relics: p.relics, bombs: p.bombs, gold: p.gold, kills: p.kills, revived: p.revived, downs: p.downs, ffHits: p.ffHits, ckUsed: p.ckUsed, ckCd: p.ckCd, hpf: p.state === 0 ? p.hp / maxHp(p) : 0.3 });
+    if (p.tok) parked.set(p.tok, { t: Date.now(), name: p.name, cls: p.cls, up: p.up, sh: p.sh, stat: p.stat, potions: p.potions, relics: p.relics, bombs: p.bombs, gold: p.gold, kills: p.kills, revived: p.revived, downs: p.downs, ffHits: p.ffHits, ckUsed: p.ckUsed, ckCd: p.ckCd, hpf: p.state === 0 ? p.hp / maxHp(p) : 0.3 });
     if (!players.size) game.emptySince = Date.now();
     if (game.pins.some((q) => q.pid === p.id)) { game.pins = game.pins.filter((q) => q.pid !== p.id); broadcastAll(pinsMsg()); }
     game.fields.delete(p.id);
@@ -2455,10 +2520,15 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, h); res.end(req.method === 'HEAD' ? undefined : gz ? pg.gz : pg.raw);
   } else if (url === '/healthz') { // for the host's health check
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ ok: true, v: VERSION, up: Math.round(process.uptime()), players: players.size, floor: game.depth }));
+    res.end(JSON.stringify({ ok: true, v: VERSION, up: Math.round(process.uptime()), players: players.size, floor: game.depth, lb: LB_ON ? (lb.lastErr ? 'error' : 'ok') : 'off' }));
+  } else if (url === '/leaderboard') {
+    const h = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+    if (!LB_ON) { res.writeHead(200, h); res.end('{"enabled":false}'); return; }
+    lbRead().then((d) => { res.writeHead(200, h); res.end(JSON.stringify({ enabled: true, min: LB_MIN_DEPTH, runs: d.runs, heroes: d.heroes })); },
+      () => { res.writeHead(502, h); res.end('{"enabled":true,"error":"The leaderboard is not reachable right now."}'); });
   } else if (url === '/party') { // the lobby shows who is already playing as what
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ n: classCounts(), total: players.size, max: MAX_PLAYERS, v: VERSION, pw: PASSWORD ? 1 : 0, reset: EMPTY_RESET_SECS, afk: AFK_MINUTES }));
+    res.end(JSON.stringify({ n: classCounts(), total: players.size, max: MAX_PLAYERS, v: VERSION, pw: PASSWORD ? 1 : 0, reset: EMPTY_RESET_SECS, afk: AFK_MINUTES, lb: LB_ON ? 1 : 0 }));
   } else { res.writeHead(404); res.end('Not found'); }
 });
 

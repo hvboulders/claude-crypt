@@ -260,6 +260,28 @@
   #shrine .bank .row span { font-size: 11px; opacity: .7; width: 58px; text-align: right; margin-right: 2px; }
   #shrine .bank .row button { min-width: 44px; padding: 4px 6px; background: #5bc8e8; }
   #shrine .bank .row button:disabled { background: #343a58; }
+  #lbBtn { margin-top: 10px; padding: 7px 14px; border: 1px solid #3a4160; border-radius: 8px; background: #161a2b; color: #ffd34d; font-weight: 700; font-size: 13px; cursor: pointer; }
+  #lbBtn:hover { background: #1d2340; }
+  #runend #reLb { background: #161a2b; color: #ffd34d; border: 1px solid #3a4160; margin-top: 10px; font-size: 14px; }
+  #reRank { margin: 10px 0 0; font-size: 14px; color: #ffd34d; font-weight: 700; min-height: 1.3em; }
+  #lb { position: fixed; inset: 0; background: rgba(5,6,12,.94); display: none; z-index: 12; overflow: auto; touch-action: pan-y; }
+  #lb .box { background: #161a2b; border: 1px solid #3a4160; border-radius: 14px; padding: 20px 22px; width: 640px; max-width: 96vw; margin: auto; box-sizing: border-box; text-align: center; }
+  #lb h2 { margin: 0 0 10px; letter-spacing: .12em; }
+  #lb .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  #lb .tabs button { flex: 1; padding: 9px; border: 1px solid #3a4160; border-radius: 8px; background: #10142a; color: #cfd6ff; font-weight: 700; cursor: pointer; }
+  #lb .tabs button.on { background: #ffd34d; color: #111; border-color: #ffd34d; }
+  #lb table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #lb th { font-weight: 600; opacity: .6; font-size: 11px; text-align: right; padding: 3px 6px; }
+  #lb td { padding: 5px 6px; text-align: right; font-variant-numeric: tabular-nums; border-top: 1px solid #262b44; vertical-align: top; }
+  #lb th.l, #lb td.l { text-align: left; }
+  #lb td:not(.l) { white-space: nowrap; }
+  #lb td.rk { opacity: .7; width: 28px; text-align: left; }
+  #lb tr.me td { background: rgba(255,211,77,.14); }
+  #lb tr.me td.rk { opacity: 1; color: #ffd34d; font-weight: 800; }
+  #lb .note { font-size: 12px; opacity: .65; margin: 10px 0 0; line-height: 1.45; }
+  #lb .empty { padding: 24px 8px; opacity: .75; font-size: 14px; }
+  #lb #lbClose { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #ffd34d; color: #111; font-weight: 800; font-size: 16px; cursor: pointer; }
+  body.touch #lbClose, body.touch #lbBtn, body.touch #lb .tabs button { min-height: 46px; }
 </style>
 </head>
 <body>
@@ -315,7 +337,16 @@
   <div class="bosses" id="reBosses"></div>
   <div id="reAwards"></div>
   <table id="reTeam"></table>
+  <div id="reRank"></div>
   <button id="reNew">Start a new run</button>
+  <button id="reLb" type="button" style="display:none">🏆 Leaderboard</button>
+</div></div>
+
+<div id="lb"><div class="box">
+  <h2>🏆 LEADERBOARD</h2>
+  <div class="tabs"><button id="lbT0" type="button" class="on">Deepest runs</button><button id="lbT1" type="button">Top heroes</button></div>
+  <div id="lbBody"></div>
+  <button id="lbClose" type="button">Close</button>
 </div></div>
 
 <div id="lobby"><div class="box">
@@ -330,6 +361,7 @@
   <div class="err" id="err"></div>
   <div id="srvnote"></div>
   <div id="tmode"><a href="#" id="tmodeA"></a></div>
+  <div id="lbWrap" style="display:none"><button id="lbBtn" type="button">🏆 Leaderboard</button></div>
   <div id="srvlink"><a href="https://github.com/hvboulders/claude-crypt" target="_blank" rel="noopener">Source on GitHub</a></div>
 </div></div>
 
@@ -415,12 +447,77 @@ function renderLobby() {
   $('partyline').textContent = partyN ? `Party now: ${partyN} / ${partyMax} player${partyN === 1 ? '' : 's'}` : 'No one is in the party yet';
 }
 const fmtMins = (secs) => secs >= 90 ? `${Math.round(secs / 60)} min` : `${Math.round(secs)} s`;
+let lbOn = false, lbTab = 0, lbData = null, lbMe = '';
+async function lbLoad() { // the server caches the boards for a minute, so asking is cheap
+  const r = await fetch('/leaderboard', { cache: 'no-store' });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !j.enabled) throw new Error(j && j.error ? j.error : 'The leaderboard is not reachable right now.');
+  return (lbData = j);
+}
+const lbDate = (at) => at ? new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+function lbRender(msg) {
+  const body = $('lbBody'); body.textContent = '';
+  $('lbT0').classList.toggle('on', lbTab === 0); $('lbT1').classList.toggle('on', lbTab === 1);
+  const say = (t) => { const d = document.createElement('div'); d.className = 'empty'; d.textContent = t; body.appendChild(d); };
+  if (msg) return say(msg);
+  if (!lbData) return say('Loading…');
+  const rows = lbTab === 0 ? lbData.runs : lbData.heroes;
+  if (!rows.length) return say(`Nothing here yet. Reach floor ${lbData.min || 2} to get on the board.`);
+  const tb = document.createElement('table');
+  const hr = document.createElement('tr');
+  (lbTab === 0 ? [['#', 'l'], ['Party', 'l'], ['Floor', ''], ['Kills', ''], ['Time', ''], ['Date', '']] : [['#', 'l'], ['Hero', 'l'], ['Kills', ''], ['Floor', ''], ['Date', '']]).forEach(([h, c]) => { const th = document.createElement('th'); th.textContent = h; if (c) th.className = c; hr.appendChild(th); });
+  tb.appendChild(hr);
+  rows.forEach((r, n) => {
+    const tr = document.createElement('tr');
+    if (lbMe && (lbTab === 0 ? r.i === lbMe : String(r.i).startsWith(lbMe + '.'))) tr.className = 'me';
+    const cell = (v, c) => { const td = document.createElement('td'); if (c) td.className = c; if (v instanceof Node) td.appendChild(v); else td.textContent = v; tr.appendChild(td); return td; };
+    cell(n + 1, 'rk');
+    if (lbTab === 0) {
+      const box = document.createElement('span');
+      (r.t || []).forEach(([nm, c], k) => { if (k) box.appendChild(document.createTextNode(', ')); const sp = document.createElement('span'); sp.textContent = nm; sp.style.color = (CLS[c] || CLS[0]).col; box.appendChild(sp); });
+      cell(box, 'l'); cell(r.d); cell(r.k); cell(fmtDur(r.s)); cell(lbDate(r.at));
+    } else {
+      const c = CLS[r.c] || CLS[0], box = document.createElement('span'); box.textContent = r.n; box.style.color = c.col;
+      const sm = document.createElement('small'); sm.textContent = ' ' + c.n; sm.style.opacity = '.6'; box.appendChild(sm);
+      cell(box, 'l'); cell(r.k); cell(r.d); cell(lbDate(r.at));
+    }
+    tb.appendChild(tr);
+  });
+  body.appendChild(tb);
+  const nt = document.createElement('div'); nt.className = 'note'; nt.textContent = lbTab === 0 ? 'Ranked by floor reached, then kills. Runs are recorded when a run ends or the party leaves.' : 'Ranked by kills in a single run.'; body.appendChild(nt);
+}
+async function lbOpen(me) {
+  if (typeof me === 'string') lbMe = me;
+  $('lb').style.display = 'flex'; $('lb').scrollTop = 0;
+  lbRender(lbData ? '' : 'Loading…');
+  try { await lbLoad(); lbRender(); } catch (e) { if (!lbData) lbRender(e.message); }
+}
+function lbClose() { $('lb').style.display = 'none'; }
+$('lbBtn').addEventListener('click', () => lbOpen());
+$('reLb').addEventListener('click', () => { lbTab = 0; lbOpen(); });
+$('lbClose').addEventListener('click', lbClose);
+$('lbT0').addEventListener('click', () => { lbTab = 0; lbRender(); });
+$('lbT1').addEventListener('click', () => { lbTab = 1; lbRender(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('lb').style.display === 'flex') { lbClose(); e.preventDefault(); } });
+async function lbRank(rid, tries) { // after a run ends the server writes to Redis in the background: look a few times for it
+  const out = $('reRank');
+  for (let n = 0; n < tries; n++) {
+    await new Promise((r) => setTimeout(r, [1500, 3000, 5000][n] || 5000));
+    if (!runEnded || lbMe !== rid) return;
+    try {
+      const j = await lbLoad(), i = j.runs.findIndex((r) => r.i === rid);
+      if (i >= 0) { out.textContent = `🏆 Your run is #${i + 1} on the all-time leaderboard`; return; }
+    } catch { /* try again */ }
+  }
+  if (runEnded && lbMe === rid) out.textContent = 'Your run is not in the top 50 (yet).';
+}
 async function pollParty() { // while you are in the lobby, keep the class distribution fresh
   if (joined) return;
   try {
     const j = await (await fetch('/party', { cache: 'no-store' })).json();
     if (Array.isArray(j.n) && j.n.length === CLS.length) { partyCnt = j.n; partyN = j.total | 0; partyMax = j.max | 0 || 8; renderLobby(); }
     srvPw = !!j.pw; $('pw').style.display = srvPw ? '' : 'none';
+    lbOn = !!j.lb; $('lbWrap').style.display = lbOn ? '' : 'none';
     const bits = [];
     if (j.v) bits.push('v' + j.v);
     if (j.reset > 0) bits.push(`an empty party resets after ${fmtMins(j.reset)}`);
@@ -957,11 +1054,14 @@ function showRunEnd(m) {
     [name, c.n, kills, rev, downs].forEach((v, i) => { const td = document.createElement('td'); td.textContent = v; if (i === 1) td.style.color = c.col; tr.appendChild(td); });
     tb.appendChild(tr);
   }
+  $('reRank').textContent = ''; lbMe = '';
+  $('reLb').style.display = m.lb || lbOn ? '' : 'none';
+  if (m.lb && m.rid) { lbMe = String(m.rid); $('reRank').textContent = 'Recording your run on the leaderboard…'; lbRank(lbMe, 3); }
   $('runend').style.display = 'flex';
 }
 $('reNew').onclick = () => {
   TOK = newTok(); store.set('crypt_tok', TOK); myCls = null; runEnded = false; lastAct = Date.now();
-  $('runend').style.display = 'none'; $('lobby').style.display = ''; $('err').textContent = ''; pollParty();
+  $('runend').style.display = 'none'; $('lobby').style.display = ''; $('err').textContent = ''; lbMe = ''; lbClose(); pollParty();
 };
 
 // ---------- shop UI ----------

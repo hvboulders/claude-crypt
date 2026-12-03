@@ -13,5 +13,9 @@ services:
         value: "120"
       - key: AFK_MINUTES        # a party that does nothing for this long is sent back to the lobby
         value: "8"
+      - key: UPSTASH_REDIS_REST_URL     # the all-time leaderboard (see LEADERBOARD.md). Paste the value in the Render dashboard, never here.
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN   # secret: dashboard only
+        sync: false
       # - key: ROOM_PASSWORD    # uncomment (or set it in the dashboard) to keep strangers out
       #   sync: false
