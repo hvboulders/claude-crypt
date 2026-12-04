@@ -13,9 +13,16 @@ const PORT = Number(process.env.PORT) || 3000;
 //   EMPTY_RESET_SECS  a party that stays empty this long loses its run and starts again at floor 1 (default 120, 0 = never)
 //   AFK_MINUTES       if every player has been idle this long, the run ends and everyone is sent back to the lobby (default 8, 0 = never)
 //   KICK_IDLE_SECS    a player who has done nothing for this long can be voted out by the rest of the party (default 60, 0 = vote kick off)
+//   CENSOR            on = filter bad language for everyone: player names, room names and chat (default off; players can still hide it from their own chat in the lobby). Needs censor.js
+//   CENSOR_WORDS      extra words to filter, comma separated;  CENSOR_ALLOW   words to leave alone, comma separated
+//   MAX_ROOMS         most rooms (separate parties/worlds) open at once, including Main (default 3)
+//   ROOM_IDLE_MINUTES an empty room other than Main is closed after this long (default 5)
 //   UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN   switch the all-time leaderboard on (a free Upstash Redis database; see LEADERBOARD.md). Unset = no leaderboard.
 //   LB_MIN_DEPTH      a run must reach this floor to be recorded (default 2)
 //   LB_PREFIX         key prefix in Redis (default crypt:lb); change it to start a fresh season
+//   GITHUB_REPO       owner/name used to look up version tags (default: the repository in package.json)
+//   VERSION_LOOKUP    off = show package.json's version and never ask GitHub for tags
+//   GITHUB_TOKEN      optional: a GitHub token for the tag lookup (only helps if you hit GitHub's 60-requests-an-hour limit)
 //   MAX_CONN_PER_IP   most simultaneous connections from one address (default 16)
 const envNum = (k, d) => { const v = Number(process.env[k]); return process.env[k] !== undefined && process.env[k] !== '' && Number.isFinite(v) ? v : d; };
 const PASSWORD = process.env.ROOM_PASSWORD || '';
@@ -26,8 +33,8 @@ const CONN_TIMEOUT_MS = envNum('CONN_TIMEOUT_SECS', 30) * 1000; // a connection 
 const END_VOTE_MS = 30000, PARK_MS = 10 * 60000;
 const KICK_IDLE_SECS = envNum('KICK_IDLE_SECS', 60), KICK_VOTE_MS = 30000, KICK_BAN_MS = 5 * 60000, KICK_COOL_MS = 20000;
 const kickBans = new Map(); // token -> time until which a voted-out player cannot rejoin
-let VERSION = '';
-try { VERSION = require('./package.json').version || ''; } catch { /* running without package.json */ }
+let VERSION = '', REPO_URL = '';
+try { const pk = require('./package.json'); VERSION = pk.version || ''; REPO_URL = (pk.repository && (pk.repository.url || pk.repository)) || ''; } catch { /* running without package.json */ }
 const FRIENDLY_FIRE = !/^(0|off|false|no)$/i.test(process.env.FRIENDLY_FIRE || 'off');
 const DEBUG = !!process.env.DEBUG;
 const MAX_PLAYERS = 8;
@@ -87,14 +94,23 @@ const ARROW_LIFE = 0.7; // ~9.6 tiles of range: a little past what the party can
 // bombs (BOMB_R is mirrored in the client). Tile codes in game.grid: 0 floor, 1 wall, 2 rock (solid, breakable, see-through), 3 cracked secret wall (looks like a wall until bombed)
 const BOMB_FUSE = 1.6, BOMB_R = 77, BOMB_DMG = 70, BOMB_CAP = 9, BOMB_START = 3, BOMB_MAX_LIVE = 3;
 
+// ---------- optional censoring (censor.js) ----------
+// CENSOR=on filters names (a flagged name becomes Hero42), room names (refused) and chat (masked with *) for everyone.
+// With it off, each player can still choose "Hide bad language in chat" in the lobby, which masks the chat they see.
+let censor = null;
+try { censor = require('./censor.js').makeFilter({ extra: String(process.env.CENSOR_WORDS || '').split(','), allow: String(process.env.CENSOR_ALLOW || '').split(',') }); }
+catch (e) { if (/^(on|1|true|yes)$/i.test(process.env.CENSOR || '')) console.log(`CENSOR is on, but censor.js could not be loaded (${e.message}), so nothing is filtered`); }
+const CENSOR_ON = /^(on|1|true|yes)$/i.test(process.env.CENSOR || '') && !!censor;
+const isBad = (t) => !!censor && censor.test(String(t == null ? '' : t)), maskBad = (t) => (censor ? censor.mask(String(t)) : String(t));
 const EMOTE_COUNT = 8, CHAT_MAX = 120; // the emote wheel has 8 slots (the labels live in the client)
 const PIN_MAX = 3, PIN_LIFE = 120000;  // map pins: how many each player may have out at once, and how long they last (ms)
 let nextPinId = 1;
 const STAIR_R = 34; // everyone must stand this close to the stairs to descend (was 80, about 2.5 tiles)
 
 // ---------- relics ----------
-// Permanent, run-long passives (like Isaac's items). Each relic is unique in the party: a copy can only be held once, and
-// the drop logic never offers one that someone already owns or that is already lying on the floor. ic/col are for the client.
+// Permanent, run-long passives (like Isaac's items). Every player can hold one copy of each relic: a pedestal gives a copy to each player
+// who walks over it (until all of them have one), and relics can be handed to a friend with T. The drop logic never puts the same
+// relic on the floor twice, and never offers one that every player already has. ic/col are for the client.
 const RELICS = [
   { id: 'jack', name: 'Jack of All Trades', ic: 'J', col: '#ffd34d', desc: '+1 to every ability modifier, improving all of your checks.' },
   { id: 'mushroom', name: 'Magic Mushroom', ic: 'M', col: '#ff6b6b', desc: 'All stats up: +15% damage, +20 max HP and +8% move speed.' },
@@ -316,16 +332,45 @@ const r2 = (n) => Math.round(n * 100) / 100;
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 // ---------- state ----------
-const players = new Map();
+let players = new Map();
 let nextPid = 1;
-const game = {
+const newGame = () => ({
   grid: null, W: 0, H: 0, depth: 0, rooms: [], stairs: null,
   enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], bossAt: {}, lastBoss: 0, secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
   phase: 'play', timer: 0, trans: '', msg: '',
   level: 1, xp: 0, events: [], tickN: 0,
   runT0: Date.now(), kills: 0, bossesSlain: [], endVotes: new Set(), endVoteT: 0, kick: null, kickCool: 0, idleSent: false, emptySince: 0, dirty: false, bank: 0, shrines: [], used: {}, bless: 0, puzzles: [],
-};
-const parked = new Map(); // progress of players who dropped, kept for a few minutes so a reconnect picks up where they were (keyed by the browser's token)
+});
+let game = newGame();
+let parked = new Map(); // progress of players who dropped, kept for a few minutes so a reconnect picks up where they were (keyed by the browser's token)
+
+// ---------- rooms: several separate parties on one server ----------
+// Each room has its own world (`game`), players and parked progress. All the game code works on the shared names game / players / parked,
+// and enter(room) points those names at one room. Everything is synchronous, so a room is entered before its tick, message or disconnect is handled.
+const MAX_ROOMS = Math.max(1, Math.min(8, envNum('MAX_ROOMS', 3))), ROOM_IDLE_MS = Math.max(0.5, envNum('ROOM_IDLE_MINUTES', 5)) * 60000;
+const lobbies = new Map(); // id -> { id, name, perm, game, players, parked, busyT }
+let curLob = { id: 'main', name: 'Main', perm: true, game, players, parked, busyT: Date.now() };
+lobbies.set('main', curLob);
+function enter(lob) { curLob = lob; game = lob.game; players = lob.players; parked = lob.parked; }
+const roomSlug = (n) => String(n == null ? '' : n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
+const cleanRoomName = (n) => String(n == null ? '' : n).replace(/[^\w \-.!?]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
+function makeLobby(name, id) {
+  const lob = { id, name, perm: false, game: newGame(), players: new Map(), parked: new Map(), busyT: Date.now() };
+  lobbies.set(id, lob); enter(lob); startFloor(1, true);
+  console.log(`room opened: ${name} (${lobbies.size}/${MAX_ROOMS})`);
+  return lob;
+}
+function tickLobbies() {
+  for (const lob of [...lobbies.values()]) {
+    enter(lob);
+    try {
+      if (!players.size && game.phase === 'play') { game.tickN++; if (game.tickN % TICK === 0) housekeeping(); } // nobody here: no simulation, just the once-a-second chores
+      else tick();
+    } catch (err) { console.error('tick error:', err); }
+    if (players.size) lob.busyT = Date.now();
+    else if (!lob.perm && Date.now() - lob.busyT > ROOM_IDLE_MS) { lobbies.delete(lob.id); console.log(`room closed: ${lob.name} (empty)`); }
+  }
+}
 
 const maxHp = (p) => Math.max(30, CLASSES[p.cls].hp + 12 * (game.level - 1) + 20 * p.up.hp + (hasRelic(p, 'mushroom') ? 20 : 0) - (hasRelic(p, 'cannon') ? 30 : 0));
 const dmgMult = () => 1 + 0.1 * (game.level - 1);
@@ -1327,10 +1372,16 @@ function updateBombs() {
 // ---------- relic drops and pickup ----------
 // A relic pedestal is loot of kind 3 whose v is an index into RELICS (or -1: nothing new is left, so it gives a free shop upgrade).
 function relicPool(withLocked) { // locked relics (the shopkeeper's stash) never come from ordinary drops
-  const taken = new Set();
-  for (const q of players.values()) for (const r of q.relics) taken.add(r);
-  for (const l of game.loot) if (l.kind === 3 && RELICS[l.v]) taken.add(RELICS[l.v].id);
-  return RELICS.map((r, i) => (taken.has(r.id) || (r.locked && !withLocked) ? -1 : i)).filter((i) => i >= 0);
+  const onFloor = new Set(), ps = [...players.values()];
+  for (const l of game.loot) if (l.kind === 3 && RELICS[l.v]) onFloor.add(RELICS[l.v].id);
+  return RELICS.map((r, i) => (onFloor.has(r.id) || (r.locked && !withLocked) || (ps.length && ps.every((q) => hasRelic(q, r.id))) ? -1 : i)).filter((i) => i >= 0);
+}
+// the players who can still take a copy from this pedestal: they do not own the relic and have not taken one from it
+function relicNeed(l) {
+  const R = RELICS[l.v]; if (!R) return [];
+  const got = l.got || (l.got = new Set()), out = [];
+  for (const q of players.values()) if (!hasRelic(q, R.id) && !got.has(q.id)) out.push(q.id);
+  return out;
 }
 function placeRelic(x, y, v) {
   let px = x, py = y;
@@ -1340,20 +1391,20 @@ function placeRelic(x, y, v) {
       if (!circleHitsWall(tx, ty, 8)) { px = tx; py = ty; break outer; }
     }
   }
-  game.loot.push({ kind: 3, x: px, y: py, v });
+  game.loot.push({ kind: 3, x: px, y: py, v, got: new Set() });
 }
 function dropRelic(x, y) { // returns true if a real relic was placed
   const pool = relicPool();
   placeRelic(x, y, pool.length ? pool[rnd(pool.length)] : -1);
   return pool.length > 0;
 }
-function dropLockedRelic(x, y, id) { // a specific relic, if nobody has it yet; returns its name or null
+function dropLockedRelic(x, y, id) { // a specific relic, if someone in the party still lacks it; returns its name or null
   const i = RELICS.findIndex((r) => r.id === id);
   if (i < 0 || !relicPool(true).includes(i)) return null;
   placeRelic(x, y, i);
   return RELICS[i].name;
 }
-const lockedLeft = () => RELICS.filter((r) => r.locked && relicPool(true).includes(RELICS.indexOf(r))).map((r) => r.id); // still up for grabs from the shopkeeper
+const lockedLeft = () => RELICS.filter((r) => r.locked && relicPool(true).includes(RELICS.indexOf(r))).map((r) => r.id); // still up for grabs from the shopkeeper (someone in the party lacks it)
 function grantUpgrade(p) { // fallback when every relic is already owned
   const opts = SHOP_ITEMS.filter((i) => i.max && p.up[i.id] < i.max);
   if (!opts.length) { const g = 40 * game.depth; p.gold += g; ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 12), txt: `+${g} gold`, col: '#ffd34d' }); return; }
@@ -1811,6 +1862,7 @@ function updateEnemies() {
 
 function updateLoot() {
   game.loot = game.loot.filter((l) => {
+    if (l.kind === 3 && l.v >= 0 && !relicNeed(l).length) return false; // everyone has this relic now
     for (const p of players.values()) {
       if (p.state !== 0) continue;
       let d = Math.hypot(p.x - l.x, p.y - l.y);
@@ -1829,7 +1881,12 @@ function updateLoot() {
         ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 12), txt: `+${l.v || 1} bomb`, col: '#ffb15a' });
         return false;
       }
-      if (l.kind === 3) { grantRelic(p, l.v); return false; }
+      if (l.kind === 3) {
+        if (l.v < 0 || !RELICS[l.v]) { grantRelic(p, l.v); return false; } // the free-upgrade orb: whoever touches it first
+        if (!relicNeed(l).includes(p.id)) continue; // already yours
+        l.got.add(p.id); grantRelic(p, l.v); // your own copy; the pedestal stays until everyone has one
+        return relicNeed(l).length > 0;
+      }
       if (p.hp < maxHp(p)) {
         const add = Math.min(maxHp(p) - p.hp, l.v);
         p.hp += add;
@@ -1909,6 +1966,34 @@ function checkEndVotes() { // a majority of the party must agree; leavers' votes
   if (!game.endVotes.size) game.endVoteT = 0;
   return false;
 }
+// ---------- version: the newest semantic-version tag on GitHub (v0.4.2), matched to the commit Render deployed ----------
+// Render sets RENDER_GIT_COMMIT. If that commit carries a tag, that tag is the version; if it is newer than the latest tag it shows "0.4.2+".
+// With no network or no tags, package.json's version is used. Public repos need no token (GitHub allows 60 anonymous requests an hour; this makes about one an hour).
+const GH_REPO = String(process.env.GITHUB_REPO || '').trim() || ((/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(REPO_URL) || [])[1] || ''), GH_API = String(process.env.GITHUB_API || 'https://api.github.com').replace(/\/+$/, '');
+const VERSION_LOOKUP = !/^(off|0|false|no)$/i.test(process.env.VERSION_LOOKUP || '') && !!GH_REPO, VERSION_FALLBACK = VERSION;
+const semverOf = (t) => { const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(t)); return m ? [+m[1], +m[2], +m[3]] : null; };
+const semverCmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+function pickVersion(tags, commit) { // tags: [{name, commit:{sha}}]; returns a version string or ''
+  const ok = (tags || []).map((t) => ({ n: String(t && t.name || ''), sha: String(t && t.commit && t.commit.sha || ''), v: semverOf(t && t.name) })).filter((t) => t.v).sort((a, b) => semverCmp(b.v, a.v));
+  if (!ok.length) return '';
+  const hit = commit && ok.find((t) => t.sha === commit);
+  if (hit) return hit.v.join('.');
+  return ok[0].v.join('.') + (commit ? '+' : '');
+}
+async function refreshVersion() {
+  let again = 600000; // retry in ten minutes after a failure or an untagged commit
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const h = { Accept: 'application/vnd.github+json', 'User-Agent': 'crypt-game' }; if (process.env.GITHUB_TOKEN) h.Authorization = 'Bearer ' + process.env.GITHUB_TOKEN;
+    const r = await fetch(`${GH_API}/repos/${GH_REPO}/tags?per_page=100`, { headers: h, signal: ctl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const v = pickVersion(await r.json(), String(process.env.RENDER_GIT_COMMIT || '').trim());
+    if (v) { if (v !== VERSION) console.log(`version: ${v} (from the ${GH_REPO} tags)`); VERSION = v; if (!v.endsWith('+')) again = 3600000; }
+  } catch (e) { console.log(`version: could not read the GitHub tags (${e.message}); showing ${VERSION}`); }
+  finally { clearTimeout(to); }
+  setTimeout(refreshVersion, again).unref();
+}
+if (VERSION_LOOKUP) refreshVersion();
 // ---------- all-time leaderboard: Upstash Redis through its REST API (plain fetch, no packages) ----------
 // Two sorted sets: the deepest runs (party), and the best single-run kill counts (heroes). Each member is a small JSON string.
 const LB_URL = String(process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/+$/, ''), LB_TOKEN = String(process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
@@ -1952,6 +2037,7 @@ async function lbFlush() {
   if (lb.queue.some((q) => q.next <= Date.now())) lbFlush();
 }
 const lbParse = (arr, shape) => (arr || []).map((m) => { try { return shape(JSON.parse(m)); } catch { return null; } }).filter(Boolean);
+const lbName = (v) => { const n = String(v == null ? '' : v).slice(0, 14); return CENSOR_ON && isBad(n) ? 'Hero' : n; };
 const lbStr = (v, n) => String(v == null ? '' : v).slice(0, n), lbNum = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 async function lbRead() { // the boards, cached for a minute so a busy lobby cannot burn through the free quota
   if (lb.cache && Date.now() - lb.cacheT < LB_CACHE_MS) return lb.cache;
@@ -1960,8 +2046,8 @@ async function lbRead() { // the boards, cached for a minute so a busy lobby can
     try {
       const [runs, heroes] = await lbCmd([['ZREVRANGE', LB_RUNS, 0, LB_SHOW - 1], ['ZREVRANGE', LB_HEROES, 0, LB_SHOW - 1]]);
       lb.cache = {
-        runs: lbParse(runs, (r) => ({ i: lbStr(r.i, 20), d: lbNum(r.d), k: lbNum(r.k), s: lbNum(r.s), l: lbNum(r.l), b: lbNum(r.b), t: (r.t || []).slice(0, 8).map((x) => [lbStr(x[0], 14), lbNum(x[1])]), at: lbNum(r.at) })),
-        heroes: lbParse(heroes, (r) => ({ i: lbStr(r.i, 24), n: lbStr(r.n, 14), c: lbNum(r.c), k: lbNum(r.k), d: lbNum(r.d), at: lbNum(r.at) })),
+        runs: lbParse(runs, (r) => ({ i: lbStr(r.i, 20), d: lbNum(r.d), k: lbNum(r.k), s: lbNum(r.s), l: lbNum(r.l), b: lbNum(r.b), t: (r.t || []).slice(0, 8).map((x) => [lbName(x[0]), lbNum(x[1])]), at: lbNum(r.at) })),
+        heroes: lbParse(heroes, (r) => ({ i: lbStr(r.i, 24), n: lbName(r.n), c: lbNum(r.c), k: lbNum(r.k), d: lbNum(r.d), at: lbNum(r.at) })),
       };
       lb.cacheT = Date.now(); lb.lastErr = ''; return lb.cache;
     } catch (e) { lb.lastErr = e.message; console.log(`leaderboard: could not read (${e.message})`); if (lb.cache) return lb.cache; throw e; }
@@ -1980,7 +2066,7 @@ function kickMsg() {
 function doKick(t) {
   game.kick = null;
   const c = t.client;
-  if (t.tok) kickBans.set(t.tok, Date.now() + KICK_BAN_MS);
+  if (t.tok) kickBans.set(curLob.id + '|' + t.tok, Date.now() + KICK_BAN_MS);
   ev({ k: 'msg', text: `${t.name} was voted out of the party for being idle` });
   send(c, { t: 'kicked', secs: Math.round(KICK_BAN_MS / 1000) });
   c.kicked = true; onClose(c); c.player = null; c.ended = true;
@@ -2111,7 +2197,7 @@ function broadcastState() {
   const eb = [];
   for (const s of game.eshots) if (visible(s.x, s.y)) eb.push([r1(s.x), r1(s.y), r2(s.a), s.kind]);
   const ls = [];
-  for (const l of game.loot) if (visible(l.x, l.y)) ls.push(l.kind === 3 ? [3, r1(l.x), r1(l.y), l.v] : [l.kind, r1(l.x), r1(l.y)]);
+  for (const l of game.loot) if (visible(l.x, l.y)) ls.push(l.kind === 3 ? (l.v >= 0 ? [3, r1(l.x), r1(l.y), l.v, relicNeed(l)] : [3, r1(l.x), r1(l.y), l.v]) : [l.kind, r1(l.x), r1(l.y)]);
   const ar = [];
   for (const b of game.arrows) if (visible(b.x, b.y)) ar.push([r1(b.x), r1(b.y), r2(b.a), b.fire ? 2 : b.bolt ? 1 : b.kind || 0]);
   const bm = [];
@@ -2225,6 +2311,13 @@ function usePotion(p) {
 }
 
 // ---------- gifting ----------
+function moveRelic(p, q, R) { // the relic changes hands: the one-time bonuses of finding it are not paid again, and what it has used up travels with it
+  p.relics = p.relics.filter((r) => r !== R.id); q.relics.push(R.id);
+  if (R.id === 'mantle') { q.mantle = !!p.mantle; p.mantle = false; }
+  if (R.id === 'compass') compassReveal(q);
+  for (const x of [p, q]) { x.hp = Math.min(x.hp, maxHp(x)); x.abcd = Math.min(x.abcd, abMax(x)); }
+  sendChecks(p); sendChecks(q);
+}
 function handleGive(p, m) {
   const note = (text) => send(p.client, { t: 'cknote', text });
   const now = Date.now();
@@ -2249,6 +2342,15 @@ function handleGive(p, m) {
     if (q.bombs >= bombCap(q)) return note(`${q.name} cannot carry any more bombs.`);
     p.bombs--; q.bombs++; spot(`+1 bomb from ${p.name}`, '#ffb15a');
     ev({ k: 'msg', text: `${p.name} gave ${q.name} a bomb` });
+  } else if (m.what === 'relic') {
+    const R = RELICS.find((x) => x.id === String(m.id || ''));
+    if (!R || !hasRelic(p, R.id)) return note('You do not have that relic.');
+    if (q.state !== 0) return note(`${q.name} has to be on their feet to take a relic.`);
+    if (hasRelic(q, R.id)) return note(`${q.name} already has ${R.name}.`);
+    if (R.id === 'bag' && p.bombs > BOMB_CAP) return note('Use or give away some bombs first: you carry more than you could without the Bomb Bag.');
+    moveRelic(p, q, R);
+    spot(R.name, R.col);
+    ev({ k: 'msg', text: `${p.name} gave ${q.name} ${R.name}` });
   } else if (m.what === 'gold') {
     let n = typeof m.n === 'number' ? Math.floor(m.n) : NaN;
     if (!(n >= 1)) return;
@@ -2343,8 +2445,18 @@ function onMessage(client, text) {
 
   if (m.t === 'join' && !client.player) {
     if (PASSWORD && !pwOk(m.pw)) { send(client, { t: 'badpw' }); setTimeout(() => { try { client.socket.end(frame(8, Buffer.alloc(0))); } catch { /* gone */ } }, 300); return; }
-    const banUntil = typeof m.tok === 'string' ? kickBans.get(m.tok) : 0;
+    const rawRoom = String(m.room == null ? '' : m.room).trim(), want = rawRoom ? roomSlug(rawRoom) : 'main';
+    if (!want) { send(client, { t: 'noroom', why: 'name' }); return; }
+    if (CENSOR_ON && rawRoom && isBad(rawRoom)) { send(client, { t: 'noroom', why: 'censor' }); return; }
+    const banUntil = typeof m.tok === 'string' ? kickBans.get(want + '|' + m.tok) : 0;
     if (banUntil && banUntil > Date.now()) { send(client, { t: 'kicked', secs: Math.ceil((banUntil - Date.now()) / 1000), again: 1 }); setTimeout(() => { try { client.socket.end(frame(8, Buffer.alloc(0))); } catch { /* gone */ } }, 300); return; }
+    let lob = lobbies.get(want);
+    if (!lob) {
+      if (!m.create) { send(client, { t: 'noroom', why: 'gone' }); return; }
+      if (lobbies.size >= MAX_ROOMS) { send(client, { t: 'noroom', why: 'max', max: MAX_ROOMS }); return; }
+      lob = makeLobby(cleanRoomName(rawRoom) || want, want);
+    }
+    enter(lob); client.lob = lob;
     if (players.size >= MAX_PLAYERS) { send(client, { t: 'full' }); return; }
     const tok = typeof m.tok === 'string' && /^[\w-]{8,40}$/.test(m.tok) && ![...players.values()].some((q) => q.tok === m.tok) ? m.tok : '';
     const back = tok && parked.get(tok);
@@ -2357,6 +2469,8 @@ function onMessage(client, text) {
       up: newUps(), sh: newSh(), potions: 0, potT: 0, stat: newStat(), markAt: 0, giveAt: 0, relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, cd2: 0, cd2max: 1, flame: null, sTap: 0, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
       input: { mx: 0, my: 0, a: 0, f: 0, ab: 0, s: 0 },
     };
+    let renamed = false; if (CENSOR_ON && isBad(p.name)) { p.name = 'Hero' + (10 + (p.id % 90)); renamed = true; }
+    client.cf = m.cf ? 1 : 0;
     p.tok = tok; p.activeT = Date.now();
     if (resume) { // a reconnect: keep what they had earned (but no free heal)
       Object.assign(p, { up: resume.up, sh: resume.sh || newSh(), stat: resume.stat || newStat(), potions: resume.potions | 0, relics: resume.relics, bombs: resume.bombs, gold: resume.gold, kills: resume.kills, revived: resume.revived, downs: resume.downs, ffHits: resume.ffHits, ckUsed: resume.ckUsed, ckCd: resume.ckCd });
@@ -2372,7 +2486,7 @@ function onMessage(client, text) {
     players.set(p.id, p);
     rescaleBosses(players.size);
     send(client, {
-      t: 'init', id: p.id, tile: TILE, ff: FRIENDLY_FIRE, kd: KICK_IDLE_SECS, vis: VIS / TILE,
+      t: 'init', id: p.id, room: lob.name, rid: lob.id, tile: TILE, ff: FRIENDLY_FIRE, kd: KICK_IDLE_SECS, vis: VIS / TILE,
       et: ETYPES.map((e) => [e.n, e.r, e.reach, TELE(e), e.shot ? Math.round(e.shot.spd * e.shot.life) : e.charge ? Math.round(e.charge.spd * e.charge.time) : 0]),
       shop: SHOP_ITEMS.map((i) => [i.id, i.name, i.desc, i.max]), shr: SHRINE_ITEMS.map((i) => [i.id, i.name, i.desc, i.max, i.kind]), pmax: POTION_MAX, urls: lanUrls(), rl: RELICS.map((r) => [r.id, r.name, r.desc, r.col, r.ic]),
       ck: CHECKS.map((c) => [c.id, c.name, c.ab.map((a) => a.toUpperCase()).join('/'), c.desc, c.ctx || '', c.once ? 1 : 0]),
@@ -2383,6 +2497,7 @@ function onMessage(client, text) {
     send(client, shrineMsg(p));
     sendChecks(p);
     ev({ k: 'msg', text: resume ? `${p.name} (${CLASSES[cls].name}) rejoined the party` : `${p.name} (${CLASSES[cls].name}) joined the party` });
+    if (renamed) send(client, { t: 'chat', pid: 0, name: '', c: 0, text: `That name is not allowed on this server, so you are ${p.name}.`, sys: 1 });
     if (game.endVotes.size) send(client, voteMsg());
     if (game.kick) send(client, kickMsg());
     sendRoster();
@@ -2391,6 +2506,7 @@ function onMessage(client, text) {
 
   const p = client.player;
   if (!p) return;
+  if (client.lob && client.lob !== curLob) enter(client.lob);
   if (m.t !== 'in') p.activeT = Date.now(); // anything but the constant stream of input packets counts as being here
   if (m.t === 'endrun') {
     if (game.endVotes.has(p.id)) game.endVotes.delete(p.id);
@@ -2436,6 +2552,7 @@ function onMessage(client, text) {
     broadcastAll(pinsMsg());
     return;
   }
+  if (m.t === 'cf') { client.cf = m.on ? 1 : 0; return; } // hide bad language in my chat (see CENSOR)
   if (m.t === 'chat') { // typed chat, shown in everyone's notification feed and above the speaker's head
     const text = String(m.text == null ? '' : m.text).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
     if (!text) return;
@@ -2443,7 +2560,8 @@ function onMessage(client, text) {
     p.chatT = (p.chatT || []).filter((t) => now - t < 8000);
     if (p.chatT.length >= 5) { send(client, { t: 'chat', pid: 0, name: '', c: 0, text: 'Slow down, you are sending messages too fast.', sys: 1 }); return; }
     p.chatT.push(now);
-    broadcastAll({ t: 'chat', pid: p.id, name: p.name, c: p.cls, text });
+    const masked = maskBad(text); // everyone gets the masked text when the server enforces it, or when they asked to hide bad language
+    for (const q of players.values()) send(q.client, { t: 'chat', pid: p.id, name: p.name, c: p.cls, text: CENSOR_ON || q.client.cf ? masked : text });
     return;
   }
   if (m.t === 'in') {
@@ -2486,6 +2604,7 @@ function onClose(client) {
   client.closed = true;
   const p = client.player;
   if (p) {
+    if (client.lob) enter(client.lob);
     players.delete(p.id);
     rescaleBosses(players.size);
     if (p.tok) parked.set(p.tok, { t: Date.now(), name: p.name, cls: p.cls, up: p.up, sh: p.sh, stat: p.stat, potions: p.potions, relics: p.relics, bombs: p.bombs, gold: p.gold, kills: p.kills, revived: p.revived, downs: p.downs, ffHits: p.ffHits, ckUsed: p.ckUsed, ckCd: p.ckCd, hpf: p.state === 0 ? p.hp / maxHp(p) : 0.3 });
@@ -2520,7 +2639,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, h); res.end(req.method === 'HEAD' ? undefined : gz ? pg.gz : pg.raw);
   } else if (url === '/healthz') { // for the host's health check
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ ok: true, v: VERSION, up: Math.round(process.uptime()), players: players.size, floor: game.depth, lb: LB_ON ? (lb.lastErr ? 'error' : 'ok') : 'off' }));
+    res.end(JSON.stringify({ ok: true, v: VERSION, up: Math.round(process.uptime()), players: [...lobbies.values()].reduce((a, l) => a + l.players.size, 0), rooms: lobbies.size, floor: lobbies.get('main').game.depth, lb: LB_ON ? (lb.lastErr ? 'error' : 'ok') : 'off' }));
   } else if (url === '/leaderboard') {
     const h = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
     if (!LB_ON) { res.writeHead(200, h); res.end('{"enabled":false}'); return; }
@@ -2528,7 +2647,9 @@ const server = http.createServer((req, res) => {
       () => { res.writeHead(502, h); res.end('{"enabled":true,"error":"The leaderboard is not reachable right now."}'); });
   } else if (url === '/party') { // the lobby shows who is already playing as what
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ n: classCounts(), total: players.size, max: MAX_PLAYERS, v: VERSION, pw: PASSWORD ? 1 : 0, reset: EMPTY_RESET_SECS, afk: AFK_MINUTES, lb: LB_ON ? 1 : 0 }));
+    let asked = ''; try { asked = new URL(req.url, 'http://x').searchParams.get('room') || ''; } catch { /* odd url */ }
+    const lob = lobbies.get(asked ? roomSlug(asked) : 'main'); if (lob) enter(lob);
+    res.end(JSON.stringify({ n: lob ? classCounts() : CLASSES.map(() => 0), total: lob ? players.size : 0, gone: lob ? 0 : 1, room: lob ? lob.id : '', rooms: [...lobbies.values()].map((l) => [l.id, l.name, l.players.size, l.game.depth, l.perm ? 1 : 0]), mr: MAX_ROOMS, cn: CENSOR_ON ? 1 : 0, cfa: censor ? 1 : 0, bad: CENSOR_ON && asked && isBad(asked) ? 1 : 0, max: MAX_PLAYERS, v: VERSION, pw: PASSWORD ? 1 : 0, reset: EMPTY_RESET_SECS, afk: AFK_MINUTES, lb: LB_ON ? 1 : 0 }));
   } else { res.writeHead(404); res.end('Not found'); }
 });
 
@@ -2601,7 +2722,7 @@ setInterval(() => {
   }
 }, Math.max(1000, Math.min(10000, CONN_TIMEOUT_MS / 3)));
 function shutdown() { // the host sends SIGTERM before it stops or redeploys the service
-  try { broadcastAll({ t: 'shutdown' }); } catch { /* nothing to tell */ }
+  try { for (const c of allClients) send(c, { t: 'shutdown' }); } catch { /* nothing to tell */ }
   setTimeout(() => process.exit(0), 400);
 }
 process.on('SIGTERM', shutdown);
@@ -2609,12 +2730,11 @@ process.on('SIGINT', shutdown);
 process.on('uncaughtException', (err) => console.error('uncaught:', err));
 
 startFloor(1, true);
-setInterval(() => {
-  try { tick(); } catch (err) { console.error('tick error:', err); }
-}, 1000 / TICK);
+enter(lobbies.get('main'));
+setInterval(tickLobbies, 1000 / TICK);
 
 server.listen(PORT, () => {
-  console.log(`\nCrypt ${VERSION} running — friendly fire: ${FRIENDLY_FIRE ? 'ON' : 'OFF'}, up to ${MAX_PLAYERS} players`);
+  console.log(`\nCrypt ${VERSION} running — friendly fire: ${FRIENDLY_FIRE ? 'ON' : 'OFF'}, up to ${MAX_PLAYERS} players per room, up to ${MAX_ROOMS} rooms`);
   console.log(`  This machine:  http://localhost:${PORT}`);
   for (const list of Object.values(os.networkInterfaces())) {
     for (const i of list || []) if (i.family === 'IPv4' && !i.internal) console.log(`  Same network:  http://${i.address}:${PORT}`);

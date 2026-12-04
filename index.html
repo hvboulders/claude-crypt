@@ -221,6 +221,11 @@
   #give .gb { display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
   #give .gb button { flex: 1; min-width: 62px; padding: 5px 4px; border: 1px solid #3a4160; border-radius: 6px; background: #1a2038; color: #e6e8f5; font-size: 12px; cursor: pointer; }
   #give .gb button:disabled { opacity: .35; cursor: default; }
+  #give .gr { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; align-items: center; }
+  #give .gr span { width: 100%; font-size: 11px; opacity: .6; }
+  #give .gr button { flex: 0 1 auto; padding: 5px 8px; border: 1px solid #3a4160; border-left: 3px solid var(--c, #3a4160); border-radius: 6px; background: #1a2038; color: #e6e8f5; font-size: 12px; cursor: pointer; }
+  #give .gr button:disabled { opacity: .35; cursor: default; }
+  body.touch #give .gr button { min-height: 38px; }
   #give .gb button:not(:disabled):hover { background: #26305a; }
   #give .gb button.rv { background: #3a1f28; border-color: #ff7a8a; }
   #give .gf { margin-top: 8px; font-size: 11px; opacity: .6; line-height: 1.4; }
@@ -264,6 +269,17 @@
   #lbBtn:hover { background: #1d2340; }
   #runend #reLb { background: #161a2b; color: #ffd34d; border: 1px solid #3a4160; margin-top: 10px; font-size: 14px; }
   #reRank { margin: 10px 0 0; font-size: 14px; color: #ffd34d; font-weight: 700; min-height: 1.3em; }
+  #rooms { margin-top: 14px; text-align: left; }
+  #rooms .rh { font-size: 11px; letter-spacing: .12em; opacity: .6; margin-bottom: 5px; }
+  #roomList { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  #roomList button { width: auto; flex: 1 1 130px; max-width: 100%; padding: 6px 10px; border: 1px solid #3a4160; border-radius: 8px; background: #10142a; color: #cfd6ff; font-size: 13px; font-weight: 700; cursor: pointer; text-align: left; }
+  #roomList button small { display: block; font-weight: 400; opacity: .65; font-size: 11px; }
+  #roomList button.sel { border-color: #ffd34d; background: #1d2340; color: #fff; }
+  #cfwrap { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; opacity: .85; cursor: pointer; text-align: left; }
+  #cfwrap input { width: auto; margin: 0; transform: scale(1.2); }
+  #roomNote { margin-top: 6px; font-size: 12px; opacity: .7; line-height: 1.4; }
+  #roomNote.warn { color: #ff9f43; opacity: 1; }
+  body.touch #roomList button { min-height: 44px; }
   #lb { position: fixed; inset: 0; background: rgba(5,6,12,.94); display: none; z-index: 12; overflow: auto; touch-action: pan-y; }
   #lb .box { background: #161a2b; border: 1px solid #3a4160; border-radius: 14px; padding: 20px 22px; width: 640px; max-width: 96vw; margin: auto; box-sizing: border-box; text-align: center; }
   #lb h2 { margin: 0 0 10px; letter-spacing: .12em; }
@@ -328,7 +344,7 @@
 <div id="relics"></div>
 <div id="relicpop"></div>
 <div id="shopHint">Press <b>F</b> to <span id="shopHintTxt">open the shop</span></div>
-<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>Q / Middle-click: secondary attack<br>B: drop a bomb (rocks, cracked walls)<br>R: drink a potion (you can carry 2)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor) or a Stone Shrine<br>Enter: chat · hold G: emotes · G + right-click: pin the map, or mark an enemy (+25% dmg)<br>T: give a friend a potion, bomb or gold (a potion revives)<br>Plates, barred vaults, rune circles: teamwork puzzles that pay a relic<br>M / click the minimap: big map · I: invite link</div>
+<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>Q / Middle-click: secondary attack<br>B: drop a bomb (rocks, cracked walls)<br>R: drink a potion (you can carry 2)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor) or a Stone Shrine<br>Enter: chat · hold G: emotes · G + right-click: pin the map, or mark an enemy (+25% dmg)<br>T: give a friend a potion, bomb, gold or relic (a potion revives)<br>Plates, barred vaults, rune circles: teamwork puzzles that pay a relic<br>M / click the minimap: big map · I: invite link</div>
 
 <div id="runend"><div class="box">
   <h1>RUN OVER</h1>
@@ -353,10 +369,14 @@
   <h1>CRYPT</h1>
   <p>Fight your way down through the dungeon as a party. Slay each floor's boss, gather everyone at the stairs, and descend. Bombs (B) break rocks — and something may be hiding behind a cracked wall.
   <b id="ffwarn" style="color:#ff9f43;display:none">Careful — friendly fire is ON, so your attacks can hurt your friends too.</b></p>
+  <div id="rooms"><div class="rh">ROOM</div>
+    <input id="roomName" maxlength="20" placeholder="Room name" autocomplete="off" value="Main">
+    <div id="roomList"></div><div id="roomNote"></div></div>
   <div id="partyline"></div>
   <div id="classes"></div>
   <input id="name" maxlength="14" placeholder="Your name" autofocus>
   <input id="pw" type="password" maxlength="64" placeholder="Room password" autocomplete="off" style="display:none;margin-top:8px">
+  <label id="cfwrap" style="display:none"><input type="checkbox" id="cf"><span id="cft">Hide bad language in chat</span></label>
   <button id="go">Enter the crypt</button>
   <div class="err" id="err"></div>
   <div id="srvnote"></div>
@@ -380,6 +400,9 @@ const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const mm = document.getElementById('mm'), mctx = mm.getContext('2d');
 const $ = (id) => document.getElementById(id);
 
+let cfOn = false, cfLocked = false, roomBad = false, cfAvail = false;
+try { cfOn = localStorage.getItem('crypt_cf') === '1'; } catch { /* private mode */ }
+let joinRoom = 'Main', myRid = 'main', roomList = [], roomMax = 3, roomsSeen = false;
 let ws = null, joined = false, myId = null, FF = true, selCls = 0;
 let runEnded = false, reconnecting = false, reconnSince = 0, reconnTimer = 0, sockGen = 0, myCls = null, joinName = '', joinCls = 0, PW = '', srvPw = false;
 const RECONN_MAX_MS = 90000; // a free host can take a minute or so to wake up
@@ -444,7 +467,7 @@ function renderLobby() {
     for (let k = 0; k < n; k++) p.appendChild(document.createElement('i'));
     p.style.opacity = n ? 1 : .55;
   });
-  $('partyline').textContent = partyN ? `Party now: ${partyN} / ${partyMax} player${partyN === 1 ? '' : 's'}` : 'No one is in the party yet';
+  $('partyline').textContent = partyN ? `In this room now: ${partyN} / ${partyMax} player${partyN === 1 ? '' : 's'}` : 'No one is in this room yet';
 }
 const fmtMins = (secs) => secs >= 90 ? `${Math.round(secs / 60)} min` : `${Math.round(secs)} s`;
 let lbOn = false, lbTab = 0, lbData = null, lbMe = '';
@@ -511,11 +534,46 @@ async function lbRank(rid, tries) { // after a run ends the server writes to Red
   }
   if (runEnded && lbMe === rid) out.textContent = 'Your run is not in the top 50 (yet).';
 }
+function setCf(on, say) { // hide bad language in the chat I see (the server does the masking)
+  cfOn = !!on; $('cf').checked = cfOn || cfLocked; try { localStorage.setItem('crypt_cf', cfOn ? '1' : '0'); } catch { /* private mode */ }
+  if (ws && ws.readyState === 1 && joined) ws.send(JSON.stringify({ t: 'cf', on: cfOn ? 1 : 0 }));
+  if (say) showChat({ sys: 1, text: cfOn ? 'Bad language is now hidden in chat.' : 'Bad language is no longer hidden in chat.' });
+}
+$('cf').addEventListener('change', () => { if (!cfLocked) setCf($('cf').checked); });
+$('cf').checked = cfOn;
+const roomSlug = (n) => String(n == null ? '' : n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
+const roomWanted = () => { const raw = $('roomName').value.trim(); return raw ? roomSlug(raw) : 'main'; };
+function renderRooms() {
+  const want = roomWanted(), list = $('roomList'); list.textContent = '';
+  for (const [id, name, n, fl] of roomList) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = id === want ? 'sel' : '';
+    b.appendChild(document.createTextNode(name));
+    const sm = document.createElement('small'); sm.textContent = `${n}/${partyMax || 8} players · floor ${fl}`; b.appendChild(sm);
+    b.addEventListener('click', () => { $('roomName').value = name; renderRooms(); pollParty(); });
+    list.appendChild(b);
+  }
+  const note = $('roomNote'), exists = roomList.some((r) => r[0] === want);
+  note.className = ''; note.textContent = '';
+  if (!roomsSeen) return;
+  if (roomBad) { note.className = 'warn'; note.textContent = 'That room name is not allowed on this server.'; }
+  else if (!want) { note.className = 'warn'; note.textContent = 'Room names need at least one letter or digit.'; }
+  else if (exists) note.textContent = roomList.length > 1 ? 'Pick another room above, or type a new name to open one.' : 'Type a new name to open your own room.';
+  else if (roomList.length >= roomMax) { note.className = 'warn'; note.textContent = `All ${roomMax} rooms are in use. Join one of the open rooms, or wait for one to close (empty rooms close after a few minutes).`; }
+  else note.textContent = `This opens a new room (${roomList.length + 1} of ${roomMax}). Friends can join it by typing the same name or with the invite link.`;
+}
+$('roomName').addEventListener('input', () => { renderRooms(); clearTimeout(roomPollT); roomPollT = setTimeout(pollParty, 350); });
+let roomPollT = 0;
+{ const r = new URLSearchParams(location.search).get('room'); if (r) $('roomName').value = r.slice(0, 20); }
 async function pollParty() { // while you are in the lobby, keep the class distribution fresh
   if (joined) return;
   try {
-    const j = await (await fetch('/party', { cache: 'no-store' })).json();
+    const wantNow = $('roomName').value;
+    const j = await (await fetch('/party?room=' + encodeURIComponent(wantNow.trim() ? roomSlug(wantNow) || 'main' : 'main'), { cache: 'no-store' })).json();
+    cfAvail = !!j.cfa; cfLocked = !!j.cn; roomBad = !!j.bad;
+    $('cfwrap').style.display = cfAvail ? '' : 'none'; $('cf').disabled = cfLocked; $('cf').checked = cfLocked || cfOn; $('cft').textContent = cfLocked ? 'Bad language is filtered on this server' : 'Hide bad language in chat';
+    if (Array.isArray(j.rooms)) { roomList = j.rooms; roomMax = j.mr | 0 || 3; roomsSeen = true; }
     if (Array.isArray(j.n) && j.n.length === CLS.length) { partyCnt = j.n; partyN = j.total | 0; partyMax = j.max | 0 || 8; renderLobby(); }
+    renderRooms();
     srvPw = !!j.pw; $('pw').style.display = srvPw ? '' : 'none';
     lbOn = !!j.lb; $('lbWrap').style.display = lbOn ? '' : 'none';
     const bits = [];
@@ -544,6 +602,8 @@ addEventListener('resize', resize); resize();
 
 function join() {
   if (joined || runEnded) return;
+  joinRoom = $('roomName').value.trim() || 'Main';
+  if (!roomSlug(joinRoom)) { $('err').textContent = 'Room names need at least one letter or digit.'; return; }
   joinName = $('name').value.trim() || 'Hero'; joinCls = selCls < 0 ? 'auto' : selCls; PW = $('pw').value; store.set('crypt_pw', PW);
   localStorage.setItem('crypt_name', joinName); localStorage.setItem('crypt_cls', joinCls);
   $('err').textContent = '';
@@ -555,7 +615,7 @@ function openSocket(rejoin) {
   if (ws) { try { ws.close(); } catch { /* already closed */ } }
   const s = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host); ws = s;
   // a rejoin keeps your class (the server hands your progress back for the same token); a first join sends what you picked
-  s.onopen = () => { if (my === sockGen) s.send(JSON.stringify({ t: 'join', name: joinName, cls: rejoin && myCls != null ? myCls : joinCls, tok: TOK, pw: PW })); };
+  s.onopen = () => { if (my === sockGen) s.send(JSON.stringify({ t: 'join', name: joinName, cls: rejoin && myCls != null ? myCls : joinCls, tok: TOK, pw: PW, room: joinRoom, create: 1, cf: cfOn ? 1 : 0 })); };
   s.onerror = () => { if (my === sockGen && !joined && !reconnecting) $('err').textContent = 'Could not connect to the server.'; };
   s.onclose = () => { if (my === sockGen) onSockClose(); };
   s.onmessage = (e) => { if (my === sockGen) onMsg(JSON.parse(e.data)); };
@@ -595,7 +655,12 @@ $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); })
 function onMsg(m) {
   if (m.t === 'full') {
     if (reconnecting) { try { ws.close(); } catch { /* ignore */ } return; } // a place may free up: keep trying
-    $('err').textContent = 'The party is full (8 players).'; try { ws.close(); } catch { /* ignore */ } return;
+    $('err').textContent = 'That room is full (8 players). Pick another room or open a new one.'; try { ws.close(); } catch { /* ignore */ } return;
+  }
+  if (m.t === 'noroom') {
+    if (reconnecting) { try { ws.close(); } catch { /* ignore */ } return; } // the room cap may free up: keep trying
+    $('err').textContent = m.why === 'max' ? `All ${m.max || roomMax} rooms are in use. Join one of the open rooms instead.` : m.why === 'name' ? 'Room names need at least one letter or digit.' : m.why === 'censor' ? 'That room name is not allowed on this server.' : 'That room has closed.';
+    try { ws.close(); } catch { /* ignore */ } pollParty(); return;
   }
   if (m.t === 'badpw') {
     reconnecting = false; $('reconn').style.display = 'none';
@@ -615,9 +680,11 @@ function onMsg(m) {
   if (m.t === 'init') {
     if (reconnecting) { reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; } $('reconn').style.display = 'none'; bannerText = 'Reconnected'; bannerUntil = performance.now() + 2500; }
     players.clear(); enemies.clear(); voteV = []; voteNeed = 0;
-    myId = m.id; kickD = m.kd | 0; idleL = []; kickV = null; FF = m.ff; if (TOUCH) touchFirstRun(); { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; SHR_CAT = m.shr || []; POT_MAX = m.pmax || 2; shrRows = []; shrBank = 0; myPots = 0; closeShrine(); CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
+    myId = m.id; if (m.room) { joinRoom = m.room; myRid = m.rid || 'main'; $('roomName').value = m.room; document.title = 'Crypt — ' + m.room; try { history.replaceState(null, '', myRid === 'main' ? location.pathname : '?room=' + encodeURIComponent(myRid)); } catch { /* ignore */ } }
+    kickD = m.kd | 0; idleL = []; kickV = null; FF = m.ff; if (TOUCH) touchFirstRun(); { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; SHR_CAT = m.shr || []; POT_MAX = m.pmax || 2; shrRows = []; shrBank = 0; myPots = 0; closeShrine(); CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
     // if the host opened the game via localhost, friends need the network address instead
-    INVITE = /^(localhost|127\.|\[?::1)/.test(location.hostname) ? ((m.urls && m.urls[0]) || location.origin) : location.origin;
+    INVITE = (/^(localhost|127\.|\[?::1)/.test(location.hostname) ? ((m.urls && m.urls[0]) || location.origin) : location.origin) + (myRid === 'main' ? '' : '/?room=' + encodeURIComponent(myRid));
+    $('invite').textContent = '🔗 Copy invite link' + (myRid === 'main' ? '' : ' · ' + joinRoom);
     $('invite').style.display = 'block'; joined = true; $('lobby').style.display = 'none'; renderEndRun();
     $('help').style.display = '';
   } else if (m.t === 'floor') {
@@ -694,7 +761,8 @@ function onMsg(m) {
     eshots = m.eb || []; eshotsT = performance.now(); tele = m.tg || []; // tele: boss ground attacks [x, y, r, progress, colour] and rush lanes [x, y, 0, progress, colour, angle, length, width]
     for (const id of [...enemies.keys()]) if (!eids.has(id)) enemies.delete(id);
     pzSt = new Map(); for (const [id, st, pr, mk2] of m.pz || []) pzSt.set(id, [st, pr, mk2]);
-    loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || [];
+    loot = m.l.filter((l) => !(l[0] === 3 && l[4] && !l[4].includes(myId))); arrows = m.ar || []; // a relic pedestal is only drawn for the players who can still take a copy
+    arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || [];
     stairs = { x: m.st[0], y: m.st[1], open: !!m.st[2] };
     shopState = m.sk || 0;
     level = m.lv; xp = m.xp; xpn = m.xn; phase = m.ph; phaseMsg = m.pm;
@@ -776,6 +844,7 @@ function onEvent(e) {
 }
 let relicHide = 0, relicSig = '';
 function showRelic(e) {
+  if (e.pid !== myId) { const q = players.get(e.pid); if (q) fx.push({ type: 'ring', x: q.x, y: q.y, r: 50, col: e.col, life: .7, max: .7 }); return; } // everyone gets their own copy: the big popup is only for yours (the feed tells you about the others)
   const el = $('relicpop'); clearTimeout(relicHide);
   el.innerHTML = ''; el.style.color = e.col;
   for (const [cls, txt] of [['rk', e.pid === myId ? 'You found a relic' : `${e.name} found a relic`], ['rn', e.rn], ['rd', e.rd]]) {
@@ -839,7 +908,12 @@ function openChat() {
 function closeChat() { chatIn.style.display = 'none'; chatIn.blur(); }
 chatIn.addEventListener('keydown', (e) => {
   e.stopPropagation();
-  if (e.key === 'Enter') { const t = chatIn.value.trim(); if (t && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'chat', text: t })); closeChat(); }
+  if (e.key === 'Enter') {
+    const t = chatIn.value.trim();
+    if (/^\/(clean|censor)$/i.test(t)) { if (cfAvail && !cfLocked) setCf(!cfOn, true); else showChat({ sys: 1, text: cfLocked ? 'Bad language is always filtered on this server.' : 'The word filter is not available on this server.' }); }
+    else if (t && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'chat', text: t }));
+    closeChat();
+  }
   else if (e.key === 'Escape') closeChat();
 });
 chatIn.addEventListener('keyup', (e) => e.stopPropagation());
@@ -1080,7 +1154,7 @@ function toggleShop() { // F: the shopkeeper's stall or a Stone Shrine, whicheve
 // ---------- gifting: T lists the friends beside you; potions, bombs and gold go straight into their pockets ----------
 const GIVE_NEAR = 90; // the server allows 96
 let giveOpen = false, giveSig = '', giveT = 0;
-const giveSend = (to, what, n) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'give', to, what, n })); };
+const giveSend = (to, what, n, id) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'give', to, what, n, id })); };
 function toggleGive() {
   if (giveOpen) { closeGive(); return; }
   const me = players.get(myId); if (phase || !me || me.state !== 0) return;
@@ -1095,9 +1169,10 @@ function renderGive() {
   for (const [id, p] of players) {
     if (id === myId || p.state === 2) continue;
     const r = roster.find((x) => x[0] === id) || [];
-    rows.push({ id, name: r[1] || '?', cls: p.cls, hp: Math.round(p.hp), mh: Math.round(p.mh), down: p.state === 1, pots: r[9] | 0, near: Math.hypot(p.x - me.x, p.y - me.y) <= GIVE_NEAR });
+    rows.push({ id, name: r[1] || '?', cls: p.cls, hp: Math.round(p.hp), mh: Math.round(p.mh), down: p.state === 1, pots: r[9] | 0, rel: r[8] || [], near: Math.hypot(p.x - me.x, p.y - me.y) <= GIVE_NEAR });
   }
-  const sig = JSON.stringify([rows, myPots, me.bombs | 0, myGold]);
+  const mineR = roster.find((x) => x[0] === myId), myRel = (mineR && mineR[8]) || [];
+  const sig = JSON.stringify([rows, myPots, me.bombs | 0, myGold, myRel]);
   if (sig === giveSig) return; // rebuilding every tick would eat clicks
   giveSig = sig; el.textContent = '';
   const mkEl = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -1113,7 +1188,17 @@ function renderGive() {
     add(r.down ? '🧪 Revive!' : '🧪 Potion', r.down ? 'A potion revives a downed friend at half health' : `Give a potion (${r.pots}/${POT_MAX} carried)`, r.near && myPots > 0 && (r.down || r.pots < POT_MAX), () => giveSend(r.id, 'potion', 1), r.down ? 'rv' : '');
     add('💣 Bomb', 'Give a bomb', r.near && (me.bombs | 0) > 0, () => giveSend(r.id, 'bomb', 1));
     for (const n of [25, 100]) add('💰 ' + n, `Give ${n} gold`, r.near && myGold >= n, () => giveSend(r.id, 'gold', n));
-    box.appendChild(bar); el.appendChild(box);
+    box.appendChild(bar);
+    const mine = myRel.filter((id) => RELIC_DEF[id]);
+    if (mine.length) { // relics move to the friend: you lose it, they gain it (they cannot hold two)
+      const rb = mkEl('div', 'gr'); rb.appendChild(mkEl('span', '', 'Hand over a relic'));
+      for (const id of mine) {
+        const R = RELIC_DEF[id], has = r.rel.includes(id), bt = mkEl('button', '', R.n); bt.style.setProperty('--c', R.c);
+        bt.title = has ? `${r.name} already has ${R.n}` : `Give ${R.n}: ${R.d}`; bt.disabled = !(r.near && !r.down && !has); bt.onclick = () => giveSend(r.id, 'relic', 1, id); rb.appendChild(bt);
+      }
+      box.appendChild(rb);
+    }
+    el.appendChild(box);
   }
   el.appendChild(mkEl('div', 'gf', 'Stand close to them to give. T or Esc closes this.'));
 }
@@ -1202,12 +1287,12 @@ function renderShop() {
   }
   { // pick a fight: the only way to get the shopkeeper's stash on purpose
     const h3 = document.createElement('div'); h3.className = 'sh-h'; h3.style.marginTop = '8px';
-    const t3 = document.createElement('b'); t3.textContent = 'His stash'; const s3 = document.createElement('span'); s3.textContent = shopStash.length ? 'only he has these' : 'already claimed'; h3.append(t3, s3); el.appendChild(h3);
+    const t3 = document.createElement('b'); t3.textContent = 'His stash'; const s3 = document.createElement('span'); s3.textContent = shopStash.length ? 'only he has these' : 'everyone has them'; h3.append(t3, s3); el.appendChild(h3);
     const d = document.createElement('div'); d.className = 'si';
     const ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = '⚔️';
     const info = document.createElement('div'); const b = document.createElement('b'); b.textContent = 'Pick a fight'; info.appendChild(b);
     const sm = document.createElement('small');
-    sm.textContent = shopStash.length ? `He guards ${shopStash.map((id) => (RELIC_DEF[id] || { n: id }).n).join(' and ')}: no one else drops them. He hits hard and has backup, so bring the whole party.` : 'Both of his rare relics are already taken. Fighting him now only gets you his loot.';
+    sm.textContent = shopStash.length ? `He guards ${shopStash.map((id) => (RELIC_DEF[id] || { n: id }).n).join(' and ')}: no one else drops them. He hits hard and has backup, so bring the whole party.` : 'Everyone in the party already has both of his rare relics. Fighting him now only gets you his loot.';
     info.appendChild(sm);
     const side = document.createElement('div'); const btn = document.createElement('button'); const armed = performance.now() < shopFightArm;
     btn.textContent = armed ? 'Sure?' : 'Fight'; btn.style.background = armed ? '#b03030' : '';
@@ -1486,6 +1571,7 @@ if (TOUCH) {
     ['🎯', () => 'Auto-aim', () => (T.auto ? 'on' : 'off'), () => { T.auto = !T.auto; try { localStorage.setItem('crypt_auto', T.auto ? '1' : '0'); } catch { /* */ } renderMenu(); }],
     ['↔️', () => 'Swap sides', () => (document.body.classList.contains('lefty') ? 'left-handed' : 'right-handed'), () => { const on = !document.body.classList.contains('lefty'); document.body.classList.toggle('lefty', on); try { localStorage.setItem('crypt_lefty', on ? '1' : '0'); } catch { /* */ } placeIdleBase(); renderMenu(); }],
     ['⛶', () => 'Fullscreen', () => (document.fullscreenElement ? 'on' : ''), () => { const d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().catch(() => toast('Fullscreen is not allowed here.')); else toast('This browser has no fullscreen. On iPhone, use Share > Add to Home Screen.'); closeMenu(); }],
+    ['🤐', () => 'Hide bad language', () => (cfLocked ? 'always on' : cfAvail ? (cfOn ? 'on' : 'off') : 'not available'), () => { if (cfAvail && !cfLocked) setCf(!cfOn); renderMenu(); }],
     ['❔', () => 'Help', () => '', () => { closeMenu(); $('thelp').style.display = 'block'; }],
   ];
   function renderMenu() {
