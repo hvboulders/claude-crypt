@@ -2128,6 +2128,7 @@ function checkEndVotes() { // a majority of the party must agree; leavers' votes
 // With no network or no tags, package.json's version is used. Public repos need no token (GitHub allows 60 anonymous requests an hour; this makes about one an hour).
 const GH_REPO = String(process.env.GITHUB_REPO || '').trim() || ((/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(REPO_URL) || [])[1] || ''), GH_API = String(process.env.GITHUB_API || 'https://api.github.com').replace(/\/+$/, '');
 const VERSION_LOOKUP = !/^(off|0|false|no)$/i.test(process.env.VERSION_LOOKUP || '') && !!GH_REPO, VERSION_FALLBACK = VERSION;
+let VERSION_SRC = VERSION_LOOKUP ? 'pending' : 'package.json', VERSION_ERR = ''; // shown on /healthz so a failed tag lookup can be diagnosed without the Render logs
 const semverOf = (t) => { const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(t)); return m ? [+m[1], +m[2], +m[3]] : null; };
 const semverCmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 function pickVersion(tags, commit) { // tags: [{name, commit:{sha}}]; returns a version string or ''
@@ -2137,6 +2138,7 @@ function pickVersion(tags, commit) { // tags: [{name, commit:{sha}}]; returns a 
   if (hit) return hit.v.join('.');
   return ok[0].v.join('.') + (commit ? '+' : '');
 }
+const r403 = (e) => /HTTP 403|HTTP 429/.test(String(e && e.message));
 async function refreshVersion() {
   let again = 600000; // retry in ten minutes after a failure or an untagged commit
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
@@ -2145,8 +2147,9 @@ async function refreshVersion() {
     const r = await fetch(`${GH_API}/repos/${GH_REPO}/tags?per_page=100`, { headers: h, signal: ctl.signal });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const v = pickVersion(await r.json(), String(process.env.RENDER_GIT_COMMIT || '').trim());
-    if (v) { if (v !== VERSION) console.log(`version: ${v} (from the ${GH_REPO} tags)`); VERSION = v; if (!v.endsWith('+')) again = 3600000; }
-  } catch (e) { console.log(`version: could not read the GitHub tags (${e.message}); showing ${VERSION}`); }
+    if (v) { if (v !== VERSION) console.log(`version: ${v} (from the ${GH_REPO} tags)`); VERSION = v; VERSION_SRC = 'tags'; VERSION_ERR = ''; if (!v.endsWith('+')) again = 3600000; }
+    else { VERSION_SRC = 'package.json'; VERSION_ERR = 'no tags like v1.2.3 found in ' + GH_REPO; console.log('version: ' + VERSION_ERR + `; showing ${VERSION}`); }
+  } catch (e) { VERSION_SRC = 'package.json'; VERSION_ERR = (e.name === 'AbortError' ? 'timed out' : e.message) + (r403(e) ? ' (GitHub rate limit? set GITHUB_TOKEN)' : ''); console.log(`version: could not read the GitHub tags (${VERSION_ERR}); showing ${VERSION}`); }
   finally { clearTimeout(to); }
   setTimeout(refreshVersion, again).unref();
 }
@@ -2807,7 +2810,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, h); res.end(req.method === 'HEAD' ? undefined : gz ? pg.gz : pg.raw);
   } else if (url === '/healthz') { // for the host's health check
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ ok: true, v: VERSION, up: Math.round(process.uptime()), players: [...lobbies.values()].reduce((a, l) => a + l.players.size, 0), rooms: lobbies.size, floor: lobbies.get('main').game.depth, lb: LB_ON ? (lb.lastErr ? 'error' : 'ok') : 'off' }));
+    res.end(JSON.stringify({ ok: true, v: VERSION, vs: VERSION_SRC, ve: VERSION_ERR, up: Math.round(process.uptime()), players: [...lobbies.values()].reduce((a, l) => a + l.players.size, 0), rooms: lobbies.size, floor: lobbies.get('main').game.depth, lb: LB_ON ? (lb.lastErr ? 'error' : 'ok') : 'off' }));
   } else if (url === '/leaderboard') {
     const h = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
     if (!LB_ON) { res.writeHead(200, h); res.end('{"enabled":false}'); return; }

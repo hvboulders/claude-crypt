@@ -13,9 +13,21 @@ services:
         value: "120"
       - key: AFK_MINUTES        # a party that does nothing for this long is sent back to the lobby
         value: "8"
+      - key: MAX_ROOMS          # most separate rooms (parties) open at once, including Main. Each busy room costs CPU; the free plan is small
+        value: "3"
+      - key: ROOM_IDLE_MINUTES  # an empty room (other than Main) closes after this long
+        value: "5"
+      - key: CENSOR             # on = filter bad language for everyone (names, room names, chat). Needs censor.js in the repo. off = players choose for themselves in the lobby
+        value: "off"
+      - key: MODIFIERS          # on = floors from 2 can roll a twist (Swarm, Gloom, Fury...). off = plain floors
+        value: "on"
+      - key: BIOMES             # on = every 3 floors the dungeon changes (Crypt, Mire, Forge, Ossuary) with its own monsters and hazards. off = plain floors
+        value: "on"
       - key: UPSTASH_REDIS_REST_URL     # the all-time leaderboard (see LEADERBOARD.md). Paste the value in the Render dashboard, never here.
         sync: false
       - key: UPSTASH_REDIS_REST_TOKEN   # secret: dashboard only
         sync: false
+      # - key: GITHUB_TOKEN     # optional: only if /healthz shows "vs":"package.json" with a 403 (GitHub rate-limits Render's shared IPs). A fine-grained token with NO permissions is enough for a public repo.
+      #   sync: false
       # - key: ROOM_PASSWORD    # uncomment (or set it in the dashboard) to keep strangers out
       #   sync: false
