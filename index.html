@@ -25,6 +25,12 @@
   #top { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); text-align: center; background: rgba(10,12,20,.72); padding: 6px 16px; border-radius: 8px; font-size: 13px; min-width: 200px; }
   #top b { font-size: 15px; }
   #xpbar { height: 5px; background: #2a2d3e; border-radius: 3px; margin-top: 4px; overflow: hidden; }
+  #mods { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 6px; }
+  #mods:empty { display: none; }
+  body.hasmods #invite { top: 90px; }
+  body.hasmods #endrun { top: 120px; }
+  #mods span { font-size: 11px; line-height: 1.5; padding: 0 8px; border-radius: 9px; border: 1px solid var(--c, #888); color: var(--c, #ccc); cursor: help; white-space: nowrap; }
+  body.touch #mods span { font-size: 10px; padding: 0 6px; }
   #xpbar i { display: block; height: 100%; background: #b388ff; width: 0; }
   #mm { cursor: zoom-in; }
   #mm.big { right: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 9; opacity: 1; border-color: #7a86b8; image-rendering: pixelated; cursor: zoom-out; }
@@ -284,7 +290,7 @@
   #lb .box { background: #161a2b; border: 1px solid #3a4160; border-radius: 14px; padding: 20px 22px; width: 640px; max-width: 96vw; margin: auto; box-sizing: border-box; text-align: center; }
   #lb h2 { margin: 0 0 10px; letter-spacing: .12em; }
   #lb .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-  #lb .tabs button { flex: 1; padding: 9px; border: 1px solid #3a4160; border-radius: 8px; background: #10142a; color: #cfd6ff; font-weight: 700; cursor: pointer; }
+  #lb .tabs button { flex: 1; padding: 9px 4px; border: 1px solid #3a4160; border-radius: 8px; background: #10142a; color: #cfd6ff; font-weight: 700; cursor: pointer; }
   #lb .tabs button.on { background: #ffd34d; color: #111; border-color: #ffd34d; }
   #lb table { width: 100%; border-collapse: collapse; font-size: 13px; }
   #lb th { font-weight: 600; opacity: .6; font-size: 11px; text-align: right; padding: 3px 6px; }
@@ -305,7 +311,7 @@
 <canvas id="mm" title="Click to expand the map (M)"></canvas>
 <div id="mmveil"></div><div id="mmcap">Click the map, press M or Esc to close. Gold dot: stairs · $: shop</div>
 <div id="party"></div>
-<div id="top"><b id="floor">Floor 1</b> · Party Lv <span id="lv">1</span> · 💰 <span id="gold">0</span><div id="xpbar"><i id="xpfill"></i></div></div>
+<div id="top"><b id="floor">Floor 1</b> · Party Lv <span id="lv">1</span> · 💰 <span id="gold">0</span><div id="xpbar"><i id="xpfill"></i></div><div id="mods"></div></div>
 <div id="feedwrap"><input id="chatin" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Say something... (Enter to send, Esc to cancel)"><div id="feed"></div></div>
 <div id="wheel"><div class="ring"></div><div class="hub" id="wheelhub"></div></div>
 <div id="center"></div>
@@ -360,7 +366,7 @@
 
 <div id="lb"><div class="box">
   <h2>🏆 LEADERBOARD</h2>
-  <div class="tabs"><button id="lbT0" type="button" class="on">Deepest runs</button><button id="lbT1" type="button">Top heroes</button></div>
+  <div class="tabs"><button id="lbT0" type="button" class="on">Deepest runs</button><button id="lbT2" type="button">Speed run</button><button id="lbT1" type="button">Top heroes</button></div>
   <div id="lbBody"></div>
   <button id="lbClose" type="button">Close</button>
 </div></div>
@@ -386,7 +392,7 @@
 </div></div>
 
 <script>
-const TILE = 32, VIS_T = 8;
+const TILE = 32; let VIS_T = 8; // VIS_T: how far you see, in tiles (a floor modifier can shrink it)
 const CLS = [
   { n: 'Warrior', col: '#ff6b5a', d: 'Tough front-liner. Wide sword sweeps. Ability: Whirlwind — a big spin that hits everything around you. Secondary (Q): Shield Bash — a short, heavy shove with huge knockback and little damage.', w: [22, 5, '#cfd3e6'] },
   { n: 'Rogue', col: '#7ddc6f', d: 'Fast and fragile. Rapid dagger stabs, crits. Ability: Shadowstep — a dash that dodges attacks, then rolls Stealth: pass and you vanish (a hidden Rogue hits for triple damage, and awake monsters lose track of you beyond 3 tiles). Secondary (Q): Dagger Toss — a thrown dagger with an archer\'s reach (it can crit, and out of stealth it is a sneak attack).', w: [15, 3, '#e8f5e0'] },
@@ -415,6 +421,7 @@ let ET = [], RELIC_DEF = {}, RELIC_ORDER = [];
 let W = 0, H = 0, grid = null, seen = null, vis = null;
 const players = new Map(), enemies = new Map();
 let loot = [], stairs = null, stairsSeen = false, arrows = [], arrowsT = 0, eshots = [], eshotsT = 0;
+let biome = null, hazards = [], hzState = new Map(); // biome: [id, name, palette, tagline]; hazards: [kind 0 mire / 1 vent, x, y, r]; hzState: vent index -> [stage, progress]
 let flasks = [], pools = [], bombs = [], bombsT = 0, crack = new Set(), shake = 0, mmSec = null;
 const BOMB_R = 77; // mirrors the server
 const POOL_R = 52; // the Lancer molotov's fire pool (mirrors the server)
@@ -480,25 +487,25 @@ async function lbLoad() { // the server caches the boards for a minute, so askin
 const lbDate = (at) => at ? new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
 function lbRender(msg) {
   const body = $('lbBody'); body.textContent = '';
-  $('lbT0').classList.toggle('on', lbTab === 0); $('lbT1').classList.toggle('on', lbTab === 1);
+  $('lbT0').classList.toggle('on', lbTab === 0); $('lbT1').classList.toggle('on', lbTab === 1); $('lbT2').classList.toggle('on', lbTab === 2);
   const say = (t) => { const d = document.createElement('div'); d.className = 'empty'; d.textContent = t; body.appendChild(d); };
   if (msg) return say(msg);
   if (!lbData) return say('Loading…');
-  const rows = lbTab === 0 ? lbData.runs : lbData.heroes;
+  const rows = lbTab === 0 ? lbData.runs : lbTab === 2 ? lbData.speed || [] : lbData.heroes, party = lbTab !== 1; // tabs 0 and 2 list parties, tab 1 single heroes
   if (!rows.length) return say(`Nothing here yet. Reach floor ${lbData.min || 2} to get on the board.`);
   const tb = document.createElement('table');
   const hr = document.createElement('tr');
-  (lbTab === 0 ? [['#', 'l'], ['Party', 'l'], ['Floor', ''], ['Kills', ''], ['Time', ''], ['Date', '']] : [['#', 'l'], ['Hero', 'l'], ['Kills', ''], ['Floor', ''], ['Date', '']]).forEach(([h, c]) => { const th = document.createElement('th'); th.textContent = h; if (c) th.className = c; hr.appendChild(th); });
+  (lbTab === 2 ? [['#', 'l'], ['Party', 'l'], ['Floor', ''], ['Time', ''], ['Kills', ''], ['Date', '']] : lbTab === 0 ? [['#', 'l'], ['Party', 'l'], ['Floor', ''], ['Kills', ''], ['Time', ''], ['Date', '']] : [['#', 'l'], ['Hero', 'l'], ['Kills', ''], ['Floor', ''], ['Date', '']]).forEach(([h, c]) => { const th = document.createElement('th'); th.textContent = h; if (c) th.className = c; hr.appendChild(th); });
   tb.appendChild(hr);
   rows.forEach((r, n) => {
     const tr = document.createElement('tr');
-    if (lbMe && (lbTab === 0 ? r.i === lbMe : String(r.i).startsWith(lbMe + '.'))) tr.className = 'me';
+    if (lbMe && (party ? r.i === lbMe : String(r.i).startsWith(lbMe + '.'))) tr.className = 'me';
     const cell = (v, c) => { const td = document.createElement('td'); if (c) td.className = c; if (v instanceof Node) td.appendChild(v); else td.textContent = v; tr.appendChild(td); return td; };
     cell(n + 1, 'rk');
-    if (lbTab === 0) {
+    if (party) {
       const box = document.createElement('span');
       (r.t || []).forEach(([nm, c], k) => { if (k) box.appendChild(document.createTextNode(', ')); const sp = document.createElement('span'); sp.textContent = nm; sp.style.color = (CLS[c] || CLS[0]).col; box.appendChild(sp); });
-      cell(box, 'l'); cell(r.d); cell(r.k); cell(fmtDur(r.s)); cell(lbDate(r.at));
+      cell(box, 'l'); cell(r.d); if (lbTab === 2) { cell(fmtDur(r.s)); cell(r.k); } else { cell(r.k); cell(fmtDur(r.s)); } cell(lbDate(r.at));
     } else {
       const c = CLS[r.c] || CLS[0], box = document.createElement('span'); box.textContent = r.n; box.style.color = c.col;
       const sm = document.createElement('small'); sm.textContent = ' ' + c.n; sm.style.opacity = '.6'; box.appendChild(sm);
@@ -507,7 +514,7 @@ function lbRender(msg) {
     tb.appendChild(tr);
   });
   body.appendChild(tb);
-  const nt = document.createElement('div'); nt.className = 'note'; nt.textContent = lbTab === 0 ? 'Ranked by floor reached, then kills. Runs are recorded when a run ends or the party leaves.' : 'Ranked by kills in a single run.'; body.appendChild(nt);
+  const nt = document.createElement('div'); nt.className = 'note'; nt.textContent = lbTab === 0 ? 'Ranked by floor reached, then kills. Runs are recorded when a run ends or the party leaves.' : lbTab === 2 ? 'Ranked by floor reached, then the fastest time. The clock runs from the start of the run to its end, resting included.' : 'Ranked by kills in a single run.'; body.appendChild(nt);
 }
 async function lbOpen(me) {
   if (typeof me === 'string') lbMe = me;
@@ -521,6 +528,7 @@ $('reLb').addEventListener('click', () => { lbTab = 0; lbOpen(); });
 $('lbClose').addEventListener('click', lbClose);
 $('lbT0').addEventListener('click', () => { lbTab = 0; lbRender(); });
 $('lbT1').addEventListener('click', () => { lbTab = 1; lbRender(); });
+$('lbT2').addEventListener('click', () => { lbTab = 2; lbRender(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('lb').style.display === 'flex') { lbClose(); e.preventDefault(); } });
 async function lbRank(rid, tries) { // after a run ends the server writes to Redis in the background: look a few times for it
   const out = $('reRank');
@@ -529,7 +537,7 @@ async function lbRank(rid, tries) { // after a run ends the server writes to Red
     if (!runEnded || lbMe !== rid) return;
     try {
       const j = await lbLoad(), i = j.runs.findIndex((r) => r.i === rid);
-      if (i >= 0) { out.textContent = `🏆 Your run is #${i + 1} on the all-time leaderboard`; return; }
+      if (i >= 0) { const si = (j.speed || []).findIndex((r) => r.i === rid); out.textContent = `🏆 Your run is #${i + 1} on the all-time leaderboard` + (si >= 0 ? ` and #${si + 1} on the speed board` : ''); return; }
     } catch { /* try again */ }
   }
   if (runEnded && lbMe === rid) out.textContent = 'Your run is not in the top 50 (yet).';
@@ -693,14 +701,17 @@ function onMsg(m) {
     seen = new Uint8Array(W * H); vis = new Uint8Array(W * H);
     sizeMinimap();
     crack = new Set(); for (const [cx, cy] of m.cr || []) crack.add(cy * W + cx);
-    buildTorches(); resetRender();
+    VIS_T = 8 * (m.vs || 1); modList = m.md || []; biome = m.bm || null; hazards = m.hz || []; hzState = new Map();
+    buildTorches(); resetRender(); renderMods();
     shopPos = m.sh; closeShop(); closeShrine(); closeChecks(); shopState = 0;
     shrines = []; for (let i = 0; i < W * H; i++) if (grid[i] === 4) shrines.push([((i % W) + .5) * TILE, (((i / W) | 0) + .5) * TILE]);
     pings = new Set(); for (const [px, py] of m.pg || []) pings.add(py * W + px);
     puzDefs = m.pz || []; pzSt = new Map(); pzHint = new Set(); closeGive();
     enemies.clear(); loot = []; arrows = []; eshots = []; tele = []; bombs = []; stairsSeen = false; fx = []; floaters = [];
     pins = []; pinBorn.clear(); pinsSynced = false;
-    bannerText = `Floor ${depth}`; bannerUntil = performance.now() + 2500;
+    bannerText = `Floor ${depth}${biome ? ' · ' + biome[1] : ''}${modList.length ? ' · ' + modList.map((q) => q[1]).join(' + ') : ''}`; bannerUntil = performance.now() + (modList.length || (biome && (depth - 1) % 3 === 0) ? 4000 : 2500);
+    if (biome && (depth - 1) % 3 === 0 && biome[3]) { const d = document.createElement('div'); d.className = 'fm'; d.style.borderLeft = '3px solid ' + rgb(PALS[biome[2]].wl, 1.6); d.textContent = `${biome[1]}: ${biome[3]}`; addFeed(d, 9000); } // the first floor of each biome explains it
+    for (const q of modList) { const d = document.createElement('div'); d.className = 'fm'; d.style.borderLeft = '3px solid ' + q[3]; d.textContent = `${q[1]}: ${q[2]}`; addFeed(d, 9000); }
   } else if (m.t === 'chat') {
     showChat(m);
   } else if (m.t === 'pins') {
@@ -761,8 +772,7 @@ function onMsg(m) {
     eshots = m.eb || []; eshotsT = performance.now(); tele = m.tg || []; // tele: boss ground attacks [x, y, r, progress, colour] and rush lanes [x, y, 0, progress, colour, angle, length, width]
     for (const id of [...enemies.keys()]) if (!eids.has(id)) enemies.delete(id);
     pzSt = new Map(); for (const [id, st, pr, mk2] of m.pz || []) pzSt.set(id, [st, pr, mk2]);
-    loot = m.l.filter((l) => !(l[0] === 3 && l[4] && !l[4].includes(myId))); arrows = m.ar || []; // a relic pedestal is only drawn for the players who can still take a copy
-    arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || [];
+    loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || []; hzState = new Map(); for (const [i, st, pr] of m.hs || []) hzState.set(i, [st, pr]);
     stairs = { x: m.st[0], y: m.st[1], open: !!m.st[2] };
     shopState = m.sk || 0;
     level = m.lv; xp = m.xp; xpn = m.xn; phase = m.ph; phaseMsg = m.pm;
@@ -844,7 +854,6 @@ function onEvent(e) {
 }
 let relicHide = 0, relicSig = '';
 function showRelic(e) {
-  if (e.pid !== myId) { const q = players.get(e.pid); if (q) fx.push({ type: 'ring', x: q.x, y: q.y, r: 50, col: e.col, life: .7, max: .7 }); return; } // everyone gets their own copy: the big popup is only for yours (the feed tells you about the others)
   const el = $('relicpop'); clearTimeout(relicHide);
   el.innerHTML = ''; el.style.color = e.col;
   for (const [cls, txt] of [['rk', e.pid === myId ? 'You found a relic' : `${e.name} found a relic`], ['rn', e.rn], ['rd', e.rd]]) {
@@ -853,6 +862,11 @@ function showRelic(e) {
   el.style.display = 'block'; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
   relicHide = setTimeout(() => { el.style.display = 'none'; }, 4200);
   fx.push({ type: 'ring', x: (players.get(e.pid) || {}).x || 0, y: (players.get(e.pid) || {}).y || 0, r: 60, col: e.col, life: .8, max: .8 });
+}
+let modList = [];
+function renderMods() { // the floor's modifiers, as chips under the floor title (hover for what they do)
+  const el = $('mods'); el.innerHTML = ''; document.body.classList.toggle('hasmods', modList.length > 0);
+  for (const [id, n, d, c] of modList) { const sp = document.createElement('span'); sp.textContent = n; sp.title = d; sp.style.setProperty('--c', c); el.appendChild(sp); }
 }
 function renderRelics() { // my relics, from the roster
   const mine = roster.find((x) => x[0] === myId), list = (mine && mine[8]) || [], sig = list.join(',');
@@ -1190,7 +1204,7 @@ function renderGive() {
     for (const n of [25, 100]) add('💰 ' + n, `Give ${n} gold`, r.near && myGold >= n, () => giveSend(r.id, 'gold', n));
     box.appendChild(bar);
     const mine = myRel.filter((id) => RELIC_DEF[id]);
-    if (mine.length) { // relics move to the friend: you lose it, they gain it (they cannot hold two)
+    if (mine.length) { // the relic moves to the friend: you lose it, they gain it
       const rb = mkEl('div', 'gr'); rb.appendChild(mkEl('span', '', 'Hand over a relic'));
       for (const id of mine) {
         const R = RELIC_DEF[id], has = r.rel.includes(id), bt = mkEl('button', '', R.n); bt.style.setProperty('--c', R.c);
@@ -1287,12 +1301,12 @@ function renderShop() {
   }
   { // pick a fight: the only way to get the shopkeeper's stash on purpose
     const h3 = document.createElement('div'); h3.className = 'sh-h'; h3.style.marginTop = '8px';
-    const t3 = document.createElement('b'); t3.textContent = 'His stash'; const s3 = document.createElement('span'); s3.textContent = shopStash.length ? 'only he has these' : 'everyone has them'; h3.append(t3, s3); el.appendChild(h3);
+    const t3 = document.createElement('b'); t3.textContent = 'His stash'; const s3 = document.createElement('span'); s3.textContent = shopStash.length ? 'only he has these' : 'already claimed'; h3.append(t3, s3); el.appendChild(h3);
     const d = document.createElement('div'); d.className = 'si';
     const ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = '⚔️';
     const info = document.createElement('div'); const b = document.createElement('b'); b.textContent = 'Pick a fight'; info.appendChild(b);
     const sm = document.createElement('small');
-    sm.textContent = shopStash.length ? `He guards ${shopStash.map((id) => (RELIC_DEF[id] || { n: id }).n).join(' and ')}: no one else drops them. He hits hard and has backup, so bring the whole party.` : 'Everyone in the party already has both of his rare relics. Fighting him now only gets you his loot.';
+    sm.textContent = shopStash.length ? `He guards ${shopStash.map((id) => (RELIC_DEF[id] || { n: id }).n).join(' and ')}: no one else drops them. He hits hard and has backup, so bring the whole party.` : 'Both of his rare relics are already taken. Fighting him now only gets you his loot.';
     info.appendChild(sm);
     const side = document.createElement('div'); const btn = document.createElement('button'); const armed = performance.now() < shopFightArm;
     btn.textContent = armed ? 'Sure?' : 'Fight'; btn.style.background = armed ? '#b03030' : '';
@@ -1644,9 +1658,9 @@ const fogCache = new Map(); // player id -> { key, tiles[] }
 let fogDirty = true, fogFrame = 0;
 const newSeen = [];
 function visibleTilesFrom(px, py) {
-  const out = [], t0x = Math.floor(px / TILE), t0y = Math.floor(py / TILE);
-  for (let ty = t0y - VIS_T - 1; ty <= t0y + VIS_T + 1; ty++) {
-    for (let tx = t0x - VIS_T - 1; tx <= t0x + VIS_T + 1; tx++) {
+  const out = [], t0x = Math.floor(px / TILE), t0y = Math.floor(py / TILE), R = Math.ceil(VIS_T) + 1; // (VIS_T can be fractional on a Gloom floor)
+  for (let ty = t0y - R; ty <= t0y + R; ty++) {
+    for (let tx = t0x - R; tx <= t0x + R; tx++) {
       if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
       if (tileVisibleFrom(px, py, tx, ty)) out.push(ty * W + tx);
     }
@@ -1846,9 +1860,10 @@ function buildCrack(vi) { // a hairline crack drawn over a wall tile: the only h
 }
 
 function ensureAtlas() {
-  if (atlasDepth === depth) return;
-  atlasDepth = depth;
-  const P = PALS[(depth - 1) % PALS.length];
+  const key = depth * 10 + (biome ? biome[2] : 9);
+  if (atlasDepth === key) return;
+  atlasDepth = key;
+  const P = PALS[biome ? biome[2] : (depth - 1) % PALS.length];
   atlas = { f: [], wx: [], wi: [], rock: [], crack: [], shrine: null, gate: null };
   for (let i = 0; i < 10; i++) atlas.f.push(buildFloor(P, i));
   for (let i = 0; i < 4; i++) { atlas.wx.push(buildWall(P, i, true)); atlas.wi.push(buildWall(P, i, false)); }
@@ -2095,6 +2110,43 @@ function drawPuzzles(now) {
   ctx.restore();
 }
 const n2 = (st) => st[2] | 0;
+// hazards: the lasting look of a puddle or a vent (drawn under the fog and the lights) and the glow of a vent that is about to go off
+function hzSeen(h) { const i = Math.floor(h[2] / TILE) * W + Math.floor(h[1] / TILE); return seen && seen[i]; }
+function drawHazardsFloor(now) {
+  for (let i = 0; i < hazards.length; i++) {
+    const h = hazards[i]; if (!hzSeen(h)) continue; const [k, x, y, r] = h;
+    ctx.save(); ctx.translate(x, y);
+    if (k === 0) { // poison puddle: a murky green pool with bubbles
+      const g = ctx.createRadialGradient(0, 0, r * .15, 0, 0, r); g.addColorStop(0, 'rgba(96,190,70,.62)'); g.addColorStop(.7, 'rgba(60,130,46,.55)'); g.addColorStop(1, 'rgba(40,90,34,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.283); ctx.fill();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = '#a8e88a';
+      for (let j = 0; j < 6; j++) { const ph = (now / 1500 + j * .19 + x * .013) % 1, a = j * 2.1 + x, rd = r * .65 * ((j * .43) % 1); ctx.globalAlpha = (1 - ph) * .75; ctx.beginPath(); ctx.arc(Math.cos(a) * rd, Math.sin(a) * rd, 1.5 + ph * 4.5, 0, 6.283); ctx.stroke(); }
+    } else { // fire vent: an iron grate set in the floor, its slits glowing hotter as the burst nears
+      const [st, pr] = hzState.get(i) || [0, 0], heat = st === 0 ? .15 : st === 1 ? .3 + .7 * pr : 1;
+      ctx.fillStyle = '#17120f'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = '#4a4038'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 6.283); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,${90 + 110 * heat | 0},30,${.35 + .65 * heat})`; ctx.lineWidth = 2.5;
+      for (let j = -1; j <= 1; j++) { ctx.beginPath(); ctx.moveTo(-9, j * 6); ctx.lineTo(9, j * 6); ctx.stroke(); }
+      if (st === 1) { ctx.globalAlpha = .35 + .35 * Math.sin(now / 70); ctx.strokeStyle = '#ff6a3a'; ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.283); ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+}
+function drawHazardsGlow(now) { // after the fog, additive: only for vents the party can currently see
+  if (!hzState.size) return;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const [i, [st, pr]] of hzState) {
+    const h = hazards[i]; if (!h) continue; const [, x, y, r] = h;
+    if (st === 1) { ctx.globalAlpha = (.25 + .45 * pr) * (.8 + .2 * Math.sin(now / 60)); ctx.drawImage(lightSprite(46, '255,80,30'), x - r * 1.1, y - r * 1.1, r * 2.2, r * 2.2); }
+    else if (st === 2) {
+      ctx.globalAlpha = .9 * (1 - pr * .5); ctx.drawImage(lightSprite(46, '255,110,30'), x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5);
+      ctx.globalAlpha = .8 * (1 - pr * .4); ctx.drawImage(lightSprite(46, '255,225,140'), x - r * .6, y - r * .6, r * 1.2, r * 1.2);
+      ctx.globalAlpha = (1 - pr) * .9; ctx.fillStyle = '#ffb347';
+      for (let j = 0; j < 9; j++) { const a = j * .7 + i, rd = r * (.2 + .7 * ((j * .37 + pr) % 1)), h2 = 8 + 18 * ((j * .53) % 1) * (1 - pr * .5); ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * rd - 3, y + Math.sin(a) * rd * .85); ctx.quadraticCurveTo(x + Math.cos(a) * rd, y + Math.sin(a) * rd * .85 - h2 * .6, x + Math.cos(a) * rd + Math.sin(now / 60 + j) * 2, y + Math.sin(a) * rd * .85 - h2); ctx.quadraticCurveTo(x + Math.cos(a) * rd + 3, y + Math.sin(a) * rd * .85, x + Math.cos(a) * rd - 3, y + Math.sin(a) * rd * .85); ctx.fill(); }
+    }
+  }
+  ctx.restore();
+}
 function drawLights(now, nearT, x0, y0, x1, y1) {
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   for (const t of nearT) {
@@ -2444,8 +2496,67 @@ function drawLich(e, r, now, f) { // the Lich: a floating, tattered robe with a 
   if (sa >= 0) staff();
   const n = enr || s > 0 ? 4 : 2; ctx.fillStyle = col; for (let i = 0; i < n; i++) { const a = now / 600 + i * 6.283 / n, rx = Math.cos(a) * 20, ry = Math.sin(a) * 8 - 2; ctx.globalAlpha = .75; ctx.beginPath(); ctx.moveTo(rx, ry - 3.5); ctx.lineTo(rx + 2.4, ry); ctx.lineTo(rx, ry + 3.5); ctx.lineTo(rx - 2.4, ry); ctx.closePath(); ctx.fill(); }
 }
-const ENEMY_DRAW = [drawSlime, drawSkeleton, drawBat, drawOrc, drawWarden, drawShopkeeper, drawArcher, drawCultist, drawBoar, drawImp, drawBlob, drawNecro, drawKing, drawBull, drawLich];
-const ENEMY_TOP = [1.1, 1.4, 1.9, 1.25, 1.75, 1.6, 1.4, 1.5, 1.0, 1.7, 1.1, 2.0, 1.15, 1.9, 2.4]; // sprite height above centre, in radii (for bars/labels)
+function drawHag(e, r, now, f) { // the Bog Hag: a hunched, hooded witch with a warty nose, a ladle staff and a glowing green orb
+  const k = r / 13, s = e.spf || 0, bob = Math.sin(now / 340 + e.x * .1) * 1.6, ca = Math.cos(e.a), sa = Math.sin(e.a), enr = e.hp < e.mh * .5, col = enr ? '#c8ff5a' : '#7be07a';
+  ctx.scale(k, k); ctx.translate(0, bob); ctx.lineCap = 'round';
+  const gl = ctx.createRadialGradient(0, 0, 4, 0, 0, 30 + s * 10); gl.addColorStop(0, enr ? 'rgba(200,255,90,.3)' : 'rgba(110,230,110,.24)'); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 30 + s * 10, 0, 6.283); ctx.fill();
+  const staff = () => { ctx.save(); ctx.rotate(e.a); ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(2, 7); ctx.lineTo(19, 7 - s * 5); ctx.stroke(); ctx.fillStyle = col; ctx.globalAlpha = .85 + .15 * Math.sin(now / 120); ctx.beginPath(); ctx.arc(22, 7 - s * 5, 4.4 + s * 2, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1; ctx.restore(); };
+  if (sa < 0) staff();
+  ctx.fillStyle = mixc('#2c3a22', f); ctx.beginPath(); ctx.moveTo(-8, -4); ctx.lineTo(8, -4); ctx.lineTo(14, 14); for (let i = 0; i < 5; i++) ctx.lineTo(14 - (i + .5) * 5.6, 14 + (i % 2 ? 1.5 : 5)); ctx.lineTo(-14, 14); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#121a0c'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = mixc('#4a5a2a', f); ctx.beginPath(); ctx.ellipse(-2, -3, 10, 6, -.2, 0, 6.283); ctx.fill(); // hunched shoulders
+  ctx.fillStyle = '#7a5a2a'; ctx.fillRect(-9, 4, 18, 2.4); // belt
+  const hx = ca * 1.4, hy = -10 + sa;
+  ctx.fillStyle = mixc('#8bbf72', f); ctx.beginPath(); ctx.arc(hx, hy, 6.4, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#2c3f1e'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = mixc('#8bbf72', f); ctx.beginPath(); ctx.moveTo(hx + ca * 4, hy + 1); ctx.lineTo(hx + ca * 11, hy + 5); ctx.lineTo(hx + ca * 4 + 1, hy + 4.5); ctx.closePath(); ctx.fill(); ctx.stroke(); // hooked nose
+  ctx.fillStyle = '#5a7a3e'; ctx.beginPath(); ctx.arc(hx + ca * 8, hy + 4, 1.2, 0, 6.283); ctx.fill(); // wart
+  ctx.fillStyle = e.aw ? '#e8ff5a' : '#1a2a10'; ctx.beginPath(); ctx.arc(hx - 2.4, hy - .6, 1.6, 0, 6.283); ctx.arc(hx + 2.4, hy - .6, 1.6, 0, 6.283); ctx.fill();
+  ctx.fillStyle = mixc('#3a2a52', f); ctx.beginPath(); ctx.moveTo(hx - 10, hy - 4.5); ctx.quadraticCurveTo(hx, hy - 8, hx + 10, hy - 4.5); ctx.lineTo(hx + 3, hy - 22 + Math.sin(now / 400) * 1.5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#150e22'; ctx.stroke(); // pointed hat
+  ctx.fillStyle = '#c8a24a'; ctx.fillRect(hx - 8, hy - 7.4, 16, 2);
+  if (sa >= 0) staff();
+  ctx.fillStyle = col; ctx.globalAlpha = .7; for (let i = 0; i < 3; i++) { const t = ((now / 900) + i * .33) % 1; ctx.beginPath(); ctx.arc(-10 + i * 9, 14 - t * 24, 1.6 + (1 - t) * 1.6, 0, 6.283); ctx.fill(); } ctx.globalAlpha = 1; // rising bubbles
+}
+function drawSmith(e, r, now, f) { // the Forgemaster: a broad, soot-black smith in a leather apron and iron mask with a huge hammer
+  const k = r / 16, s = e.spf || 0, ca = Math.cos(e.a), sa = Math.sin(e.a), enr = e.hp < e.mh * .5, pulse = Math.sin(now / 160);
+  ctx.scale(k, k); ctx.lineCap = 'round';
+  const gl = ctx.createRadialGradient(0, 0, 5, 0, 0, 36 + s * 10); gl.addColorStop(0, enr ? 'rgba(255,90,40,.36)' : 'rgba(255,150,50,.24)'); gl.addColorStop(1, 'rgba(255,100,20,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 36 + s * 10, 0, 6.283); ctx.fill();
+  ctx.fillStyle = mixc('#2a2420', f); ctx.fillRect(-9, 9, 7, 8); ctx.fillRect(2, 9, 7, 8); // boots
+  ctx.fillStyle = mixc('#3a322c', f); ctx.beginPath(); ctx.ellipse(0, 0, 15, 13, 0, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#0e0b09'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = mixc('#7a5230', f); ctx.beginPath(); ctx.moveTo(-9, -5); ctx.lineTo(9, -5); ctx.lineTo(11, 13); ctx.lineTo(-11, 13); ctx.closePath(); ctx.fill(); ctx.stroke(); // apron
+  ctx.fillStyle = `rgba(255,${120 + 60 * pulse | 0},40,.75)`; ctx.fillRect(-3, -1, 6, 4); // a glowing furnace coal in the chest
+  for (const sd of [-1, 1]) { ctx.fillStyle = mixc('#4a403a', f); ctx.beginPath(); ctx.arc(sd * 16, -1, 6.4, 0, 6.283); ctx.fill(); ctx.stroke(); }
+  // the hammer: carried on the aiming side; swings overhead as the attack charges (s 0..1)
+  ctx.save(); ctx.translate(ca * 12, sa * 5 - 2); ctx.rotate(e.a - s * 1.4);
+  ctx.strokeStyle = '#4a3320'; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(22, 0); ctx.stroke();
+  ctx.fillStyle = mixc('#5a5a66', f); ctx.fillRect(18, -8, 12, 16); ctx.strokeStyle = '#1a1a22'; ctx.lineWidth = 1.4; ctx.strokeRect(18, -8, 12, 16);
+  if (s > .1) { ctx.fillStyle = `rgba(255,150,40,${.3 + s * .5})`; ctx.fillRect(18, -8, 12, 16); }
+  ctx.restore();
+  const hx = ca * 2, hy = -13 + sa * 1.5;
+  ctx.fillStyle = mixc('#5a5a66', f); ctx.beginPath(); ctx.arc(hx, hy, 8.4, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#1a1a22'; ctx.lineWidth = 1.5; ctx.stroke(); // iron mask
+  ctx.fillStyle = e.aw ? (enr ? '#ff3a1a' : '#ffb02a') : '#2a1a0a'; ctx.fillRect(hx - 6, hy - 2.4, 12, 2.8); // the eye slit
+  ctx.strokeStyle = '#1a1a22'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx, hy + 1); ctx.lineTo(hx, hy + 7); ctx.stroke();
+  if (enr) { ctx.fillStyle = '#ffb347'; ctx.globalAlpha = .85; for (let i = 0; i < 4; i++) { const t = ((now / 500) + i * .25) % 1, a = i * 1.7; ctx.beginPath(); ctx.arc(Math.cos(a) * 12, -4 - t * 26, 1.6 * (1 - t) + .5, 0, 6.283); ctx.fill(); } ctx.globalAlpha = 1; } // sparks
+}
+function drawColossus(e, r, now, f) { // the Bone Colossus: a towering skeleton of fused bones with a horned skull and an open ribcage that glows before it throws bone
+  const k = r / 20, s = e.spf || 0, ca = Math.cos(e.a), sa = Math.sin(e.a), enr = e.hp < e.mh * .5, col = enr ? '#ff7a5a' : '#8fd0ff', br = Math.sin(now / 420);
+  ctx.scale(k, k); ctx.lineCap = 'round';
+  const gl = ctx.createRadialGradient(0, 0, 6, 0, 0, 40 + s * 12); gl.addColorStop(0, enr ? 'rgba(255,110,80,.3)' : 'rgba(150,210,255,.24)'); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 40 + s * 12, 0, 6.283); ctx.fill();
+  const bone = mixc('#e8e4d0', f), dark = '#4a4630';
+  ctx.fillStyle = bone; ctx.strokeStyle = dark; ctx.lineWidth = 1.6;
+  ctx.fillRect(-12, 12, 8, 9); ctx.fillRect(4, 12, 8, 9); ctx.strokeRect(-12, 12, 8, 9); ctx.strokeRect(4, 12, 8, 9); // legs
+  ctx.beginPath(); ctx.ellipse(0, 3, 18, 14, 0, 0, 6.283); ctx.fillStyle = '#17141c'; ctx.fill(); ctx.stroke(); // the hollow chest
+  ctx.fillStyle = `rgba(${enr ? '255,110,80' : '140,210,255'},${.25 + s * .6})`; ctx.beginPath(); ctx.ellipse(0, 3, 12, 9, 0, 0, 6.283); ctx.fill(); // glow inside, hottest as it charges
+  ctx.strokeStyle = bone; ctx.lineWidth = 3; for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(0, -5 + (i + 2) * 0); ctx.quadraticCurveTo(i * 8 + (i < 0 ? -6 : 6), -1 + Math.abs(i) * 2 + br * .5, i * 6.5, 12 + Math.abs(i)); ctx.stroke(); } // ribs
+  ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(0, 15); ctx.stroke(); // spine
+  for (const sd of [-1, 1]) { const ay = -2 - s * 8; ctx.fillStyle = bone; ctx.strokeStyle = dark; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sd * 20, ay, 6.5, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(sd * 22, ay + 9 - s * 6, 5, 0, 6.283); ctx.fill(); ctx.stroke(); } // shoulders and fists
+  const hx = ca * 2, hy = -14 + sa * 1.5;
+  for (const sd of [-1, 1]) { ctx.fillStyle = '#d4c89a'; ctx.beginPath(); ctx.moveTo(hx + sd * 6, hy - 6); ctx.quadraticCurveTo(hx + sd * 18, hy - 8, hx + sd * 15, hy - 22); ctx.quadraticCurveTo(hx + sd * 10, hy - 10, hx + sd * 3, hy - 8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.stroke(); } // horns
+  ctx.fillStyle = bone; ctx.beginPath(); ctx.arc(hx, hy, 9.4, 0, 6.283); ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = '#17141c'; ctx.beginPath(); ctx.ellipse(hx - 3.6, hy - .6, 2.8, 3.2, 0, 0, 6.283); ctx.ellipse(hx + 3.6, hy - .6, 2.8, 3.2, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = e.aw ? col : '#2a2a30'; ctx.beginPath(); ctx.arc(hx - 3.6 + ca, hy - .6 + sa, 1.4, 0, 6.283); ctx.arc(hx + 3.6 + ca, hy - .6 + sa, 1.4, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#17141c'; ctx.fillRect(hx - 4, hy + 4.5, 8, 2.4); ctx.fillStyle = bone; for (let i = -1; i <= 1; i++) ctx.fillRect(hx + i * 2.6 - .5, hy + 4.5, 1, 2.4); // teeth
+}
+const ENEMY_DRAW = [drawSlime, drawSkeleton, drawBat, drawOrc, drawWarden, drawShopkeeper, drawArcher, drawCultist, drawBoar, drawImp, drawBlob, drawNecro, drawKing, drawBull, drawLich, drawHag, drawSmith, drawColossus];
+const ENEMY_TOP = [1.1, 1.4, 1.9, 1.25, 1.75, 1.6, 1.4, 1.5, 1.0, 1.7, 1.1, 2.0, 1.15, 1.9, 2.4, 2.1, 1.9, 2.3]; // sprite height above centre, in radii (for bars/labels)
 
 // ---------- bombs ----------
 function drawBombs(now) {
@@ -2557,8 +2668,10 @@ function frame(now) {
   if (shopNoteT > 0) { shopNoteT -= dt; if (shopNoteT <= 0) { shopNote = ''; if (shopOpen) renderShop(); } }
 
   // lights (additive sprites), then the fog (black over unseen, dim over remembered); the party, enemies and loot are drawn on top of the fog
+  if (hazards.length) drawHazardsFloor(now);
   { const vw = innerWidth / scale / 2 + 150, vh = innerHeight / scale / 2 + 150; drawLights(now, nearT, cam.x - vw, cam.y - vh, cam.x + vw, cam.y + vh); }
   drawFog(cx0, cy0, hx, hy);
+  if (hazards.length) drawHazardsGlow(now);
   if (pings.size) { // Insight found this crack: it really hides a room
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const i of pings) {
@@ -3000,7 +3113,7 @@ const setCss = (id, prop, v) => { const e = _el(id), k = '_' + prop; if (e[k] !=
 let partySig = '';
 function updateHud(me, dt) {
   flash = Math.max(0, flash - dt * 2.5); setCss('flash', 'opacity', flash > .01 ? flash.toFixed(2) : '0');
-  setText('floor', `Floor ${depth}`); setText('lv', level); setCss('xpfill', 'width', Math.min(100, 100 * xp / xpn).toFixed(1) + '%');
+  setText('floor', `Floor ${depth}${biome ? ' · ' + biome[1] : ''}`); setText('lv', level); setCss('xpfill', 'width', Math.min(100, 100 * xp / xpn).toFixed(1) + '%');
   if (me) {
     setCss('hpbar', 'width', (100 * me.hp / me.mh).toFixed(1) + '%'); setCss('hpbar', 'background', hpCol(me.hp / me.mh));
     setText('hptxt', `${me.hp} / ${me.mh}`);
