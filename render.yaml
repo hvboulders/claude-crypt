@@ -27,6 +27,8 @@ services:
         sync: false
       - key: UPSTASH_REDIS_REST_TOKEN   # secret: dashboard only
         sync: false
+      - key: ALLOWED_ORIGINS   # comma-separated frontend origins, e.g. https://crypt.pages.dev,https://crypt.example.com
+        sync: false
       # - key: GITHUB_TOKEN     # optional: only if /healthz shows "vs":"package.json" with a 403 (GitHub rate-limits Render's shared IPs). A fine-grained token with NO permissions is enough for a public repo.
       #   sync: false
       # - key: ROOM_PASSWORD    # uncomment (or set it in the dashboard) to keep strangers out

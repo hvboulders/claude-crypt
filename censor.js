@@ -1,4 +1,3 @@
-'use strict';
 // A small, dependency-free profanity filter for Crypt (names, room names and chat).
 // It is a heuristic, not a guarantee: it catches the common words, simple letter swaps (sh1t, $hit, f.u.c.k) and stretched letters
 // (fuuuck), and it matches whole words so that innocent words that merely contain a bad one ("class", "Scunthorpe") are left alone.
@@ -87,4 +86,4 @@ function makeFilter(opts) {
   }
   return { test, mask };
 }
-module.exports = { makeFilter };
+export { makeFilter };

@@ -1,0 +1,91 @@
+import { CLASSES, DT, LUNGE_MAX, LUNGE_PER_HIT, LUNGE_SPD, LUNGE_TURN, PLAYER_R, QTE_DUR } from '../config.js';
+import { adrenaline, angDiff, ev, game, maxHp, moveCircle, players } from '../core/state.js';
+import { r1, r2 } from '../core/util.js';
+import { HZ } from '../data/biomes.js';
+import { CHECKS } from '../data/checks.js';
+import { ETYPES } from '../data/enemies.js';
+import { M } from '../data/modifiers.js';
+import { hasRelic } from '../data/relics.js';
+import { finishPrayer, flameTick, secondaryAttack, useAbility } from './abilities.js';
+import { placeBomb } from './bombs.js';
+import { CHECK_RUN, rollCheck } from './checks.js';
+import { basicAttack, hurtEnemy } from './combat.js';
+
+// ---------- simulation ----------
+export function updatePlayers() {
+  for (const p of players.values()) {
+    p.cd = Math.max(0, p.cd - DT); p.abcd = Math.max(0, p.abcd - DT); p.cd2 = Math.max(0, (p.cd2 || 0) - DT);
+    p.hurt = Math.max(0, p.hurt - DT); p.invuln = Math.max(0, p.invuln - DT); p.bombCd = Math.max(0, p.bombCd - DT);
+    p.stealth = Math.max(0, p.stealth - DT);
+    p.calm = (p.calm || 0) + DT;
+    if (hasRelic(p, 'ring') && p.state === 0 && p.calm >= 4 && p.hp < maxHp(p)) { // Ring of Regeneration
+      p.regen = (p.regen || 0) + DT;
+      if (p.regen >= 1) { p.regen -= 1; p.hp = Math.min(maxHp(p), p.hp + 1); ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: 1, t: 2 }); }
+    } else p.regen = 0;
+    if (M().regen && p.state === 0 && p.hp < maxHp(p)) { // Hallowed
+      p.hreg = (p.hreg || 0) + DT;
+      if (p.hreg >= 2) { p.hreg -= 2; const add = Math.min(maxHp(p) - p.hp, Math.max(1, Math.round(maxHp(p) * 0.01))); p.hp += add; ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: add, t: 2 }); }
+    }
+    for (const k in p.ckCd) if (p.ckCd[k] > 0) p.ckCd[k] -= DT;
+    const wantBomb = p.wantBomb; p.wantBomb = false;
+    if (p.state !== 0) { p.dash = null; p.lunge = null; p.qte = null; p.flame = null; continue; }
+    const c = CLASSES[p.cls];
+    if (Math.abs(p.kbx) > 1 || Math.abs(p.kby) > 1) { moveCircle(p, p.kbx * DT, p.kby * DT, PLAYER_R); p.kbx *= 0.8; p.kby *= 0.8; }
+    if (p.lunge) {
+      const L = p.lunge;
+      const da = angDiff(p.input.a, L.a); L.a += Math.max(-LUNGE_TURN * DT, Math.min(LUNGE_TURN * DT, da)); // steer toward where you are aiming
+      L.dx = Math.cos(L.a); L.dy = Math.sin(L.a);
+      const step = Math.min(L.left, LUNGE_SPD * DT), bx = p.x, by = p.y;
+      moveCircle(p, L.dx * step, L.dy * step, PLAYER_R);
+      const moved = Math.hypot(p.x - bx, p.y - by);
+      p.invuln = Math.max(p.invuln, 0.12); // the charge can't be interrupted
+      for (const e of game.enemies) { // pierce: every enemy touched is hit once, and each one extends the charge
+        if (!e.alive || L.hit.has(e.id) || Math.hypot(e.x - p.x, e.y - p.y) > ETYPES[e.type].r + PLAYER_R + 8) continue;
+        L.hit.add(e.id);
+        hurtEnemy(e, L.dmg, p, 150, Math.atan2(L.dy, L.dx), false);
+        L.left = Math.min(L.left + LUNGE_PER_HIT, LUNGE_MAX - L.dist);
+      }
+      L.dist += moved; L.left -= moved;
+      ev({ k: 'trail', x: r1(p.x), y: r1(p.y), a: r2(L.a) });
+      if (L.left <= 0.5 || moved < step * 0.4) p.lunge = null; // out of reach, or stopped by a wall
+    } else if (p.dash) {
+      moveCircle(p, p.dash.dx * p.dash.spd * DT, p.dash.dy * p.dash.spd * DT, PLAYER_R);
+      p.dash.t -= DT;
+      if (p.dash.t <= 0) {
+        const vanish = p.dash.vanish; p.dash = null;
+        if (vanish) rollCheck(p, CHECKS.find((x) => x.id === 'stealth'), CHECK_RUN.stealth, true); // Shadowstep: slip out of sight, if the dice allow
+      }
+    } else {
+      const { mx, my } = p.input, len = Math.hypot(mx, my);
+      const sp = c.spd * (1 + 0.06 * p.up.spd) * (hasRelic(p, 'mushroom') ? 1.08 : 1) * (hasRelic(p, 'boots') ? 1.18 : 1) * (adrenaline(p) ? 1.15 : 1) * (p.qte ? 0.55 : 1) * (p.flame ? 0.6 : 1) * (p.inMire ? HZ.mire.slow : 1); // praying and flame-throwing slow you
+      if (len > 0) moveCircle(p, (mx / len) * sp * DT, (my / len) * sp * DT, PLAYER_R);
+    }
+    p.a = p.lunge ? p.lunge.a : p.input.a;
+    if (p.qte) { p.qte.t += DT; if (p.qte.t >= QTE_DUR) finishPrayer(p, 'fizzle'); } // too late
+    if (p.flame) { p.flame.t -= DT; p.flame.tk -= DT; if (p.flame.tk <= 0) { p.flame.tk += 0.1; flameTick(p); } if (p.flame.t <= 0) p.flame = null; }
+    if (p.input.f && p.cd <= 0 && !p.qte && !p.flame) basicAttack(p); // no swinging while you pray or breathe fire
+    if ((p.input.ab || p.abTap) && p.abcd <= 0) useAbility(p);
+    p.abTap = 0;
+    if ((p.input.s || p.sTap) && p.cd2 <= 0 && !p.qte && !p.flame) secondaryAttack(p);
+    p.sTap = 0;
+    if (wantBomb && p.bombCd <= 0) placeBomb(p);
+  }
+  // downed players: bleed out unless someone is reviving them
+  for (const d of players.values()) {
+    if (d.state !== 1) continue;
+    let helper = false;
+    for (const q of players.values()) if (q.state === 0 && Math.hypot(q.x - d.x, q.y - d.y) < 30) { helper = true; break; }
+    if (helper) {
+      d.rev += DT / 3;
+      if (d.rev >= 1) {
+        d.state = 0; d.hp = Math.round(maxHp(d) * 0.4); d.invuln = 1.5; d.rev = 0; d.revived++;
+        ev({ k: 'msg', text: `${d.name} is back on their feet!` });
+      }
+    } else {
+      d.rev = Math.max(0, d.rev - DT / 6);
+      d.downT -= DT;
+      if (d.downT <= 0) { d.state = 2; d.hp = 0; ev({ k: 'msg', text: `${d.name} bled out (returns next floor)` }); }
+    }
+  }
+}
+
