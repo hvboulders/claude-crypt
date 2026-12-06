@@ -17,5 +17,7 @@ services:
         sync: false
       - key: UPSTASH_REDIS_REST_TOKEN   # secret: dashboard only
         sync: false
+      - key: ALLOWED_ORIGINS   # comma-separated frontend origins, e.g. https://crypt.pages.dev,https://crypt.example.com
+        sync: false
       # - key: ROOM_PASSWORD    # uncomment (or set it in the dashboard) to keep strangers out
       #   sync: false

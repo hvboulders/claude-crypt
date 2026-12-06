@@ -1,0 +1,214 @@
+// Server message handling: snapshots, events, roster, relics and the feed.
+// ---------- messages ----------
+function onMsg(m) {
+  if (m.t === 'full') {
+    if (reconnecting) { try { ws.close(); } catch { /* ignore */ } return; } // a place may free up: keep trying
+    $('err').textContent = 'The party is full (8 players).'; try { ws.close(); } catch { /* ignore */ } return;
+  }
+  if (m.t === 'badpw') {
+    reconnecting = false; $('reconn').style.display = 'none';
+    $('err').textContent = PW ? 'Wrong password.' : 'This server needs a password.'; store.set('crypt_pw', ''); $('pw').style.display = ''; $('pw').focus(); return;
+  }
+  if (m.t === 'idle') { idleL = m.l || []; renderKick(); return; }
+  if (m.t === 'kickvote') {
+    const had = kickV; kickV = m.to ? { to: m.to, name: m.name, v: m.v || [], need: m.need | 0 } : null;
+    if (kickV && kickV.to === myId && (!had || had.to !== myId)) { bannerText = 'Your party is voting to remove you for being idle. Move to stay!'; bannerUntil = performance.now() + 6000; }
+    renderKick(); return;
+  }
+  if (m.t === 'kicked') { showKicked(m); return; }
+  if (m.t === 'endvote') { voteV = m.v || []; voteNeed = m.need | 0; renderEndRun(); return; }
+  if (m.t === 'afkwarn') { bannerText = `Still there? The run ends in ${m.secs}s if nobody does anything.`; bannerUntil = performance.now() + 6000; return; }
+  if (m.t === 'shutdown') { bannerText = 'The server is restarting — you will be reconnected automatically.'; bannerUntil = performance.now() + 8000; return; }
+  if (m.t === 'runend') { showRunEnd(m); return; }
+  if (m.t === 'init') {
+    if (reconnecting) { reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; } $('reconn').style.display = 'none'; bannerText = 'Reconnected'; bannerUntil = performance.now() + 2500; }
+    players.clear(); enemies.clear(); voteV = []; voteNeed = 0;
+    myId = m.id; kickD = m.kd | 0; idleL = []; kickV = null; FF = m.ff; if (TOUCH) touchFirstRun(); { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; SHR_CAT = m.shr || []; POT_MAX = m.pmax || 2; shrRows = []; shrBank = 0; myPots = 0; closeShrine(); CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
+    // if the host opened the game via localhost, friends need the network address instead
+    INVITE = /^(localhost|127\.|\[?::1)/.test(location.hostname) ? ((m.urls && m.urls[0]) || location.origin) : location.origin;
+    $('invite').style.display = 'block'; joined = true; $('lobby').style.display = 'none'; renderEndRun();
+    $('help').style.display = '';
+  } else if (m.t === 'floor') {
+    W = m.w; H = m.h; depth = m.d; grid = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) grid[i] = m.g.charCodeAt(i) - 48;
+    seen = new Uint8Array(W * H); vis = new Uint8Array(W * H);
+    sizeMinimap();
+    crack = new Set(); for (const [cx, cy] of m.cr || []) crack.add(cy * W + cx);
+    buildTorches(); resetRender();
+    shopPos = m.sh; closeShop(); closeShrine(); closeChecks(); shopState = 0;
+    shrines = []; for (let i = 0; i < W * H; i++) if (grid[i] === 4) shrines.push([((i % W) + .5) * TILE, (((i / W) | 0) + .5) * TILE]);
+    pings = new Set(); for (const [px, py] of m.pg || []) pings.add(py * W + px);
+    puzDefs = m.pz || []; pzSt = new Map(); pzHint = new Set(); closeGive();
+    enemies.clear(); loot = []; arrows = []; eshots = []; tele = []; bombs = []; stairsSeen = false; fx = []; floaters = [];
+    pins = []; pinBorn.clear(); pinsSynced = false;
+    bannerText = `Floor ${depth}`; bannerUntil = performance.now() + 2500;
+  } else if (m.t === 'chat') {
+    showChat(m);
+  } else if (m.t === 'pins') {
+    const now = performance.now(), had = new Set(pins.map((q) => q[0]));
+    pins = m.l; const live = new Set(pins.map((q) => q[0]));
+    for (const q of pins) if (!had.has(q[0])) { pinBorn.set(q[0], now); if (pinsSynced) feedEmote(q[1], q[2], 'pinned'); }
+    for (const id of [...pinBorn.keys()]) if (!live.has(id)) pinBorn.delete(id);
+    pinsSynced = true; mmLast = 0;
+  } else if (m.t === 'tiles') {
+    applyTiles(m);
+  } else if (m.t === 'ck') {
+    for (const [id, b, chance, cd, used] of m.l) { ckInfo[id] = { b, chance, used }; ckEnd[id] = performance.now() + cd * 1000; }
+    myDisc = m.disc || 0; if (ckOpen) renderChecks(); if (shopOpen) renderShop();
+  } else if (m.t === 'cknote') {
+    if (ckNoteEl) { ckNoteEl.textContent = m.text; ckNoteT = 4; }
+    if (shopOpen) { shopNote = m.text; shopNoteOk = false; shopNoteT = 3; renderShop(); }
+    const d = document.createElement('div'); d.textContent = m.text; d.style.color = '#ffcf8a'; addFeed(d);
+  } else if (m.t === 'reveal') {
+    revealMap(m.c);
+  } else if (m.t === 'ping') {
+    for (const [px, py] of m.d) pings.add(py * W + px);
+  } else if (m.t === 'ro') {
+    roster = m.l; renderRelics(); renderEndRun(); renderKick();
+    const mine = roster.find((x) => x[0] === myId); myGold = mine ? mine[4] : 0; myPots = mine ? mine[9] | 0 : 0; $('gold').textContent = myGold;
+    if (shopOpen) renderShop();
+    if (shrOpen) renderShrine();
+    if (giveOpen) renderGive();
+  } else if (m.t === 'shrine') {
+    shrRows = m.items; shrBank = m.bank | 0;
+    if (m.res) { shrNote = m.res.text; shrNoteOk = m.res.ok; shrNoteT = 3; }
+    if (shrOpen) renderShrine();
+  } else if (m.t === 'shop') {
+    shopItems = m.items; shopStash = m.lk || [];
+    if (m.res) { shopNote = m.res.text; shopNoteOk = m.res.ok; shopNoteT = 3; }
+    if (shopOpen) renderShop();
+  } else if (m.t === 's') {
+    const ids = new Set();
+    for (const [id, x, y, a, hp, mh, state, cls, abf, rev, nb, stl, qv, el, s2] of m.p) {
+      ids.add(id);
+      let p = players.get(id);
+      if (!p) { p = { x, y, a }; players.set(id, p); }
+      Object.assign(p, { tx: x, ty: y, ta: a, hp, mh, state, cls, abf, rev, bombs: nb, st: stl, elem: el | 0, s2: s2 || 0 });
+      const nowT = performance.now();
+      if (qv >= 0) { // praying: keep a local clock for the timing ring, set once and nudged by later snapshots
+        const implied = nowT - qv * QTE_MS;
+        if (p.qT0 == null) { if (!(p.qHold > nowT)) p.qT0 = implied; } else p.qT0 += (implied - p.qT0) * .15;
+      } else p.qT0 = null;
+    }
+    for (const id of [...players.keys()]) if (!ids.has(id)) players.delete(id);
+    const eids = new Set();
+    for (const [id, type, x, y, hp, mh, a, wf, aw, fz, sx, bn, ld, spf, mk, mke] of m.e) {
+      eids.add(id);
+      let e = enemies.get(id);
+      if (!e) { e = { x, y, a }; enemies.set(id, e); }
+      if (e.hp != null && hp < e.hp) e.hit = .14;
+      Object.assign(e, { tx: x, ty: y, ta: a, type, hp, mh, wf, aw, fz, sx: sx || 0, bn: bn || 0, ld: ld || 0, spf: spf || 0, mk: mk || 0, mke: mke | 0, id }); // sx: 1 stunned, 2 charging
+    }
+    eshots = m.eb || []; eshotsT = performance.now(); tele = m.tg || []; // tele: boss ground attacks [x, y, r, progress, colour] and rush lanes [x, y, 0, progress, colour, angle, length, width]
+    for (const id of [...enemies.keys()]) if (!eids.has(id)) enemies.delete(id);
+    pzSt = new Map(); for (const [id, st, pr, mk2] of m.pz || []) pzSt.set(id, [st, pr, mk2]);
+    loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || [];
+    stairs = { x: m.st[0], y: m.st[1], open: !!m.st[2] };
+    shopState = m.sk || 0;
+    level = m.lv; xp = m.xp; xpn = m.xn; phase = m.ph; phaseMsg = m.pm;
+    for (const e of m.ev) onEvent(e);
+    const me = players.get(myId);
+    if (me) {
+      myCls = me.cls;
+      if (lastHp !== null && me.hp < lastHp) flash = 1;
+      lastHp = me.hp;
+    }
+  }
+}
+
+function onEvent(e) {
+  if (e.k === 'swing') fx.push({ type: 'swing', x: e.x, y: e.y, a: e.a, r: e.r, arc: e.arc, col: CLS[e.c].col, life: .16, max: .16 });
+  else if (e.k === 'emote') { bubbles.set(e.pid, { em: e.e, until: performance.now() + 2800 }); feedEmote(e.pid, e.e, 'says'); }
+  else if (e.k === 'pulse') { // a prayer starting (no q) or finishing: perfect gold, good green, poor grey
+    const col = e.q === 2 ? '#ffe27a' : e.q === 1 ? '#7dffa0' : e.q === 0 ? '#aab0c0' : '#bfe8ff';
+    fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col, life: .5, max: .5 });
+    if (e.q === 2) for (let i = 0; i < 16; i++) { const a = Math.random() * 6.283, sp = 40 + Math.random() * 90; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, life: .6, max: .6, col: i % 2 ? '#ffe27a' : '#fff6c8' }); }
+  } else if (e.k === 'zap') { // chain lightning: a jagged bolt along each hop, with a flash at every target
+    const line = [];
+    for (let i = 1; i < e.pts.length; i++) {
+      const [ax, ay] = e.pts[i - 1], [bx, by] = e.pts[i], dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1, n = Math.max(2, Math.round(d / 14)), nx = -dy / d, ny = dx / d;
+      if (i === 1) line.push([ax, ay]);
+      for (let k = 1; k <= n; k++) { const j = k === n ? 0 : (Math.random() - .5) * 11; line.push([ax + dx * k / n + nx * j, ay + dy * k / n + ny * j]); }
+    }
+    fx.push({ type: 'zap', line, nodes: e.pts.slice(1), life: .3, max: .3 });
+    for (const [x, y] of e.pts.slice(1)) for (let i = 0; i < 5; i++) { const a = Math.random() * 6.283, sp = 40 + Math.random() * 90; particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .3, max: .3, col: i % 2 ? '#cfe0ff' : '#ffffff' }); }
+  }
+  else if (e.k === 'bash') fx.push({ type: 'bash', x: e.x, y: e.y, a: e.a, r: e.r, life: .26, max: .26 });
+  else if (e.k === 'dislodge') for (let i = 0; i < Math.min(8, e.n * 2); i++) { const a = Math.random() * 6.283, sp = 70 + Math.random() * 110; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, life: .45, max: .45, col: i % 2 ? '#d8c39a' : '#ffffff' }); }
+  else if (e.k === 'shatter') {
+    fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#ff9a3a', life: .45, max: .45, fill: true });
+    for (let i = 0; i < 22; i++) { const a = Math.random() * 6.283, sp = 30 + Math.random() * 120; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 25, life: .5, max: .5, col: i % 3 ? '#ff7a2a' : i % 2 ? '#ffd36a' : '#8fe0a0' }); }
+  } else if (e.k === 'flame') for (let i = 0; i < 9; i++) { // the flamethrower: a stream of fire along the cone
+    const a = e.a + (Math.random() - .5) * .6, sp = 150 + Math.random() * 120, l = .25 + Math.random() * .2;
+    particles.push({ x: e.x + Math.cos(e.a) * 12, y: e.y + Math.sin(e.a) * 12, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: l, max: l, col: i % 3 === 0 ? '#ffe08a' : i % 3 === 1 ? '#ff9a3a' : '#ff5a1a' });
+  }
+  else if (e.k === 'nova') { fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#9be9ff', life: .6, max: .6, fill: true }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * 110, vy: Math.sin(a) * 110, life: .5, max: .5, col: '#cfeeff', sz: 2 }); } }
+  else if (e.k === 'burst') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#c9a6ff', life: .22, max: .22, fill: true });
+  else if (e.k === 'trail') fx.push({ type: 'swing', x: e.x - Math.cos(e.a) * 14, y: e.y - Math.sin(e.a) * 14, a: e.a, r: 30, arc: .3, col: '#ffcf9a', life: .28, max: .28 });
+  else if (e.k === 'estrike') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#ff4d4d', life: .2, max: .2, fill: true });
+  else if (e.k === 'ring') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: e.c, life: .4, max: .4 }); // summons, minions crumbling, a boar hitting a wall, slimes bursting out
+  else if (e.k === 'blast') { // a Fuse Imp going off
+    fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#ff8a2a', life: .35, max: .35, fill: true }, { type: 'ring', x: e.x, y: e.y, r: e.r * 1.1, col: '#ffe08a', life: .3, max: .3 });
+    for (let i = 0; i < 18; i++) { const a = Math.random() * 6.283, sp = 40 + Math.random() * 130; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .45 + Math.random() * .25, max: .7, col: i % 3 ? '#ff7a2a' : '#ffe08a' }); }
+    const dd = Math.hypot(e.x - cam.x, e.y - cam.y); shake = Math.max(shake, 5 * Math.max(0, 1 - dd / 260));
+  }
+  else if (e.k === 'boom') {
+    fx.push({ type: 'boom', x: e.x, y: e.y, life: .5, max: .5 });
+    for (let i = 0; i < 22; i++) {
+      const a = Math.random() * 6.283, sp = 50 + Math.random() * 140;
+      particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .5 + Math.random() * .3, max: .8, col: i % 3 ? '#ffb347' : '#ffe9a0' });
+    }
+    const dd = Math.hypot(e.x - cam.x, e.y - cam.y); shake = Math.max(shake, 9 * Math.max(0, 1 - dd / 320));
+  } else if (e.k === 'pick') floaters.push({ x: e.x, y: e.y, txt: e.txt, col: e.col, life: 1.1, big: 0 });
+  else if (e.k === 'dmg') {
+    const col = e.t === 0 ? (e.c ? '#ffd34d' : '#fff') : e.t === 1 ? '#ff6b6b' : '#7dffa0';
+    floaters.push({ x: e.x, y: e.y, txt: (e.t === 2 ? '+' : '') + e.v + (e.c ? '!' : ''), col, life: .8, big: e.c });
+    if (e.t === 0) for (let i = 0; i < 4; i++) {
+      const a = Math.random() * 6.283, s = 40 + Math.random() * 80;
+      particles.push({ x: e.x, y: e.y + 10, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: .3, col: '#c8ccff' });
+    }
+  } else if (e.k === 'roll') {
+    const R = RES_TXT[e.res];
+    if (e.q) { // a quiet roll (the Rogue's Shadowstep): just a floater, no dice box and no feed line
+      const lab = { crit: 'Unseen!', ok: 'Hidden', fail: 'Seen', fumble: 'Clumsy!' }[e.res];
+      floaters.push({ x: e.x, y: e.y - 26, txt: `${e.cname} ${e.tot} vs ${e.dc}: ${lab}`, col: R[1], life: 1.5, big: 0 });
+    } else if (e.pid === myId) showRoll(e);
+    else { const d = document.createElement('div'); d.textContent = `${e.name}: ${e.cname} ${e.d}${e.b < 0 ? '-' : '+'}${Math.abs(e.b)} = ${e.tot} \u2014 ${R[0]}. ${e.text}`; d.style.color = R[1]; addFeed(d); }
+  } else if (e.k === 'relic') {
+    showRelic(e);
+  } else if (e.k === 'msg') {
+    const d = document.createElement('div'); d.textContent = e.text; addFeed(d);
+  } else if (e.k === 'banner') {
+    bannerText = e.text; bannerUntil = performance.now() + 3500;
+  }
+}
+let relicHide = 0, relicSig = '';
+function showRelic(e) {
+  const el = $('relicpop'); clearTimeout(relicHide);
+  el.innerHTML = ''; el.style.color = e.col;
+  for (const [cls, txt] of [['rk', e.pid === myId ? 'You found a relic' : `${e.name} found a relic`], ['rn', e.rn], ['rd', e.rd]]) {
+    const d = document.createElement('div'); d.className = cls; d.textContent = txt; el.appendChild(d);
+  }
+  el.style.display = 'block'; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  relicHide = setTimeout(() => { el.style.display = 'none'; }, 4200);
+  fx.push({ type: 'ring', x: (players.get(e.pid) || {}).x || 0, y: (players.get(e.pid) || {}).y || 0, r: 60, col: e.col, life: .8, max: .8 });
+}
+function renderRelics() { // my relics, from the roster
+  const mine = roster.find((x) => x[0] === myId), list = (mine && mine[8]) || [], sig = list.join(',');
+  if (sig === relicSig) return; relicSig = sig;
+  const el = $('relics'); el.innerHTML = '';
+  for (const id of list) {
+    const R = RELIC_DEF[id]; if (!R) continue;
+    const row = document.createElement('div'); row.className = 'rc'; row.style.setProperty('--c', R.c);
+    const i = document.createElement('i'); i.textContent = R.ic;
+    const t = document.createElement('div'), tn = document.createElement('b'); tn.textContent = R.n; t.append(tn, R.d);
+    row.append(i, t); el.appendChild(row);
+  }
+}
+const hexRgb = (h) => `${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)}`;
+function addFeed(d, life = 7000) {
+  const f = $('feed'); f.appendChild(d); f.appendChild(document.createElement('br'));
+  while (f.children.length > 16) f.removeChild(f.firstChild);
+  setTimeout(() => d.remove(), life);
+}
+

@@ -1,0 +1,198 @@
+import { BOMB_START, CHAT_MAX, CLASSES, EMOTE_COUNT, FRIENDLY_FIRE, KICK_IDLE_SECS, MAX_PLAYERS, PARK_MS, PASSWORD, PIN_MAX, PLAYER_R, TILE, VIS, VIS2, allocPinId, kickBans } from '../config.js';
+import { allocPid, circleHitsWall, ev, game, los, maxHp, parked, players } from '../core/state.js';
+import { CHECKS } from '../data/checks.js';
+import { ETYPES, TELE } from '../data/enemies.js';
+import { RELICS } from '../data/relics.js';
+import { POTION_MAX, SHOP_ITEMS, SHRINE_ITEMS, newSh, newUps } from '../data/shop.js';
+import { MARK_BONUS, MARK_GAP, MARK_SECS, newStat } from '../data/teamwork.js';
+import { qtePress } from '../game/abilities.js';
+import { angerShopkeeper, doCheck, nearShop, sendChecks } from '../game/checks.js';
+import { handleGive } from '../game/give.js';
+import { usePotion } from '../game/potions.js';
+import { checkEndVotes, rescaleBosses, voteMsg, voteNeed } from '../game/run.js';
+import { handleBuy, shopMsg } from '../game/shop.js';
+import { handleShrine, shrineMsg } from '../game/shrine.js';
+import { pwOk } from '../http/server.js';
+import { broadcastAll, sendRoster } from './broadcast.js';
+import { lanUrls } from './invite.js';
+import { frame, send } from './websocket.js';
+import { checkKick, handleKick, kickMsg } from '../social/kick.js';
+import { floorMsg, placePlayer } from '../world/floor.js';
+
+// ---------- message handling ----------
+export function cleanName(n) {
+  const s = String(n || '').replace(/[^\w \-.!?]/g, '').trim().slice(0, 14);
+  return s || 'Hero';
+}
+
+// Class distribution of the current party, and the Autoselect rule: the class with the fewest players wins; ties go to the first in AUTO_ORDER.
+export const AUTO_ORDER = [2, 0, 4, 3, 1, 5]; // Cleric, Warrior, Lancer, Ranger, Rogue, Mage
+export function classCounts() { const n = CLASSES.map(() => 0); for (const p of players.values()) n[p.cls]++; return n; }
+export function autoClass() {
+  const n = classCounts(); let best = AUTO_ORDER[0];
+  for (const c of AUTO_ORDER) if (n[c] < n[best]) best = c;
+  return best;
+}
+export function onMessage(client, text) {
+  if (text.length > 2000) return;
+  let m;
+  try { m = JSON.parse(text); } catch { return; }
+  if (!m || typeof m !== 'object') return;
+
+  if (m.t === 'join' && !client.player) {
+    if (PASSWORD && !pwOk(m.pw)) { send(client, { t: 'badpw' }); setTimeout(() => { try { client.socket.end(frame(8, Buffer.alloc(0))); } catch { /* gone */ } }, 300); return; }
+    const banUntil = typeof m.tok === 'string' ? kickBans.get(m.tok) : 0;
+    if (banUntil && banUntil > Date.now()) { send(client, { t: 'kicked', secs: Math.ceil((banUntil - Date.now()) / 1000), again: 1 }); setTimeout(() => { try { client.socket.end(frame(8, Buffer.alloc(0))); } catch { /* gone */ } }, 300); return; }
+    if (players.size >= MAX_PLAYERS) { send(client, { t: 'full' }); return; }
+    const tok = typeof m.tok === 'string' && /^[\w-]{8,40}$/.test(m.tok) && ![...players.values()].some((q) => q.tok === m.tok) ? m.tok : '';
+    const back = tok && parked.get(tok);
+    const resume = back && Date.now() - back.t < PARK_MS && (m.cls === 'auto' || Number(m.cls) === back.cls) ? back : null;
+    if (back) parked.delete(tok);
+    const cls = resume ? resume.cls : m.cls === 'auto' ? autoClass() : Math.max(0, Math.min(CLASSES.length - 1, Number(m.cls) | 0));
+    const p = {
+      id: allocPid(), client, name: cleanName(m.name), cls,
+      x: 0, y: 0, a: 0, hp: 1, state: 0, cd: 0, abcd: 0, hurt: 0, invuln: 0, downT: 0, rev: 0,
+      up: newUps(), sh: newSh(), potions: 0, potT: 0, stat: newStat(), markAt: 0, giveAt: 0, relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, cd2: 0, cd2max: 1, flame: null, sTap: 0, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
+      input: { mx: 0, my: 0, a: 0, f: 0, ab: 0, s: 0 },
+    };
+    p.tok = tok; p.activeT = Date.now();
+    if (resume) { // a reconnect: keep what they had earned (but no free heal)
+      Object.assign(p, { up: resume.up, sh: resume.sh || newSh(), stat: resume.stat || newStat(), potions: resume.potions | 0, relics: resume.relics, bombs: resume.bombs, gold: resume.gold, kills: resume.kills, revived: resume.revived, downs: resume.downs, ffHits: resume.ffHits, ckUsed: resume.ckUsed, ckCd: resume.ckCd });
+      p.hp = Math.max(Math.ceil(maxHp(p) * 0.25), Math.round(maxHp(p) * resume.hpf));
+    } else p.hp = maxHp(p);
+    game.dirty = true; game.emptySince = 0;
+    // join next to a living party member if there is one
+    const buddy = [...players.values()].find((q) => q.state === 0);
+    placePlayer(p, !resume);
+    if (resume) p.hp = Math.max(Math.ceil(maxHp(p) * 0.25), Math.round(maxHp(p) * resume.hpf)); // placePlayer adds a top-up of its own; a rejoin gets none
+    if (buddy) { p.x = buddy.x + 12; p.y = buddy.y; if (circleHitsWall(p.x, p.y, PLAYER_R)) { p.x = buddy.x; p.y = buddy.y; } }
+    client.player = p;
+    players.set(p.id, p);
+    rescaleBosses(players.size);
+    send(client, {
+      t: 'init', id: p.id, tile: TILE, ff: FRIENDLY_FIRE, kd: KICK_IDLE_SECS, vis: VIS / TILE,
+      et: ETYPES.map((e) => [e.n, e.r, e.reach, TELE(e), e.shot ? Math.round(e.shot.spd * e.shot.life) : e.charge ? Math.round(e.charge.spd * e.charge.time) : 0]),
+      shop: SHOP_ITEMS.map((i) => [i.id, i.name, i.desc, i.max]), shr: SHRINE_ITEMS.map((i) => [i.id, i.name, i.desc, i.max, i.kind]), pmax: POTION_MAX, urls: lanUrls(), rl: RELICS.map((r) => [r.id, r.name, r.desc, r.col, r.ic]),
+      ck: CHECKS.map((c) => [c.id, c.name, c.ab.map((a) => a.toUpperCase()).join('/'), c.desc, c.ctx || '', c.once ? 1 : 0]),
+    });
+    send(client, floorMsg());
+    send(client, pinsMsg());
+    send(client, shopMsg(p));
+    send(client, shrineMsg(p));
+    sendChecks(p);
+    ev({ k: 'msg', text: resume ? `${p.name} (${CLASSES[cls].name}) rejoined the party` : `${p.name} (${CLASSES[cls].name}) joined the party` });
+    if (game.endVotes.size) send(client, voteMsg());
+    if (game.kick) send(client, kickMsg());
+    sendRoster();
+    return;
+  }
+
+  const p = client.player;
+  if (!p) return;
+  if (m.t !== 'in') p.activeT = Date.now(); // anything but the constant stream of input packets counts as being here
+  if (m.t === 'endrun') {
+    if (game.endVotes.has(p.id)) game.endVotes.delete(p.id);
+    else { game.endVotes.add(p.id); if (game.endVotes.size === 1) game.endVoteT = Date.now(); }
+    if (checkEndVotes()) return;
+    ev({ k: 'msg', text: game.endVotes.has(p.id) ? `${p.name} votes to end the run (${game.endVotes.size}/${voteNeed()})` : `${p.name} withdraws the vote to end the run` });
+    broadcastAll(voteMsg());
+    return;
+  }
+  if (m.t === 'kick') { handleKick(p, m); return; }
+  if (m.t === 'buy') { handleBuy(p, String(m.id)); return; }
+  if (m.t === 'shrine') { handleShrine(p, m); return; }
+  if (m.t === 'give') { handleGive(p, m); return; }
+  if (m.t === 'potion') { usePotion(p); return; }
+  if (m.t === 'bomb') { p.wantBomb = true; return; }
+  if (m.t === 'shopfight') { // pick a fight with the shopkeeper on purpose: the only way to get his stash on demand
+    const sh = game.shop;
+    if (game.phase !== 'play' || p.state !== 0 || !sh || sh.state || !nearShop(p)) return;
+    ev({ k: 'msg', text: `${p.name} picks a fight with the shopkeeper!` });
+    angerShopkeeper(false);
+    return;
+  }
+  if (m.t === 'check') { doCheck(p, String(m.id)); return; }
+  if (m.t === 'emote') { // emote wheel: just a short cosmetic event for everyone to see (ids are defined in the client)
+    const id = m.id, now = Date.now();
+    if (!Number.isInteger(id) || id < 0 || id >= EMOTE_COUNT || now - (p.emoteAt || 0) < 600) return;
+    p.emoteAt = now;
+    ev({ k: 'emote', pid: p.id, e: id });
+    return;
+  }
+  if (m.t === 'pin') { // map pin: an emote icon dropped at a world position, shown on everyone's map. Pinning next to your own pin removes it.
+    const id = m.id, x = Number(m.x), y = Number(m.y), now = Date.now();
+    if (!Number.isInteger(id) || id < 0 || id >= EMOTE_COUNT || !Number.isFinite(x) || !Number.isFinite(y) || now - (p.pinAt || 0) < 300) return;
+    p.pinAt = now;
+    const px = Math.max(0, Math.min(game.W * TILE, x)), py = Math.max(0, Math.min(game.H * TILE, y));
+    if (tryMark(p, id, px, py, now)) return; // pinging an enemy marks it instead of dropping a map pin
+    const mine = game.pins.filter((q) => q.pid === p.id), near = mine.find((q) => Math.hypot(q.x - px, q.y - py) < 28);
+    if (near) game.pins = game.pins.filter((q) => q !== near);
+    else {
+      if (mine.length >= PIN_MAX) game.pins = game.pins.filter((q) => q !== mine[0]);
+      game.pins.push({ id: allocPinId(), pid: p.id, e: id, x: px, y: py, t: now });
+    }
+    broadcastAll(pinsMsg());
+    return;
+  }
+  if (m.t === 'chat') { // typed chat, shown in everyone's notification feed and above the speaker's head
+    const text = String(m.text == null ? '' : m.text).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
+    if (!text) return;
+    const now = Date.now();
+    p.chatT = (p.chatT || []).filter((t) => now - t < 8000);
+    if (p.chatT.length >= 5) { send(client, { t: 'chat', pid: 0, name: '', c: 0, text: 'Slow down, you are sending messages too fast.', sys: 1 }); return; }
+    p.chatT.push(now);
+    broadcastAll({ t: 'chat', pid: p.id, name: p.name, c: p.cls, text });
+    return;
+  }
+  if (m.t === 'in') {
+    const axis = (x) => (Number.isFinite(x) ? Math.max(-1, Math.min(1, Math.round(x * 100) / 100)) : 0); // keys send -1/0/1, a touch stick sends any direction; the speed is the same either way (the tick normalises it)
+    p.input.mx = axis(Number(m.mx));
+    p.input.my = axis(Number(m.my));
+    const a = Number(m.a);
+    if (Number.isFinite(a)) p.input.a = a;
+    p.input.f = m.f ? 1 : 0;
+    if (p.input.mx || p.input.my || m.f || m.ab || m.s) p.activeT = Date.now();
+    p.input.ab = m.ab ? 1 : 0;
+    p.input.s = m.s ? 1 : 0;
+    if (m.s) p.sTap = 1;
+    if (m.ab) p.abTap = 1; // latched until the next tick, so a quick tap is not lost between two input packets
+  } else if (m.t === 'qte') qtePress(p, Number(m.q));
+}
+
+// Ping an enemy to call it out: it takes MARK_BONUS more damage from everyone for MARK_SECS. One mark per player (a new one moves it).
+export const partySees = (x, y) => { for (const v of players.values()) if (v.state < 2 && (v.x - x) ** 2 + (v.y - y) ** 2 <= VIS2 && los(v.x, v.y, x, y)) return true; return false; };
+export function tryMark(p, emote, x, y, now) {
+  if (game.phase !== 'play' || p.state !== 0 || now - p.markAt < MARK_GAP) return false;
+  let best = null, bd = 1e9;
+  for (const e of game.enemies) {
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - x, e.y - y);
+    if (d <= ETYPES[e.type].r + 16 && d < bd && partySees(e.x, e.y)) { best = e; bd = d; }
+  }
+  if (!best) return false;
+  p.markAt = now;
+  const fresh = !(best.mark && best.mark.by === p.id);
+  for (const e of game.enemies) if (e !== best && e.mark && e.mark.by === p.id) e.mark = null;
+  best.mark = { by: p.id, t: MARK_SECS, emote };
+  if (fresh) { p.stat.marks++; ev({ k: 'msg', text: `${p.name} marked the ${ETYPES[best.type].n}: +${Math.round((MARK_BONUS - 1) * 100)}% damage on it` }); }
+  return true;
+}
+export function pinsMsg() { return { t: 'pins', l: game.pins.map((q) => [q.id, q.pid, q.e, Math.round(q.x), Math.round(q.y)]) }; }
+
+export function onClose(client) {
+  if (client.closed) return;
+  client.closed = true;
+  const p = client.player;
+  if (p) {
+    players.delete(p.id);
+    rescaleBosses(players.size);
+    if (p.tok) parked.set(p.tok, { t: Date.now(), name: p.name, cls: p.cls, up: p.up, sh: p.sh, stat: p.stat, potions: p.potions, relics: p.relics, bombs: p.bombs, gold: p.gold, kills: p.kills, revived: p.revived, downs: p.downs, ffHits: p.ffHits, ckUsed: p.ckUsed, ckCd: p.ckCd, hpf: p.state === 0 ? p.hp / maxHp(p) : 0.3 });
+    if (!players.size) game.emptySince = Date.now();
+    if (game.pins.some((q) => q.pid === p.id)) { game.pins = game.pins.filter((q) => q.pid !== p.id); broadcastAll(pinsMsg()); }
+    game.fields.delete(p.id);
+    if (!client.kicked) ev({ k: 'msg', text: `${p.name} left the party` });
+    sendRoster();
+    if (game.kick && !client.kicked) { if (!checkKick()) broadcastAll(kickMsg()); }
+    if (game.endVotes.has(p.id) || game.endVotes.size) { game.endVotes.delete(p.id); if (!checkEndVotes()) broadcastAll(voteMsg()); }
+  }
+}

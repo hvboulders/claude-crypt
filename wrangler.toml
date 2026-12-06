@@ -1,0 +1,6 @@
+# Cloudflare Pages configuration.
+# The CLI deploy recipe passes --project-name explicitly; this file is here for
+# Cloudflare's Git integration and for editing the project from Wrangler.
+name = "crypt"
+compatibility_date = "2026-12-03"
+pages_build_output_dir = "dist"
