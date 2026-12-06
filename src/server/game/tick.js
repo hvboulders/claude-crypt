@@ -10,6 +10,7 @@ import { pinsMsg } from '../net/session.js';
 import { housekeeping } from '../social/housekeeping.js';
 import { computeField } from '../world/dungeon.js';
 import { startFloor } from '../world/floor.js';
+import { updateHazards } from '../world/hazards.js';
 import { updatePuzzles } from '../world/puzzles.js';
 
 export function tick() {
@@ -29,6 +30,7 @@ export function tick() {
     if (game.tickN % 6 === 0 || !game.fields.size) {
       for (const p of players.values()) if (p.state === 0) computeField(p);
     }
+    updateHazards();
     updatePlayers();
     updateArrows();
     updateEShots();
@@ -49,3 +51,4 @@ export function tick() {
   }
   broadcastState();
 }
+

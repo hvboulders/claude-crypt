@@ -63,3 +63,4 @@ export function grantRelic(p, idx) {
   sendChecks(p);
   sendRoster();
 }
+

@@ -1,4 +1,4 @@
-// Chat, emote wheel, map pins and the bubbles drawn above players.
+// Chat, language filter, emote wheel, map pins and the bubbles drawn above players.
 // ---------- chat and emotes ----------
 const EMOTES = [ // [label, glyph, colour]: the wheel starts at the top and runs clockwise
   ['Help!', '!', '#ff6b6b'], ['Attack!', 'A', '#ffa24d'], ['Thanks!', '+', '#7dffa0'], ['Follow me', '>', '#5ac8ff'],
@@ -34,7 +34,12 @@ function openChat() {
 function closeChat() { chatIn.style.display = 'none'; chatIn.blur(); }
 chatIn.addEventListener('keydown', (e) => {
   e.stopPropagation();
-  if (e.key === 'Enter') { const t = chatIn.value.trim(); if (t && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'chat', text: t })); closeChat(); }
+  if (e.key === 'Enter') {
+    const t = chatIn.value.trim();
+    if (/^\/(clean|censor)$/i.test(t)) { if (cfAvail && !cfLocked) setCf(!cfOn, true); else showChat({ sys: 1, text: cfLocked ? 'Bad language is always filtered on this server.' : 'The word filter is not available on this server.' }); }
+    else if (t && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'chat', text: t }));
+    closeChat();
+  }
   else if (e.key === 'Escape') closeChat();
 });
 chatIn.addEventListener('keyup', (e) => e.stopPropagation());

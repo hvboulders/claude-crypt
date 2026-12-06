@@ -1,4 +1,3 @@
-// ---- teamwork ----
 export const MARK_SECS = 8, MARK_BONUS = 1.25, MARK_GAP = 1000;     // focus marks: ping an enemy and everyone deals 25% more to it for a while
 export const GIVE_RANGE = 96, GIVE_GAP = 300;                       // gifting to a teammate who is standing close
 export const PLATE_R = 20, TWIN_HOLD = 1.2, GATE_GRACE = 0.3;        // co-op puzzles: pressure plates and the vault gate

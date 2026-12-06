@@ -1,8 +1,8 @@
-// Gift potions, bombs and gold to nearby teammates.
+// Gift potions, bombs, gold and relics to nearby teammates.
 // ---------- gifting: T lists the friends beside you; potions, bombs and gold go straight into their pockets ----------
 const GIVE_NEAR = 90; // the server allows 96
 let giveOpen = false, giveSig = '', giveT = 0;
-const giveSend = (to, what, n) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'give', to, what, n })); };
+const giveSend = (to, what, n, id) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'give', to, what, n, id })); };
 function toggleGive() {
   if (giveOpen) { closeGive(); return; }
   const me = players.get(myId); if (phase || !me || me.state !== 0) return;
@@ -17,9 +17,10 @@ function renderGive() {
   for (const [id, p] of players) {
     if (id === myId || p.state === 2) continue;
     const r = roster.find((x) => x[0] === id) || [];
-    rows.push({ id, name: r[1] || '?', cls: p.cls, hp: Math.round(p.hp), mh: Math.round(p.mh), down: p.state === 1, pots: r[9] | 0, near: Math.hypot(p.x - me.x, p.y - me.y) <= GIVE_NEAR });
+    rows.push({ id, name: r[1] || '?', cls: p.cls, hp: Math.round(p.hp), mh: Math.round(p.mh), down: p.state === 1, pots: r[9] | 0, rel: r[8] || [], near: Math.hypot(p.x - me.x, p.y - me.y) <= GIVE_NEAR });
   }
-  const sig = JSON.stringify([rows, myPots, me.bombs | 0, myGold]);
+  const mineR = roster.find((x) => x[0] === myId), myRel = (mineR && mineR[8]) || [];
+  const sig = JSON.stringify([rows, myPots, me.bombs | 0, myGold, myRel]);
   if (sig === giveSig) return; // rebuilding every tick would eat clicks
   giveSig = sig; el.textContent = '';
   const mkEl = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -35,7 +36,17 @@ function renderGive() {
     add(r.down ? '🧪 Revive!' : '🧪 Potion', r.down ? 'A potion revives a downed friend at half health' : `Give a potion (${r.pots}/${POT_MAX} carried)`, r.near && myPots > 0 && (r.down || r.pots < POT_MAX), () => giveSend(r.id, 'potion', 1), r.down ? 'rv' : '');
     add('💣 Bomb', 'Give a bomb', r.near && (me.bombs | 0) > 0, () => giveSend(r.id, 'bomb', 1));
     for (const n of [25, 100]) add('💰 ' + n, `Give ${n} gold`, r.near && myGold >= n, () => giveSend(r.id, 'gold', n));
-    box.appendChild(bar); el.appendChild(box);
+    box.appendChild(bar);
+    const mine = myRel.filter((id) => RELIC_DEF[id]);
+    if (mine.length) { // the relic moves to the friend: you lose it, they gain it
+      const rb = mkEl('div', 'gr'); rb.appendChild(mkEl('span', '', 'Hand over a relic'));
+      for (const id of mine) {
+        const R = RELIC_DEF[id], has = r.rel.includes(id), bt = mkEl('button', '', R.n); bt.style.setProperty('--c', R.c);
+        bt.title = has ? `${r.name} already has ${R.n}` : `Give ${R.n}: ${R.d}`; bt.disabled = !(r.near && !r.down && !has); bt.onclick = () => giveSend(r.id, 'relic', 1, id); rb.appendChild(bt);
+      }
+      box.appendChild(rb);
+    }
+    el.appendChild(box);
   }
   el.appendChild(mkEl('div', 'gf', 'Stand close to them to give. T or Esc closes this.'));
 }

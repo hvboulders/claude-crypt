@@ -63,3 +63,4 @@ export function handleShrine(p, m) {
   sendShrines(); sendRoster();
   send(p.client, shrineMsg(p, { ok: true, text: `Bought ${it.name}` }));
 }
+

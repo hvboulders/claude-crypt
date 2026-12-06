@@ -1,5 +1,8 @@
 // Shared mutable client state. Classic scripts share one global lexical scope,
 // so these bindings are visible to every file loaded after this one.
+let cfOn = false, cfLocked = false, roomBad = false, cfAvail = false;
+try { cfOn = localStorage.getItem('crypt_cf') === '1'; } catch { /* private mode */ }
+let joinRoom = 'Main', myRid = 'main', roomList = [], roomMax = 3, roomsSeen = false;
 let ws = null, joined = false, myId = null, FF = true, selCls = 0;
 let runEnded = false, reconnecting = false, reconnSince = 0, reconnTimer = 0, sockGen = 0, myCls = null, joinName = '', joinCls = 0, PW = '', srvPw = false;
 const RECONN_MAX_MS = 90000; // a free host can take a minute or so to wake up
@@ -12,6 +15,7 @@ let ET = [], RELIC_DEF = {}, RELIC_ORDER = [];
 let W = 0, H = 0, grid = null, seen = null, vis = null;
 const players = new Map(), enemies = new Map();
 let loot = [], stairs = null, stairsSeen = false, arrows = [], arrowsT = 0, eshots = [], eshotsT = 0;
+let biome = null, hazards = [], hzState = new Map(); // biome: [id, name, palette, tagline]; hazards: [kind 0 mire / 1 vent, x, y, r]; hzState: vent index -> [stage, progress]
 let flasks = [], pools = [], bombs = [], bombsT = 0, crack = new Set(), shake = 0, mmSec = null;
 const BOMB_R = 77; // mirrors the server
 const POOL_R = 52; // the Lancer molotov's fire pool (mirrors the server)

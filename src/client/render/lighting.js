@@ -1,6 +1,4 @@
-// Torch lights, lever/puzzle drawings and light sprites.
-const TORCH_RAD = 125, TORCH_PEAK = .46;
-const LOOT_GLOW = ['255,210,80', '255,80,110', '255,160,70', '200,130,255', '255,110,170'];
+// Torch lights, hazards, puzzle drawings and light sprites.
 function bakeTorchLight(t) {
   const lx = t.tx * TILE + 16, ly = t.ty * TILE + TILE + 3, n = Math.ceil(TORCH_RAD / TILE);
   const t0x = Math.floor(lx / TILE), t0y = Math.floor(ly / TILE), lit = [];
@@ -110,6 +108,43 @@ function drawPuzzles(now) {
   ctx.restore();
 }
 const n2 = (st) => st[2] | 0;
+// hazards: the lasting look of a puddle or a vent (drawn under the fog and the lights) and the glow of a vent that is about to go off
+function hzSeen(h) { const i = Math.floor(h[2] / TILE) * W + Math.floor(h[1] / TILE); return seen && seen[i]; }
+function drawHazardsFloor(now) {
+  for (let i = 0; i < hazards.length; i++) {
+    const h = hazards[i]; if (!hzSeen(h)) continue; const [k, x, y, r] = h;
+    ctx.save(); ctx.translate(x, y);
+    if (k === 0) { // poison puddle: a murky green pool with bubbles
+      const g = ctx.createRadialGradient(0, 0, r * .15, 0, 0, r); g.addColorStop(0, 'rgba(96,190,70,.62)'); g.addColorStop(.7, 'rgba(60,130,46,.55)'); g.addColorStop(1, 'rgba(40,90,34,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.283); ctx.fill();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = '#a8e88a';
+      for (let j = 0; j < 6; j++) { const ph = (now / 1500 + j * .19 + x * .013) % 1, a = j * 2.1 + x, rd = r * .65 * ((j * .43) % 1); ctx.globalAlpha = (1 - ph) * .75; ctx.beginPath(); ctx.arc(Math.cos(a) * rd, Math.sin(a) * rd, 1.5 + ph * 4.5, 0, 6.283); ctx.stroke(); }
+    } else { // fire vent: an iron grate set in the floor, its slits glowing hotter as the burst nears
+      const [st, pr] = hzState.get(i) || [0, 0], heat = st === 0 ? .15 : st === 1 ? .3 + .7 * pr : 1;
+      ctx.fillStyle = '#17120f'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = '#4a4038'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 6.283); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,${90 + 110 * heat | 0},30,${.35 + .65 * heat})`; ctx.lineWidth = 2.5;
+      for (let j = -1; j <= 1; j++) { ctx.beginPath(); ctx.moveTo(-9, j * 6); ctx.lineTo(9, j * 6); ctx.stroke(); }
+      if (st === 1) { ctx.globalAlpha = .35 + .35 * Math.sin(now / 70); ctx.strokeStyle = '#ff6a3a'; ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.283); ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+}
+function drawHazardsGlow(now) { // after the fog, additive: only for vents the party can currently see
+  if (!hzState.size) return;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const [i, [st, pr]] of hzState) {
+    const h = hazards[i]; if (!h) continue; const [, x, y, r] = h;
+    if (st === 1) { ctx.globalAlpha = (.25 + .45 * pr) * (.8 + .2 * Math.sin(now / 60)); ctx.drawImage(lightSprite(46, '255,80,30'), x - r * 1.1, y - r * 1.1, r * 2.2, r * 2.2); }
+    else if (st === 2) {
+      ctx.globalAlpha = .9 * (1 - pr * .5); ctx.drawImage(lightSprite(46, '255,110,30'), x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5);
+      ctx.globalAlpha = .8 * (1 - pr * .4); ctx.drawImage(lightSprite(46, '255,225,140'), x - r * .6, y - r * .6, r * 1.2, r * 1.2);
+      ctx.globalAlpha = (1 - pr) * .9; ctx.fillStyle = '#ffb347';
+      for (let j = 0; j < 9; j++) { const a = j * .7 + i, rd = r * (.2 + .7 * ((j * .37 + pr) % 1)), h2 = 8 + 18 * ((j * .53) % 1) * (1 - pr * .5); ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * rd - 3, y + Math.sin(a) * rd * .85); ctx.quadraticCurveTo(x + Math.cos(a) * rd, y + Math.sin(a) * rd * .85 - h2 * .6, x + Math.cos(a) * rd + Math.sin(now / 60 + j) * 2, y + Math.sin(a) * rd * .85 - h2); ctx.quadraticCurveTo(x + Math.cos(a) * rd + 3, y + Math.sin(a) * rd * .85, x + Math.cos(a) * rd - 3, y + Math.sin(a) * rd * .85); ctx.fill(); }
+    }
+  }
+  ctx.restore();
+}
 function drawLights(now, nearT, x0, y0, x1, y1) {
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   for (const t of nearT) {

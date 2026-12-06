@@ -19,9 +19,9 @@ const fogCache = new Map(); // player id -> { key, tiles[] }
 let fogDirty = true, fogFrame = 0;
 const newSeen = [];
 function visibleTilesFrom(px, py) {
-  const out = [], t0x = Math.floor(px / TILE), t0y = Math.floor(py / TILE);
-  for (let ty = t0y - VIS_T - 1; ty <= t0y + VIS_T + 1; ty++) {
-    for (let tx = t0x - VIS_T - 1; tx <= t0x + VIS_T + 1; tx++) {
+  const out = [], t0x = Math.floor(px / TILE), t0y = Math.floor(py / TILE), R = Math.ceil(VIS_T) + 1; // (VIS_T can be fractional on a Gloom floor)
+  for (let ty = t0y - R; ty <= t0y + R; ty++) {
+    for (let tx = t0x - R; tx <= t0x + R; tx++) {
       if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
       if (tileVisibleFrom(px, py, tx, ty)) out.push(ty * W + tx);
     }

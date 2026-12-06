@@ -96,28 +96,30 @@ implementation lives under `src/`:
 ```
 server.js                 server entry point
 index.html                page shell (loads the client scripts in order)
+censor.js                 optional profanity filter used by the server and clients
+CENSORING.md              how the optional language filter works
 justfile                  development, build and deploy tasks
 wrangler.toml             Cloudflare Pages project config (dist/ output)
 scripts/build-static.mjs  builds dist/ for Cloudflare Pages or another static host
 src/
   server/
     config.js             environment switches and shared tuning values
-    data/                 classes, enemies, relics, checks, shop and teamwork data
-    core/                 shared game state, math helpers and collision
-    world/                dungeon generation, secrets, puzzles and floor setup
+    data/                 classes, enemies, relics, checks, shop, modifiers and biome data
+    core/                 shared game state, rooms, language filter, math and collision
+    world/                dungeon generation, secrets, puzzles, hazards and floor setup
     game/                 combat, abilities, enemies, loot, shops, runs and tick loop
     net/                  WebSocket framing, snapshots, sessions and invites
-    social/               leaderboard, vote kick and housekeeping
+    social/               leaderboard, version lookup, vote kick and housekeeping
     http/                 HTTP routes, static files and the WebSocket upgrade
-    main.js               boots a floor and starts the tick/listener
+    main.js               boots the rooms and starts the tick/listener
   client/
     config.js             runtime server URL (replaced in the static build)
     core/                 constants and shared mutable client state
     net/                  server protocol handling and API/WebSocket URL helpers
-    social/               chat, emotes, pins, invites, run-end and vote-kick UI
-    ui/                   shop, shrine, gifting and skill-check panels
+    social/               chat/filter, emotes, pins, invites, run-end and vote-kick UI
+    ui/                   room picker, shop, shrine, gifting and skill-check panels
     input/                keyboard/mouse, touch controls and input packets
-    render/               fog, procedural art, entities, minimap, HUD and frame loop
+    render/               fog, biomes, hazards, sprites, minimap, HUD and frame loop
     styles.css            all client styling
     boot.js               starts timers and the render loop after every script loads
 ```

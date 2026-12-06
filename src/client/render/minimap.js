@@ -84,3 +84,4 @@ function drawMinimap(now) {
   if (sz !== mmSize) { mmSize = sz; mm.style.width = px + 'px'; mm.style.height = (px * H / W) + 'px'; }
 }
 
+// DOM writes are skipped unless the value changed: this used to dirty ~12 elements (and re-layout) every frame

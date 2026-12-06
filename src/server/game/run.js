@@ -1,8 +1,8 @@
 import { game, parked, players } from '../core/state.js';
 import { bossNpMul } from '../data/shop.js';
-import { isBossLike } from './enemies.js';
 import { frame, sendRaw } from '../net/websocket.js';
 import { LB_MIN_DEPTH, LB_ON, lbNew, lbSubmit } from '../social/leaderboard.js';
+import { isBossLike } from '../world/dungeon.js';
 import { startFloor } from '../world/floor.js';
 
 // ---------- runs ----------

@@ -11,3 +11,4 @@ export function lanUrls() {
   const home = (u) => /\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u); // prefer normal home/office networks over VPN/docker
   return out.sort((a, b) => home(b) - home(a));
 }
+

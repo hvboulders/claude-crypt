@@ -16,7 +16,7 @@
 <canvas id="mm" title="Click to expand the map (M)"></canvas>
 <div id="mmveil"></div><div id="mmcap">Click the map, press M or Esc to close. Gold dot: stairs · $: shop</div>
 <div id="party"></div>
-<div id="top"><b id="floor">Floor 1</b> · Party Lv <span id="lv">1</span> · 💰 <span id="gold">0</span><div id="xpbar"><i id="xpfill"></i></div></div>
+<div id="top"><b id="floor">Floor 1</b> · Party Lv <span id="lv">1</span> · 💰 <span id="gold">0</span><div id="xpbar"><i id="xpfill"></i></div><div id="mods"></div></div>
 <div id="feedwrap"><input id="chatin" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Say something... (Enter to send, Esc to cancel)"><div id="feed"></div></div>
 <div id="wheel"><div class="ring"></div><div class="hub" id="wheelhub"></div></div>
 <div id="center"></div>
@@ -55,7 +55,7 @@
 <div id="relics"></div>
 <div id="relicpop"></div>
 <div id="shopHint">Press <b>F</b> to <span id="shopHintTxt">open the shop</span></div>
-<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>Q / Middle-click: secondary attack<br>B: drop a bomb (rocks, cracked walls)<br>R: drink a potion (you can carry 2)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor) or a Stone Shrine<br>Enter: chat · hold G: emotes · G + right-click: pin the map, or mark an enemy (+25% dmg)<br>T: give a friend a potion, bomb or gold (a potion revives)<br>Plates, barred vaults, rune circles: teamwork puzzles that pay a relic<br>M / click the minimap: big map · I: invite link</div>
+<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>Q / Middle-click: secondary attack<br>B: drop a bomb (rocks, cracked walls)<br>R: drink a potion (you can carry 2)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor) or a Stone Shrine<br>Enter: chat · hold G: emotes · G + right-click: pin the map, or mark an enemy (+25% dmg)<br>T: give a friend a potion, bomb, gold or relic (a potion revives)<br>Plates, barred vaults, rune circles: teamwork puzzles that pay a relic<br>M / click the minimap: big map · I: invite link</div>
 
 <div id="runend"><div class="box">
   <h1>RUN OVER</h1>
@@ -71,7 +71,7 @@
 
 <div id="lb"><div class="box">
   <h2>🏆 LEADERBOARD</h2>
-  <div class="tabs"><button id="lbT0" type="button" class="on">Deepest runs</button><button id="lbT1" type="button">Top heroes</button></div>
+  <div class="tabs"><button id="lbT0" type="button" class="on">Deepest runs</button><button id="lbT2" type="button">Speed run</button><button id="lbT1" type="button">Top heroes</button></div>
   <div id="lbBody"></div>
   <button id="lbClose" type="button">Close</button>
 </div></div>
@@ -80,10 +80,14 @@
   <h1>CRYPT</h1>
   <p>Fight your way down through the dungeon as a party. Slay each floor's boss, gather everyone at the stairs, and descend. Bombs (B) break rocks — and something may be hiding behind a cracked wall.
   <b id="ffwarn" style="color:#ff9f43;display:none">Careful — friendly fire is ON, so your attacks can hurt your friends too.</b></p>
+  <div id="rooms"><div class="rh">ROOM</div>
+    <input id="roomName" maxlength="20" placeholder="Room name" autocomplete="off" value="Main">
+    <div id="roomList"></div><div id="roomNote"></div></div>
   <div id="partyline"></div>
   <div id="classes"></div>
   <input id="name" maxlength="14" placeholder="Your name" autofocus>
   <input id="pw" type="password" maxlength="64" placeholder="Room password" autocomplete="off" style="display:none;margin-top:8px">
+  <label id="cfwrap" style="display:none"><input type="checkbox" id="cf"><span id="cft">Hide bad language in chat</span></label>
   <button id="go">Enter the crypt</button>
   <div class="err" id="err"></div>
   <div id="srvnote"></div>

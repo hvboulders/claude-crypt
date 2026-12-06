@@ -1,8 +1,9 @@
 import { BOMB_CAP } from '../config.js';
 
 // ---------- relics ----------
-// Permanent, run-long passives (like Isaac's items). Each relic is unique in the party: a copy can only be held once, and
-// the drop logic never offers one that someone already owns or that is already lying on the floor. ic/col are for the client.
+// Permanent, run-long passives (like Isaac's items). Each relic is unique in the party: only one copy exists at a time, whoever holds it
+// can hand it to a friend with T, and the drop logic never offers one that someone already owns or that is already lying on the floor.
+// ic/col are for the client.
 export const RELICS = [
   { id: 'jack', name: 'Jack of All Trades', ic: 'J', col: '#ffd34d', desc: '+1 to every ability modifier, improving all of your checks.' },
   { id: 'mushroom', name: 'Magic Mushroom', ic: 'M', col: '#ff6b6b', desc: 'All stats up: +15% damage, +20 max HP and +8% move speed.' },

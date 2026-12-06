@@ -21,3 +21,4 @@ export function housekeeping() { // once a second
     else if (idle > limit - 60000 && now - (game.afkWarnT || 0) >= 9500) { game.afkWarnT = now; broadcastAll({ t: 'afkwarn', secs: Math.ceil((limit - idle) / 1000) }); }
   }
 }
+

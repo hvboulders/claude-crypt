@@ -1,5 +1,5 @@
 // Static client constants and the canvas/DOM handles used everywhere.
-const TILE = 32, VIS_T = 8;
+const TILE = 32; let VIS_T = 8; // VIS_T: how far you see, in tiles (a floor modifier can shrink it)
 const CLS = [
   { n: 'Warrior', col: '#ff6b5a', d: 'Tough front-liner. Wide sword sweeps. Ability: Whirlwind — a big spin that hits everything around you. Secondary (Q): Shield Bash — a short, heavy shove with huge knockback and little damage.', w: [22, 5, '#cfd3e6'] },
   { n: 'Rogue', col: '#7ddc6f', d: 'Fast and fragile. Rapid dagger stabs, crits. Ability: Shadowstep — a dash that dodges attacks, then rolls Stealth: pass and you vanish (a hidden Rogue hits for triple damage, and awake monsters lose track of you beyond 3 tiles). Secondary (Q): Dagger Toss — a thrown dagger with an archer\'s reach (it can crit, and out of stealth it is a sneak attack).', w: [15, 3, '#e8f5e0'] },

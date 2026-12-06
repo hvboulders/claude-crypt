@@ -1,4 +1,5 @@
 import { ev, game, maxHp } from '../core/state.js';
+import { M } from '../data/modifiers.js';
 import { bombCap, hasRelic } from '../data/relics.js';
 import { POTION_MAX, SHOP_ITEMS, SHOP_RANGE } from '../data/shop.js';
 import { lockedLeft } from './relics.js';
@@ -8,7 +9,7 @@ import { send } from '../net/websocket.js';
 // ---------- shop logic ----------
 export const itemPrice = (it, p) => {
   const base = it.id === 'potion' ? 20 + 8 * game.depth : it.id === 'bombs' ? 15 + 3 * game.depth : it.base * (p.up[it.id] + 1);
-  return Math.max(1, Math.round(base * (1 - (p.disc || 0)) * (hasRelic(p, 'sale') ? 0.75 : 1))); // p.disc: +0.25 = 25% off, -0.2 = 20% surcharge
+  return Math.max(1, Math.round(base * (1 - (p.disc || 0)) * (hasRelic(p, 'sale') ? 0.75 : 1) * M().shop)); // p.disc: +0.25 = 25% off, -0.2 = 20% surcharge
 };
 export function shopMsg(p, res) {
   return { t: 'shop', items: SHOP_ITEMS.map((it) => [it.id, it.id === 'potion' ? p.potions : p.up[it.id] || 0, itemPrice(it, p)]), res: res || null, lk: lockedLeft() };
@@ -40,3 +41,4 @@ export function handleBuy(p, id) {
   send(p.client, shopMsg(p, { ok: true, text: `Bought ${it.name}` }));
   sendRoster();
 }
+

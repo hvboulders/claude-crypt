@@ -1,4 +1,4 @@
-// Main game render loop: camera, world, entities, effects and overlays.
+// Main game render loop: camera, world, hazards, entities, effects and overlays.
 // ---------- render ----------
 let last = performance.now(), partyT = 0;
 function frame(now) {
@@ -87,8 +87,10 @@ function frame(now) {
   if (shopNoteT > 0) { shopNoteT -= dt; if (shopNoteT <= 0) { shopNote = ''; if (shopOpen) renderShop(); } }
 
   // lights (additive sprites), then the fog (black over unseen, dim over remembered); the party, enemies and loot are drawn on top of the fog
+  if (hazards.length) drawHazardsFloor(now);
   { const vw = innerWidth / scale / 2 + 150, vh = innerHeight / scale / 2 + 150; drawLights(now, nearT, cam.x - vw, cam.y - vh, cam.x + vw, cam.y + vh); }
   drawFog(cx0, cy0, hx, hy);
+  if (hazards.length) drawHazardsGlow(now);
   if (pings.size) { // Insight found this crack: it really hides a room
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const i of pings) {

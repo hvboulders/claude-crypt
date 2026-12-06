@@ -1,17 +1,20 @@
 // ---------- config ----------
-// Every tunable value and environment switch lives here. Gameplay data tables
-// (classes, enemies, relics, shop stock…) live in ./data.
-import { readFileSync } from 'fs';
-
 export const PORT = Number(process.env.PORT) || 3000;
 // Hosting settings (all optional environment variables, handy on a free Render service):
 //   ROOM_PASSWORD     if set, joining the party needs this password
 //   EMPTY_RESET_SECS  a party that stays empty this long loses its run and starts again at floor 1 (default 120, 0 = never)
 //   AFK_MINUTES       if every player has been idle this long, the run ends and everyone is sent back to the lobby (default 8, 0 = never)
 //   KICK_IDLE_SECS    a player who has done nothing for this long can be voted out by the rest of the party (default 60, 0 = vote kick off)
+//   CENSOR            on = filter bad language for everyone: player names, room names and chat (default off; players can still hide it from their own chat in the lobby). Needs censor.js
+//   CENSOR_WORDS      extra words to filter, comma separated;  CENSOR_ALLOW   words to leave alone, comma separated
+//   MAX_ROOMS         most rooms (separate parties/worlds) open at once, including Main (default 3)
+//   ROOM_IDLE_MINUTES an empty room other than Main is closed after this long (default 5)
 //   UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN   switch the all-time leaderboard on (a free Upstash Redis database; see LEADERBOARD.md). Unset = no leaderboard.
 //   LB_MIN_DEPTH      a run must reach this floor to be recorded (default 2)
 //   LB_PREFIX         key prefix in Redis (default crypt:lb); change it to start a fresh season
+//   GITHUB_REPO       owner/name used to look up version tags (default: the repository in package.json)
+//   VERSION_LOOKUP    off = show package.json's version and never ask GitHub for tags
+//   GITHUB_TOKEN      optional: a GitHub token for the tag lookup (only helps if you hit GitHub's 60-requests-an-hour limit)
 //   MAX_CONN_PER_IP   most simultaneous connections from one address (default 16)
 export const envNum = (k, d) => { const v = Number(process.env[k]); return process.env[k] !== undefined && process.env[k] !== '' && Number.isFinite(v) ? v : d; };
 export const PASSWORD = process.env.ROOM_PASSWORD || '';
@@ -27,9 +30,6 @@ export const CONN_TIMEOUT_MS = envNum('CONN_TIMEOUT_SECS', 30) * 1000; // a conn
 export const END_VOTE_MS = 30000, PARK_MS = 10 * 60000;
 export const KICK_IDLE_SECS = envNum('KICK_IDLE_SECS', 60), KICK_VOTE_MS = 30000, KICK_BAN_MS = 5 * 60000, KICK_COOL_MS = 20000;
 export const kickBans = new Map(); // token -> time until which a voted-out player cannot rejoin
-let version = '';
-try { version = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version || ''; } catch { /* running without package.json */ }
-export const VERSION = version;
 export const FRIENDLY_FIRE = !/^(0|off|false|no)$/i.test(process.env.FRIENDLY_FIRE || 'off');
 export const DEBUG = !!process.env.DEBUG;
 export const MAX_PLAYERS = 8;
@@ -88,6 +88,7 @@ export const ARROW_LIFE = 0.7; // ~9.6 tiles of range: a little past what the pa
 
 // bombs (BOMB_R is mirrored in the client). Tile codes in game.grid: 0 floor, 1 wall, 2 rock (solid, breakable, see-through), 3 cracked secret wall (looks like a wall until bombed)
 export const BOMB_FUSE = 1.6, BOMB_R = 77, BOMB_DMG = 70, BOMB_CAP = 9, BOMB_START = 3, BOMB_MAX_LIVE = 3;
+
 
 export const EMOTE_COUNT = 8, CHAT_MAX = 120; // the emote wheel has 8 slots (the labels live in the client)
 export const PIN_MAX = 3, PIN_LIFE = 120000;  // map pins: how many each player may have out at once, and how long they last (ms)

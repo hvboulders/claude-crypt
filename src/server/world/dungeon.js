@@ -1,6 +1,7 @@
 import { TILE } from '../config.js';
 import { game } from '../core/state.js';
 import { N4, rnd } from '../core/util.js';
+import { ETYPES, SHOPKEEPER } from '../data/enemies.js';
 
 // ---------- dungeon generation ----------
 export function corridor(g, W, a, b) {
@@ -54,7 +55,8 @@ export function bfsDist(sx, sy) {
   return dist;
 }
 
-// ---------- path fields ----------
+export const isBossLike = (type) => !!ETYPES[type].boss || type === SHOPKEEPER;
+
 export function computeField(p) {
   const { W, H, grid } = game;
   let f = game.fields.get(p.id);

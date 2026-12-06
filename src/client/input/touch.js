@@ -119,6 +119,7 @@ if (TOUCH) {
     ['🎯', () => 'Auto-aim', () => (T.auto ? 'on' : 'off'), () => { T.auto = !T.auto; try { localStorage.setItem('crypt_auto', T.auto ? '1' : '0'); } catch { /* */ } renderMenu(); }],
     ['↔️', () => 'Swap sides', () => (document.body.classList.contains('lefty') ? 'left-handed' : 'right-handed'), () => { const on = !document.body.classList.contains('lefty'); document.body.classList.toggle('lefty', on); try { localStorage.setItem('crypt_lefty', on ? '1' : '0'); } catch { /* */ } placeIdleBase(); renderMenu(); }],
     ['⛶', () => 'Fullscreen', () => (document.fullscreenElement ? 'on' : ''), () => { const d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().catch(() => toast('Fullscreen is not allowed here.')); else toast('This browser has no fullscreen. On iPhone, use Share > Add to Home Screen.'); closeMenu(); }],
+    ['🤐', () => 'Hide bad language', () => (cfLocked ? 'always on' : cfAvail ? (cfOn ? 'on' : 'off') : 'not available'), () => { if (cfAvail && !cfLocked) setCf(!cfOn); renderMenu(); }],
     ['❔', () => 'Help', () => '', () => { closeMenu(); $('thelp').style.display = 'block'; }],
   ];
   function renderMenu() {

@@ -1,5 +1,5 @@
 import { KICK_BAN_MS, KICK_COOL_MS, KICK_IDLE_SECS, KICK_VOTE_MS, kickBans } from '../config.js';
-import { ev, game, players } from '../core/state.js';
+import { curLob, ev, game, players } from '../core/state.js';
 import { broadcastAll } from '../net/broadcast.js';
 import { onClose } from '../net/session.js';
 import { frame, send } from '../net/websocket.js';
@@ -15,7 +15,7 @@ export function kickMsg() {
 export function doKick(t) {
   game.kick = null;
   const c = t.client;
-  if (t.tok) kickBans.set(t.tok, Date.now() + KICK_BAN_MS);
+  if (t.tok) kickBans.set(curLob.id + '|' + t.tok, Date.now() + KICK_BAN_MS);
   ev({ k: 'msg', text: `${t.name} was voted out of the party for being idle` });
   send(c, { t: 'kicked', secs: Math.round(KICK_BAN_MS / 1000) });
   c.kicked = true; onClose(c); c.player = null; c.ended = true;

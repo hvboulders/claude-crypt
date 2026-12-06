@@ -30,6 +30,8 @@ check:
     #!/usr/bin/env bash
     set -euo pipefail
     node --check server.js
+    node --check censor.js
+    node --check scripts/build-static.mjs
     find src/server -name '*.js' -print0 | xargs -0 -n1 node --check
     find src/client -name '*.js' -print0 | xargs -0 -n1 node --check
     echo "syntax OK"

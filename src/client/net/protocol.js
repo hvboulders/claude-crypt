@@ -1,9 +1,14 @@
-// Server message handling: snapshots, events, roster, relics and the feed.
+// Server message handling: snapshots, rooms, events, roster, relics and the feed.
 // ---------- messages ----------
 function onMsg(m) {
   if (m.t === 'full') {
     if (reconnecting) { try { ws.close(); } catch { /* ignore */ } return; } // a place may free up: keep trying
-    $('err').textContent = 'The party is full (8 players).'; try { ws.close(); } catch { /* ignore */ } return;
+    $('err').textContent = 'That room is full (8 players). Pick another room or open a new one.'; try { ws.close(); } catch { /* ignore */ } return;
+  }
+  if (m.t === 'noroom') {
+    if (reconnecting) { try { ws.close(); } catch { /* ignore */ } return; } // the room cap may free up: keep trying
+    $('err').textContent = m.why === 'max' ? `All ${m.max || roomMax} rooms are in use. Join one of the open rooms instead.` : m.why === 'name' ? 'Room names need at least one letter or digit.' : m.why === 'censor' ? 'That room name is not allowed on this server.' : 'That room has closed.';
+    try { ws.close(); } catch { /* ignore */ } pollParty(); return;
   }
   if (m.t === 'badpw') {
     reconnecting = false; $('reconn').style.display = 'none';
@@ -23,9 +28,11 @@ function onMsg(m) {
   if (m.t === 'init') {
     if (reconnecting) { reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; } $('reconn').style.display = 'none'; bannerText = 'Reconnected'; bannerUntil = performance.now() + 2500; }
     players.clear(); enemies.clear(); voteV = []; voteNeed = 0;
-    myId = m.id; kickD = m.kd | 0; idleL = []; kickV = null; FF = m.ff; if (TOUCH) touchFirstRun(); { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; SHR_CAT = m.shr || []; POT_MAX = m.pmax || 2; shrRows = []; shrBank = 0; myPots = 0; closeShrine(); CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
+    myId = m.id; if (m.room) { joinRoom = m.room; myRid = m.rid || 'main'; $('roomName').value = m.room; document.title = 'Crypt — ' + m.room; try { history.replaceState(null, '', myRid === 'main' ? location.pathname : '?room=' + encodeURIComponent(myRid)); } catch { /* ignore */ } }
+    kickD = m.kd | 0; idleL = []; kickV = null; FF = m.ff; if (TOUCH) touchFirstRun(); { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; SHR_CAT = m.shr || []; POT_MAX = m.pmax || 2; shrRows = []; shrBank = 0; myPots = 0; closeShrine(); CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
     // if the host opened the game via localhost, friends need the network address instead
-    INVITE = /^(localhost|127\.|\[?::1)/.test(location.hostname) ? ((m.urls && m.urls[0]) || location.origin) : location.origin;
+    INVITE = (/^(localhost|127\.|\[?::1)/.test(location.hostname) ? ((m.urls && m.urls[0]) || location.origin) : location.origin) + (myRid === 'main' ? '' : '/?room=' + encodeURIComponent(myRid));
+    $('invite').textContent = '🔗 Copy invite link' + (myRid === 'main' ? '' : ' · ' + joinRoom);
     $('invite').style.display = 'block'; joined = true; $('lobby').style.display = 'none'; renderEndRun();
     $('help').style.display = '';
   } else if (m.t === 'floor') {
@@ -34,14 +41,17 @@ function onMsg(m) {
     seen = new Uint8Array(W * H); vis = new Uint8Array(W * H);
     sizeMinimap();
     crack = new Set(); for (const [cx, cy] of m.cr || []) crack.add(cy * W + cx);
-    buildTorches(); resetRender();
+    VIS_T = 8 * (m.vs || 1); modList = m.md || []; biome = m.bm || null; hazards = m.hz || []; hzState = new Map();
+    buildTorches(); resetRender(); renderMods();
     shopPos = m.sh; closeShop(); closeShrine(); closeChecks(); shopState = 0;
     shrines = []; for (let i = 0; i < W * H; i++) if (grid[i] === 4) shrines.push([((i % W) + .5) * TILE, (((i / W) | 0) + .5) * TILE]);
     pings = new Set(); for (const [px, py] of m.pg || []) pings.add(py * W + px);
     puzDefs = m.pz || []; pzSt = new Map(); pzHint = new Set(); closeGive();
     enemies.clear(); loot = []; arrows = []; eshots = []; tele = []; bombs = []; stairsSeen = false; fx = []; floaters = [];
     pins = []; pinBorn.clear(); pinsSynced = false;
-    bannerText = `Floor ${depth}`; bannerUntil = performance.now() + 2500;
+    bannerText = `Floor ${depth}${biome ? ' · ' + biome[1] : ''}${modList.length ? ' · ' + modList.map((q) => q[1]).join(' + ') : ''}`; bannerUntil = performance.now() + (modList.length || (biome && (depth - 1) % 3 === 0) ? 4000 : 2500);
+    if (biome && (depth - 1) % 3 === 0 && biome[3]) { const d = document.createElement('div'); d.className = 'fm'; d.style.borderLeft = '3px solid ' + rgb(PALS[biome[2]].wl, 1.6); d.textContent = `${biome[1]}: ${biome[3]}`; addFeed(d, 9000); } // the first floor of each biome explains it
+    for (const q of modList) { const d = document.createElement('div'); d.className = 'fm'; d.style.borderLeft = '3px solid ' + q[3]; d.textContent = `${q[1]}: ${q[2]}`; addFeed(d, 9000); }
   } else if (m.t === 'chat') {
     showChat(m);
   } else if (m.t === 'pins') {
@@ -102,7 +112,7 @@ function onMsg(m) {
     eshots = m.eb || []; eshotsT = performance.now(); tele = m.tg || []; // tele: boss ground attacks [x, y, r, progress, colour] and rush lanes [x, y, 0, progress, colour, angle, length, width]
     for (const id of [...enemies.keys()]) if (!eids.has(id)) enemies.delete(id);
     pzSt = new Map(); for (const [id, st, pr, mk2] of m.pz || []) pzSt.set(id, [st, pr, mk2]);
-    loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || [];
+    loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || []; hzState = new Map(); for (const [i, st, pr] of m.hs || []) hzState.set(i, [st, pr]);
     stairs = { x: m.st[0], y: m.st[1], open: !!m.st[2] };
     shopState = m.sk || 0;
     level = m.lv; xp = m.xp; xpn = m.xn; phase = m.ph; phaseMsg = m.pm;
@@ -192,6 +202,11 @@ function showRelic(e) {
   el.style.display = 'block'; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
   relicHide = setTimeout(() => { el.style.display = 'none'; }, 4200);
   fx.push({ type: 'ring', x: (players.get(e.pid) || {}).x || 0, y: (players.get(e.pid) || {}).y || 0, r: 60, col: e.col, life: .8, max: .8 });
+}
+let modList = [];
+function renderMods() { // the floor's modifiers, as chips under the floor title (hover for what they do)
+  const el = $('mods'); el.innerHTML = ''; document.body.classList.toggle('hasmods', modList.length > 0);
+  for (const [id, n, d, c] of modList) { const sp = document.createElement('span'); sp.textContent = n; sp.title = d; sp.style.setProperty('--c', c); el.appendChild(sp); }
 }
 function renderRelics() { // my relics, from the roster
   const mine = roster.find((x) => x[0] === myId), list = (mine && mine[8]) || [], sig = list.join(',');

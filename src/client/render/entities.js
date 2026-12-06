@@ -1,4 +1,4 @@
-// Procedural enemy sprites and per-enemy draw functions.
+// Procedural enemy and boss sprites and per-enemy draw functions.
 function drawSlime(e, r, now, f) {
   const ca = Math.cos(e.a), sa = Math.sin(e.a), sq = Math.sin(now / 220 + e.x * .1);
   const w = r * (1.15 + sq * .08), h = r * (.95 - sq * .08);
@@ -311,6 +311,65 @@ function drawLich(e, r, now, f) { // the Lich: a floating, tattered robe with a 
   if (sa >= 0) staff();
   const n = enr || s > 0 ? 4 : 2; ctx.fillStyle = col; for (let i = 0; i < n; i++) { const a = now / 600 + i * 6.283 / n, rx = Math.cos(a) * 20, ry = Math.sin(a) * 8 - 2; ctx.globalAlpha = .75; ctx.beginPath(); ctx.moveTo(rx, ry - 3.5); ctx.lineTo(rx + 2.4, ry); ctx.lineTo(rx, ry + 3.5); ctx.lineTo(rx - 2.4, ry); ctx.closePath(); ctx.fill(); }
 }
-const ENEMY_DRAW = [drawSlime, drawSkeleton, drawBat, drawOrc, drawWarden, drawShopkeeper, drawArcher, drawCultist, drawBoar, drawImp, drawBlob, drawNecro, drawKing, drawBull, drawLich];
-const ENEMY_TOP = [1.1, 1.4, 1.9, 1.25, 1.75, 1.6, 1.4, 1.5, 1.0, 1.7, 1.1, 2.0, 1.15, 1.9, 2.4]; // sprite height above centre, in radii (for bars/labels)
+function drawHag(e, r, now, f) { // the Bog Hag: a hunched, hooded witch with a warty nose, a ladle staff and a glowing green orb
+  const k = r / 13, s = e.spf || 0, bob = Math.sin(now / 340 + e.x * .1) * 1.6, ca = Math.cos(e.a), sa = Math.sin(e.a), enr = e.hp < e.mh * .5, col = enr ? '#c8ff5a' : '#7be07a';
+  ctx.scale(k, k); ctx.translate(0, bob); ctx.lineCap = 'round';
+  const gl = ctx.createRadialGradient(0, 0, 4, 0, 0, 30 + s * 10); gl.addColorStop(0, enr ? 'rgba(200,255,90,.3)' : 'rgba(110,230,110,.24)'); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 30 + s * 10, 0, 6.283); ctx.fill();
+  const staff = () => { ctx.save(); ctx.rotate(e.a); ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(2, 7); ctx.lineTo(19, 7 - s * 5); ctx.stroke(); ctx.fillStyle = col; ctx.globalAlpha = .85 + .15 * Math.sin(now / 120); ctx.beginPath(); ctx.arc(22, 7 - s * 5, 4.4 + s * 2, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1; ctx.restore(); };
+  if (sa < 0) staff();
+  ctx.fillStyle = mixc('#2c3a22', f); ctx.beginPath(); ctx.moveTo(-8, -4); ctx.lineTo(8, -4); ctx.lineTo(14, 14); for (let i = 0; i < 5; i++) ctx.lineTo(14 - (i + .5) * 5.6, 14 + (i % 2 ? 1.5 : 5)); ctx.lineTo(-14, 14); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#121a0c'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = mixc('#4a5a2a', f); ctx.beginPath(); ctx.ellipse(-2, -3, 10, 6, -.2, 0, 6.283); ctx.fill(); // hunched shoulders
+  ctx.fillStyle = '#7a5a2a'; ctx.fillRect(-9, 4, 18, 2.4); // belt
+  const hx = ca * 1.4, hy = -10 + sa;
+  ctx.fillStyle = mixc('#8bbf72', f); ctx.beginPath(); ctx.arc(hx, hy, 6.4, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#2c3f1e'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = mixc('#8bbf72', f); ctx.beginPath(); ctx.moveTo(hx + ca * 4, hy + 1); ctx.lineTo(hx + ca * 11, hy + 5); ctx.lineTo(hx + ca * 4 + 1, hy + 4.5); ctx.closePath(); ctx.fill(); ctx.stroke(); // hooked nose
+  ctx.fillStyle = '#5a7a3e'; ctx.beginPath(); ctx.arc(hx + ca * 8, hy + 4, 1.2, 0, 6.283); ctx.fill(); // wart
+  ctx.fillStyle = e.aw ? '#e8ff5a' : '#1a2a10'; ctx.beginPath(); ctx.arc(hx - 2.4, hy - .6, 1.6, 0, 6.283); ctx.arc(hx + 2.4, hy - .6, 1.6, 0, 6.283); ctx.fill();
+  ctx.fillStyle = mixc('#3a2a52', f); ctx.beginPath(); ctx.moveTo(hx - 10, hy - 4.5); ctx.quadraticCurveTo(hx, hy - 8, hx + 10, hy - 4.5); ctx.lineTo(hx + 3, hy - 22 + Math.sin(now / 400) * 1.5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#150e22'; ctx.stroke(); // pointed hat
+  ctx.fillStyle = '#c8a24a'; ctx.fillRect(hx - 8, hy - 7.4, 16, 2);
+  if (sa >= 0) staff();
+  ctx.fillStyle = col; ctx.globalAlpha = .7; for (let i = 0; i < 3; i++) { const t = ((now / 900) + i * .33) % 1; ctx.beginPath(); ctx.arc(-10 + i * 9, 14 - t * 24, 1.6 + (1 - t) * 1.6, 0, 6.283); ctx.fill(); } ctx.globalAlpha = 1; // rising bubbles
+}
+function drawSmith(e, r, now, f) { // the Forgemaster: a broad, soot-black smith in a leather apron and iron mask with a huge hammer
+  const k = r / 16, s = e.spf || 0, ca = Math.cos(e.a), sa = Math.sin(e.a), enr = e.hp < e.mh * .5, pulse = Math.sin(now / 160);
+  ctx.scale(k, k); ctx.lineCap = 'round';
+  const gl = ctx.createRadialGradient(0, 0, 5, 0, 0, 36 + s * 10); gl.addColorStop(0, enr ? 'rgba(255,90,40,.36)' : 'rgba(255,150,50,.24)'); gl.addColorStop(1, 'rgba(255,100,20,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 36 + s * 10, 0, 6.283); ctx.fill();
+  ctx.fillStyle = mixc('#2a2420', f); ctx.fillRect(-9, 9, 7, 8); ctx.fillRect(2, 9, 7, 8); // boots
+  ctx.fillStyle = mixc('#3a322c', f); ctx.beginPath(); ctx.ellipse(0, 0, 15, 13, 0, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#0e0b09'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = mixc('#7a5230', f); ctx.beginPath(); ctx.moveTo(-9, -5); ctx.lineTo(9, -5); ctx.lineTo(11, 13); ctx.lineTo(-11, 13); ctx.closePath(); ctx.fill(); ctx.stroke(); // apron
+  ctx.fillStyle = `rgba(255,${120 + 60 * pulse | 0},40,.75)`; ctx.fillRect(-3, -1, 6, 4); // a glowing furnace coal in the chest
+  for (const sd of [-1, 1]) { ctx.fillStyle = mixc('#4a403a', f); ctx.beginPath(); ctx.arc(sd * 16, -1, 6.4, 0, 6.283); ctx.fill(); ctx.stroke(); }
+  // the hammer: carried on the aiming side; swings overhead as the attack charges (s 0..1)
+  ctx.save(); ctx.translate(ca * 12, sa * 5 - 2); ctx.rotate(e.a - s * 1.4);
+  ctx.strokeStyle = '#4a3320'; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(22, 0); ctx.stroke();
+  ctx.fillStyle = mixc('#5a5a66', f); ctx.fillRect(18, -8, 12, 16); ctx.strokeStyle = '#1a1a22'; ctx.lineWidth = 1.4; ctx.strokeRect(18, -8, 12, 16);
+  if (s > .1) { ctx.fillStyle = `rgba(255,150,40,${.3 + s * .5})`; ctx.fillRect(18, -8, 12, 16); }
+  ctx.restore();
+  const hx = ca * 2, hy = -13 + sa * 1.5;
+  ctx.fillStyle = mixc('#5a5a66', f); ctx.beginPath(); ctx.arc(hx, hy, 8.4, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#1a1a22'; ctx.lineWidth = 1.5; ctx.stroke(); // iron mask
+  ctx.fillStyle = e.aw ? (enr ? '#ff3a1a' : '#ffb02a') : '#2a1a0a'; ctx.fillRect(hx - 6, hy - 2.4, 12, 2.8); // the eye slit
+  ctx.strokeStyle = '#1a1a22'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx, hy + 1); ctx.lineTo(hx, hy + 7); ctx.stroke();
+  if (enr) { ctx.fillStyle = '#ffb347'; ctx.globalAlpha = .85; for (let i = 0; i < 4; i++) { const t = ((now / 500) + i * .25) % 1, a = i * 1.7; ctx.beginPath(); ctx.arc(Math.cos(a) * 12, -4 - t * 26, 1.6 * (1 - t) + .5, 0, 6.283); ctx.fill(); } ctx.globalAlpha = 1; } // sparks
+}
+function drawColossus(e, r, now, f) { // the Bone Colossus: a towering skeleton of fused bones with a horned skull and an open ribcage that glows before it throws bone
+  const k = r / 20, s = e.spf || 0, ca = Math.cos(e.a), sa = Math.sin(e.a), enr = e.hp < e.mh * .5, col = enr ? '#ff7a5a' : '#8fd0ff', br = Math.sin(now / 420);
+  ctx.scale(k, k); ctx.lineCap = 'round';
+  const gl = ctx.createRadialGradient(0, 0, 6, 0, 0, 40 + s * 12); gl.addColorStop(0, enr ? 'rgba(255,110,80,.3)' : 'rgba(150,210,255,.24)'); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 40 + s * 12, 0, 6.283); ctx.fill();
+  const bone = mixc('#e8e4d0', f), dark = '#4a4630';
+  ctx.fillStyle = bone; ctx.strokeStyle = dark; ctx.lineWidth = 1.6;
+  ctx.fillRect(-12, 12, 8, 9); ctx.fillRect(4, 12, 8, 9); ctx.strokeRect(-12, 12, 8, 9); ctx.strokeRect(4, 12, 8, 9); // legs
+  ctx.beginPath(); ctx.ellipse(0, 3, 18, 14, 0, 0, 6.283); ctx.fillStyle = '#17141c'; ctx.fill(); ctx.stroke(); // the hollow chest
+  ctx.fillStyle = `rgba(${enr ? '255,110,80' : '140,210,255'},${.25 + s * .6})`; ctx.beginPath(); ctx.ellipse(0, 3, 12, 9, 0, 0, 6.283); ctx.fill(); // glow inside, hottest as it charges
+  ctx.strokeStyle = bone; ctx.lineWidth = 3; for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(0, -5 + (i + 2) * 0); ctx.quadraticCurveTo(i * 8 + (i < 0 ? -6 : 6), -1 + Math.abs(i) * 2 + br * .5, i * 6.5, 12 + Math.abs(i)); ctx.stroke(); } // ribs
+  ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(0, 15); ctx.stroke(); // spine
+  for (const sd of [-1, 1]) { const ay = -2 - s * 8; ctx.fillStyle = bone; ctx.strokeStyle = dark; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sd * 20, ay, 6.5, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(sd * 22, ay + 9 - s * 6, 5, 0, 6.283); ctx.fill(); ctx.stroke(); } // shoulders and fists
+  const hx = ca * 2, hy = -14 + sa * 1.5;
+  for (const sd of [-1, 1]) { ctx.fillStyle = '#d4c89a'; ctx.beginPath(); ctx.moveTo(hx + sd * 6, hy - 6); ctx.quadraticCurveTo(hx + sd * 18, hy - 8, hx + sd * 15, hy - 22); ctx.quadraticCurveTo(hx + sd * 10, hy - 10, hx + sd * 3, hy - 8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.stroke(); } // horns
+  ctx.fillStyle = bone; ctx.beginPath(); ctx.arc(hx, hy, 9.4, 0, 6.283); ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = '#17141c'; ctx.beginPath(); ctx.ellipse(hx - 3.6, hy - .6, 2.8, 3.2, 0, 0, 6.283); ctx.ellipse(hx + 3.6, hy - .6, 2.8, 3.2, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = e.aw ? col : '#2a2a30'; ctx.beginPath(); ctx.arc(hx - 3.6 + ca, hy - .6 + sa, 1.4, 0, 6.283); ctx.arc(hx + 3.6 + ca, hy - .6 + sa, 1.4, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#17141c'; ctx.fillRect(hx - 4, hy + 4.5, 8, 2.4); ctx.fillStyle = bone; for (let i = -1; i <= 1; i++) ctx.fillRect(hx + i * 2.6 - .5, hy + 4.5, 1, 2.4); // teeth
+}
+const ENEMY_DRAW = [drawSlime, drawSkeleton, drawBat, drawOrc, drawWarden, drawShopkeeper, drawArcher, drawCultist, drawBoar, drawImp, drawBlob, drawNecro, drawKing, drawBull, drawLich, drawHag, drawSmith, drawColossus];
+const ENEMY_TOP = [1.1, 1.4, 1.9, 1.25, 1.75, 1.6, 1.4, 1.5, 1.0, 1.7, 1.1, 2.0, 1.15, 1.9, 2.4, 2.1, 1.9, 2.3]; // sprite height above centre, in radii (for bars/labels)
 

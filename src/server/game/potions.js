@@ -20,3 +20,4 @@ export function usePotion(p) {
   ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 18), txt: `Potion (${p.potions} left)`, col: '#ff7aa8' });
   sendRoster();
 }
+

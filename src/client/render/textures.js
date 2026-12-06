@@ -1,4 +1,4 @@
-// Procedural terrain textures, chunk painting, terrain and fog layers.
+// Procedural terrain textures, biome palettes, terrain and fog layers.
 // ---------- art: procedural textures, lighting, sprites ----------
 const PALS = [
   { fl: [38, 42, 62], wl: [70, 76, 110], moss: [60, 110, 80] },   // slate
@@ -146,9 +146,10 @@ function buildCrack(vi) { // a hairline crack drawn over a wall tile: the only h
 }
 
 function ensureAtlas() {
-  if (atlasDepth === depth) return;
-  atlasDepth = depth;
-  const P = PALS[(depth - 1) % PALS.length];
+  const key = depth * 10 + (biome ? biome[2] : 9);
+  if (atlasDepth === key) return;
+  atlasDepth = key;
+  const P = PALS[biome ? biome[2] : (depth - 1) % PALS.length];
   atlas = { f: [], wx: [], wi: [], rock: [], crack: [], shrine: null, gate: null };
   for (let i = 0; i < 10; i++) atlas.f.push(buildFloor(P, i));
   for (let i = 0; i < 4; i++) { atlas.wx.push(buildWall(P, i, true)); atlas.wi.push(buildWall(P, i, false)); }
@@ -284,3 +285,5 @@ function lightSprite(rad, col) {
   return c;
 }
 // A torch never moves, so its walls-masked glow is baked once into its own sprite, cropped to the tiles it can reach.
+const TORCH_RAD = 125, TORCH_PEAK = .46;
+const LOOT_GLOW = ['255,210,80', '255,80,110', '255,160,70', '200,130,255', '255,110,170'];

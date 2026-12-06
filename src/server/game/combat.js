@@ -2,6 +2,7 @@ import { CLASSES, FF_MULT, FRIENDLY_FIRE, PLAYER_R, TILE } from '../config.js';
 import { angDiff, circleHitsWall, ev, game, maxHp, pdm, players, xpNext } from '../core/state.js';
 import { r1, r2, rr } from '../core/util.js';
 import { ETYPES, SHOPKEEPER, isFloorBoss, resists } from '../data/enemies.js';
+import { M } from '../data/modifiers.js';
 import { hasRelic } from '../data/relics.js';
 import { MARK_BONUS, SKIN_PER } from '../data/teamwork.js';
 import { fireArrow } from './abilities.js';
@@ -13,7 +14,7 @@ import { sendRoster } from '../net/broadcast.js';
 import { send } from '../net/websocket.js';
 
 // ---------- combat ----------
-export function damagePlayer(p, amount, srcX, srcY, isFF) {
+export function damagePlayer(p, amount, srcX, srcY, isFF, noKb) {
   if (p.state !== 0 || p.hurt > 0 || p.invuln > 0) return;
   if (hasRelic(p, 'mantle') && p.mantle) { // Holy Mantle: the first hit on each floor is blocked
     p.mantle = false; p.hurt = 0.6; p.calm = 0;
@@ -27,7 +28,7 @@ export function damagePlayer(p, amount, srcX, srcY, isFF) {
   p.hp -= amount; p.calm = 0; p.stealth = 0; // being hit gives you away
   p.hurt = isFF ? 0.2 : 0.35;
   const a = Math.atan2(p.y - srcY, p.x - srcX);
-  p.kbx += Math.cos(a) * 160; p.kby += Math.sin(a) * 160;
+  if (!noKb) { p.kbx += Math.cos(a) * 160; p.kby += Math.sin(a) * 160; }
   ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: amount, t: 1 });
   if (p.hp <= 0 && hasRelic(p, 'cat')) { // Dead Cat: one life saved
     p.relics = p.relics.filter((r) => r !== 'cat');
@@ -74,11 +75,11 @@ export function killEnemy(e, p) {
     const add = Math.min(3, maxHp(p) - p.hp); p.hp += add;
     ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: add, t: 2 });
   }
-  game.loot.push({ kind: 0, x: e.x, y: e.y, v: rr(T.gold[0], T.gold[1]) * game.depth });
+  game.loot.push({ kind: 0, x: e.x, y: e.y, v: Math.round(rr(T.gold[0], T.gold[1]) * game.depth * M().gold) });
   if (e.type === 3 && Math.random() < 0.05 && dropRelic(e.x, e.y - 12)) ev({ k: 'msg', text: 'The orc was carrying a relic!' });
   const sc = hasRelic(p, 'scav');
-  if (Math.random() < (isFloorBoss(e) ? 1 : sc ? 0.32 : 0.15)) game.loot.push({ kind: 1, x: e.x + 8, y: e.y + 4, v: 35 });
-  if (Math.random() < (isFloorBoss(e) ? 1 : sc ? 0.2 : 0.08)) game.loot.push({ kind: 2, x: e.x - 8, y: e.y + 4, v: 1 });
+  if (Math.random() < (isFloorBoss(e) ? 1 : (sc ? 0.32 : 0.15) * M().pick)) game.loot.push({ kind: 1, x: e.x + 8, y: e.y + 4, v: 35 });
+  if (Math.random() < (isFloorBoss(e) ? 1 : (sc ? 0.2 : 0.08) * M().pick)) game.loot.push({ kind: 2, x: e.x - 8, y: e.y + 4, v: 1 });
   if (T.split) { // a Blob bursts into slimes
     for (let i = 0; i < T.split; i++) {
       const a = (i / T.split) * 6.283 + Math.random(), sx = e.x + Math.cos(a) * 11, sy = e.y + Math.sin(a) * 11, ok = !circleHitsWall(sx, sy, 9);

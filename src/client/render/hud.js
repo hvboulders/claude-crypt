@@ -1,5 +1,4 @@
-// Party panel, health/ability bars, floor banner and other HUD text.
-// DOM writes are skipped unless the value changed: this used to dirty ~12 elements (and re-layout) every frame
+// Party panel, health/ability bars, floor/modifier banner and other HUD text.
 const _E = {};
 const _el = (id) => _E[id] || (_E[id] = document.getElementById(id));
 const setText = (id, v) => { const e = _el(id); if (e._t !== v) { e._t = v; e.textContent = v; } };
@@ -7,7 +6,7 @@ const setCss = (id, prop, v) => { const e = _el(id), k = '_' + prop; if (e[k] !=
 let partySig = '';
 function updateHud(me, dt) {
   flash = Math.max(0, flash - dt * 2.5); setCss('flash', 'opacity', flash > .01 ? flash.toFixed(2) : '0');
-  setText('floor', `Floor ${depth}`); setText('lv', level); setCss('xpfill', 'width', Math.min(100, 100 * xp / xpn).toFixed(1) + '%');
+  setText('floor', `Floor ${depth}${biome ? ' · ' + biome[1] : ''}`); setText('lv', level); setCss('xpfill', 'width', Math.min(100, 100 * xp / xpn).toFixed(1) + '%');
   if (me) {
     setCss('hpbar', 'width', (100 * me.hp / me.mh).toFixed(1) + '%'); setCss('hpbar', 'background', hpCol(me.hp / me.mh));
     setText('hptxt', `${me.hp} / ${me.mh}`);

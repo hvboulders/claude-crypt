@@ -144,3 +144,4 @@ export function pzMsg() { // dynamic state, sent with every snapshot: [id, state
 export function puzzleDefs() { // static layout, sent with the floor
   return game.puzzles.map((z) => ({ i: z.id, k: z.kind, p: z.plates ? z.plates.map((q) => [Math.round(q.x), Math.round(q.y)]) : null, g: z.gate ? [z.gate.tx, z.gate.ty] : null, c: z.circle ? [z.circle.x, z.circle.y, z.circle.r] : null }));
 }
+

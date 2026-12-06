@@ -60,6 +60,7 @@ export function pickHints(spawnRoom, shopRoom) {
   return hints;
 }
 
+
 export function placeRocks(spawnRoom, bossRoom, shopRoom) {
   const { W, grid, rooms } = game;
   for (const R of rooms) {
@@ -79,3 +80,5 @@ export function placeRocks(spawnRoom, bossRoom, shopRoom) {
     if (rooms.some((r) => dist[r.cy * W + r.cx] < 0)) for (const i of placed) grid[i] = 0;
   }
 }
+
+// Floor 1 is always the Warden. After that each floor gets a random boss that is not the one you just beat; retrying a floor keeps its boss.

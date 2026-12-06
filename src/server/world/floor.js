@@ -1,7 +1,9 @@
 import { DEBUG, TILE } from '../config.js';
 import { game, maxHp, players } from '../core/state.js';
 import { rnd } from '../core/util.js';
-import { BOSS, BOSS_TYPES } from '../data/enemies.js';
+import { BIOMES, biomeFor } from '../data/biomes.js';
+import { BOSS, BOSS_POOLS, BOSS_TYPES } from '../data/enemies.js';
+import { M, MODS, modFx, modNote, rollMods } from '../data/modifiers.js';
 import { hasRelic } from '../data/relics.js';
 import { sendChecks } from '../game/checks.js';
 import { makeEnemy, pickType, roomPoint } from '../game/enemies.js';
@@ -11,21 +13,25 @@ import { shrineMsg } from '../game/shrine.js';
 import { broadcastAll, sendRoster } from '../net/broadcast.js';
 import { pinsMsg } from '../net/session.js';
 import { send } from '../net/websocket.js';
-import { bfsDist, genDungeon } from './dungeon.js';
+import { bfsDist, genDungeon, isBossLike } from './dungeon.js';
+import { placeHazards } from './hazards.js';
 import { carvePuzzles, puzRoom, puzzleDefs } from './puzzles.js';
 import { carveSecrets, pickHints, placeRocks } from './secrets.js';
 
-// Floor 1 is always the Warden. After that each floor gets a random boss that is not the one you just beat; retrying a floor keeps its boss.
 export function pickBossType(depth) {
   if (game.bossAt[depth] != null) return game.bossAt[depth];
-  const pool = BOSS_TYPES.filter((b) => b !== game.lastBoss);
-  const t = depth <= 1 ? BOSS : pool[rnd(pool.length)];
+  const wp = ((game.biome && BOSS_POOLS[game.biome.id]) || BOSS_TYPES.map((b) => [b, 1])).filter(([b]) => b !== game.lastBoss); // never the same boss twice running
+  let pick = Math.random() * wp.reduce((a, [, w]) => a + w, 0), t = wp[wp.length - 1][0];
+  for (const [b, w] of wp) { if ((pick -= w) < 0) { t = b; break; } }
+  if (depth <= 1) t = BOSS;
   game.bossAt[depth] = t; game.lastBoss = t;
   return t;
 }
-export function startFloor(depth, fullHeal) {
+export function startFloor(depth, fullHeal, forceMods, forceBiome) {
   const d = genDungeon(depth);
   Object.assign(game, { grid: d.g, W: d.W, H: d.H, rooms: d.rooms, depth, enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], secrets: [], hints: [], pings: [], pins: [], events: [], phase: 'play', timer: 0, msg: '' });
+  game.mods = Array.isArray(forceMods) ? forceMods.filter((id) => MODS.some((m) => m.id === id)) : rollMods(depth); game.mod = modFx(game.mods); // this floor's twists
+  game.biome = forceBiome === undefined ? biomeFor(depth) : BIOMES.find((b) => b.id === forceBiome) || null; game.hazards = []; // (forceBiome is for tests)
   game.fields.clear(); game.shrines = []; game.used = {}; game.bless = 0; // the bank carries over; shrines, once-per-floor boons and blessings do not
   const np = Math.max(1, players.size);
   const spawnRoom = d.rooms[0];
@@ -55,18 +61,20 @@ export function startFloor(depth, fullHeal) {
       for (let i = 0; i < minions; i++) { const p = roomPoint(room); game.enemies.push(makeEnemy(Math.random() < 0.5 ? 1 : 2, p.x, p.y, np)); }
       continue;
     }
-    const n = 2 + rnd(3) + (depth >> 1) + ((np - 1) >> 1);
+    const n = Math.round((2 + rnd(3) + (depth >> 1) + ((np - 1) >> 1)) * M().count);
     for (let i = 0; i < n; i++) { const p = roomPoint(room); game.enemies.push(makeEnemy(pickType(depth), p.x, p.y, np)); }
-    if (Math.random() < 0.4) { const p = roomPoint(room); game.loot.push({ kind: 1, x: p.x, y: p.y, v: 35 }); }
-    if (Math.random() < 0.22) { const p = roomPoint(room); game.loot.push({ kind: 2, x: p.x, y: p.y, v: 1 }); }
+    if (Math.random() < 0.4 * M().pick) { const p = roomPoint(room); game.loot.push({ kind: 1, x: p.x, y: p.y, v: 35 }); }
+    if (Math.random() < 0.22 * M().pick) { const p = roomPoint(room); game.loot.push({ kind: 2, x: p.x, y: p.y, v: 1 }); }
   }
   // Vault: from floor 2 a normal room may hold a relic on a pedestal, guarded by extra monsters
-  if (depth >= 2 && Math.random() < 0.5) {
+  if (depth >= 2 && (M().vault || Math.random() < 0.5)) {
     const cands = d.rooms.filter((r) => r !== spawnRoom && r !== sr && r !== shopRoom && !puzRoom(r));
     const vr = cands[rnd(cands.length)];
     if (vr && dropRelic((vr.cx + 1) * TILE, (vr.cy + 1) * TILE)) { // (cx+1, cy+1) is the corner shared by the four tiles of the rock-free centre cross
-      for (let i = 0; i < 3 + (np >> 1); i++) { const p = roomPoint(vr); game.enemies.push(makeEnemy(pickType(depth), p.x, p.y, np)); }    }
+      for (let i = 0; i < 3 + (np >> 1) + (M().vault ? 2 + (np >> 1) : 0); i++) { const p = roomPoint(vr); game.enemies.push(makeEnemy(pickType(depth), p.x, p.y, np)); }    }
   }
+  placeHazards(spawnRoom, sr, shopRoom);
+  if (M().awake) for (const e of game.enemies) if (!isBossLike(e.type)) e.awake = true; // Restless
   for (const p of players.values()) {
     p.bombs = Math.max(p.bombs, 2); placePlayer(p, fullHeal, spawnRoom);
     p.ckCd = {}; p.ckUsed = {}; p.disc = 0; p.stealth = 0; p.sneakMul = 1; // every floor is a fresh set of checks
@@ -101,6 +109,8 @@ export function floorMsg() {
   const g = Uint8Array.from(game.grid), { W } = game;
   for (let i = 0; i < g.length; i++) if (g[i] === 3) g[i] = 1;
   for (const s of game.secrets) if (!s.open) for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) g[y * W + x] = 1; // hidden from clients until bombed
-  return { t: 'floor', w: game.W, h: game.H, g: Array.from(g).join(''), d: game.depth, cr: game.hints, pg: game.pings.filter((d) => game.grid[d[1] * game.W + d[0]] === 3), pz: puzzleDefs(),
+  return { t: 'floor', w: game.W, h: game.H, g: Array.from(g).join(''), d: game.depth, cr: game.hints, pg: game.pings.filter((d) => game.grid[d[1] * game.W + d[0]] === 3), pz: puzzleDefs(), md: modNote().map((m) => [m.id, m.n, m.d, m.col]), vs: M().vis,
+    bm: game.biome ? [game.biome.id, game.biome.n, game.biome.pal, game.biome.tag] : null, hz: (game.hazards || []).map((h) => [h.k === 'mire' ? 0 : 1, Math.round(h.x), Math.round(h.y), h.r]),
     sh: game.shop ? [Math.round(game.shop.x), Math.round(game.shop.y)] : null };
 }
+

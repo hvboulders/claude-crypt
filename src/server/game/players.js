@@ -1,8 +1,10 @@
 import { CLASSES, DT, LUNGE_MAX, LUNGE_PER_HIT, LUNGE_SPD, LUNGE_TURN, PLAYER_R, QTE_DUR } from '../config.js';
 import { adrenaline, angDiff, ev, game, maxHp, moveCircle, players } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
+import { HZ } from '../data/biomes.js';
 import { CHECKS } from '../data/checks.js';
 import { ETYPES } from '../data/enemies.js';
+import { M } from '../data/modifiers.js';
 import { hasRelic } from '../data/relics.js';
 import { finishPrayer, flameTick, secondaryAttack, useAbility } from './abilities.js';
 import { placeBomb } from './bombs.js';
@@ -20,6 +22,10 @@ export function updatePlayers() {
       p.regen = (p.regen || 0) + DT;
       if (p.regen >= 1) { p.regen -= 1; p.hp = Math.min(maxHp(p), p.hp + 1); ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: 1, t: 2 }); }
     } else p.regen = 0;
+    if (M().regen && p.state === 0 && p.hp < maxHp(p)) { // Hallowed
+      p.hreg = (p.hreg || 0) + DT;
+      if (p.hreg >= 2) { p.hreg -= 2; const add = Math.min(maxHp(p) - p.hp, Math.max(1, Math.round(maxHp(p) * 0.01))); p.hp += add; ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: add, t: 2 }); }
+    }
     for (const k in p.ckCd) if (p.ckCd[k] > 0) p.ckCd[k] -= DT;
     const wantBomb = p.wantBomb; p.wantBomb = false;
     if (p.state !== 0) { p.dash = null; p.lunge = null; p.qte = null; p.flame = null; continue; }
@@ -51,7 +57,7 @@ export function updatePlayers() {
       }
     } else {
       const { mx, my } = p.input, len = Math.hypot(mx, my);
-      const sp = c.spd * (1 + 0.06 * p.up.spd) * (hasRelic(p, 'mushroom') ? 1.08 : 1) * (hasRelic(p, 'boots') ? 1.18 : 1) * (adrenaline(p) ? 1.15 : 1) * (p.qte ? 0.55 : 1) * (p.flame ? 0.6 : 1); // praying and flame-throwing slow you
+      const sp = c.spd * (1 + 0.06 * p.up.spd) * (hasRelic(p, 'mushroom') ? 1.08 : 1) * (hasRelic(p, 'boots') ? 1.18 : 1) * (adrenaline(p) ? 1.15 : 1) * (p.qte ? 0.55 : 1) * (p.flame ? 0.6 : 1) * (p.inMire ? HZ.mire.slow : 1); // praying and flame-throwing slow you
       if (len > 0) moveCircle(p, (mx / len) * sp * DT, (my / len) * sp * DT, PLAYER_R);
     }
     p.a = p.lunge ? p.lunge.a : p.input.a;

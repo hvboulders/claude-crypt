@@ -2,16 +2,17 @@ import { BURN_TICK, DT, PLAYER_R, STEALTH_SEE, STEALTH_SEE_BOSS, TILE } from '..
 import { circleHitsWall, ev, game, isWallTile, los, moveCircle, players, wallAt } from '../core/state.js';
 import { r1, rnd } from '../core/util.js';
 import { ETYPES, SHOPKEEPER, SUMMON_CAP, resists } from '../data/enemies.js';
+import { M } from '../data/modifiers.js';
 import { hasRelic } from '../data/relics.js';
 import { BOSS_HP_MULT, bossNpMul } from '../data/shop.js';
 import { damagePlayer, hurtEnemy, wake } from './combat.js';
+import { isBossLike } from '../world/dungeon.js';
 
-export const isBossLike = (type) => !!ETYPES[type].boss || type === SHOPKEEPER;
 export function makeEnemy(type, x, y, np) {
   const T = ETYPES[type], big = isBossLike(type);
-  const hp = Math.round(T.hp * (1 + 0.3 * (game.depth - 1)) * (big ? BOSS_HP_MULT * bossNpMul(np) : 1 + 0.18 * (np - 1)));
+  const hp = Math.round(T.hp * (1 + 0.3 * (game.depth - 1)) * (big ? BOSS_HP_MULT * bossNpMul(np) : (1 + 0.18 * (np - 1)) * M().hp));
   return {
-    id: game.nextEid++, type, x, y, hp, maxhp: hp, np, dmg: Math.round(T.dmg * (1 + 0.12 * (game.depth - 1))),
+    id: game.nextEid++, type, x, y, hp, maxhp: hp, np, dmg: Math.round(T.dmg * (1 + 0.12 * (game.depth - 1)) * M().dmg),
     alive: true, awake: false, wind: 0, cd: Math.random(), kbx: 0, kby: 0, a: 0,
   };
 }
@@ -24,6 +25,7 @@ export function pickType(depth) {
     depth >= 2 ? 12 + depth * 2 : 0,  // fuse imp
     depth >= 2 ? 10 + depth * 2 : 0,  // blob
     depth >= 4 ? 2 + depth : 0];  // necromancer (rarer: each one fields up to four skeletons)
+  const mx = game.biome && game.biome.mix; if (mx) for (let i = 0; i < w.length; i++) w[i] *= mx[i]; // the biome's monster mix
   let t = Math.random() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < w.length; i++) { if ((t -= w[i]) < 0) return i; }
   return 0;
@@ -36,6 +38,7 @@ export const roomPoint = (room) => {
   }
   return { x, y };
 };
+
 
 export function thorns(p, e) { // Spiked Collar: whoever hurt you in melee takes some of it back
   if (e.alive && hasRelic(p, 'thorns')) hurtEnemy(e, e.dmg * 0.6, p, 60, Math.atan2(e.y - p.y, e.x - p.x), false);
@@ -97,6 +100,7 @@ export function updateEShots() {
   }
   game.eshots = keep;
 }
+
 
 // ---------- boss brains ----------
 // Floor bosses and the shopkeeper run a small state machine on top of the normal enemy AI. A brain's think() may start a "special" (e.sp: which one and
@@ -223,6 +227,62 @@ export const BRAINS = {
         if (e.rage && !sp.again) startSp(e, 'ring', 0.55, { again: true, off: sp.off + 3.1416 / n });
       } else if (sp.k === 'volley') fanShots(e, e.rage ? 5 : 3, 0.3, 250, 1.6, 4, e.dmg * 0.85, 4);
       else if (sp.k === 'raise') spawnMinions(e, 1, Math.min(2, 3 - minionsOf(e)), 0.5, '#b070ff');
+    },
+  },
+  // The Bog Hag (the Mire): keeps her distance and rains poison on every player's feet, spits fans of goo, calls slimes, and blasts a stench ring when you get close.
+  hag: {
+    cd: [4.4, 2.9],
+    phase(e) { if (!e.rage && rageNow(e)) { e.rage = true; say(e, 'The Hag cackles!', '#8be36a'); spawnMinions(e, 0, 2, 0.6, '#8be36a'); } },
+    think(e, tgt, d) {
+      if (e.spcd > 0 || !los(e.x, e.y, tgt.x, tgt.y)) return false;
+      if (d < 2.6 * TILE) { startSp(e, 'stench', 0.75); addTele(e.x, e.y, e.rage ? 96 : 80, 0.75, e.dmg * 1.2, 1); return true; }
+      const opts = ['brew', 'brew', 'spit']; if (minionsOf(e) < 2) opts.push('slimes');
+      const k = opts[rnd(opts.length)]; startSp(e, k, k === 'brew' ? 1.0 : k === 'spit' ? 0.7 : 0.9); return true;
+    },
+    end(e, sp, tgt) {
+      if (sp.k === 'brew') { // a bubbling pool under every player (plus a stray one when she is angry)
+        const targets = alivePl().map((p) => [p.x, p.y]); if (e.rage) targets.push([tgt.x + (Math.random() - 0.5) * 140, tgt.y + (Math.random() - 0.5) * 140]);
+        for (const [x, y] of targets.slice(0, 6)) if (!circleHitsWall(x, y, 6)) addTele(x, y, e.rage ? 70 : 62, 0.95, e.dmg * 1.1, 1);
+      } else if (sp.k === 'spit') fanShots(e, e.rage ? 7 : 5, 0.5, 150, 2.4, 5, e.dmg * 0.55, 3);
+      else if (sp.k === 'slimes') spawnMinions(e, 0, Math.min(2, 4 - minionsOf(e)), 0.6, '#8be36a');
+    },
+  },
+  // The Forgemaster (the Forge): a hammer slam up close, a line of eruptions marching across the floor at range, and in his rage a molten rain on everyone.
+  smith: {
+    cd: [5, 3.4],
+    phase(e) { if (!e.rage && rageNow(e)) { e.rage = true; e.cdm = 0.8; say(e, 'The forge roars!', '#ff9f43'); ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 60, c: '#ff9f43' }); } },
+    think(e, tgt, d) {
+      if (e.spcd > 0) return false;
+      if (d < 2.7 * TILE) { startSp(e, 'hammer', 0.9); addTele(e.x, e.y, e.rage ? 118 : 98, 0.9, e.dmg * 1.15, 2); return true; }
+      if (!los(e.x, e.y, tgt.x, tgt.y)) return false;
+      const opts = ['erupt', 'erupt']; if (e.rage) opts.push('rain');
+      const k = opts[rnd(opts.length)]; startSp(e, k, k === 'erupt' ? 0.75 : 1.0, { a: Math.atan2(tgt.y - e.y, tgt.x - e.x) }); return true;
+    },
+    end(e, sp) {
+      if (sp.k === 'erupt') { // a row of fire pillars from his feet toward where you stood, each going off a beat after the last
+        for (const off of e.rage ? [-0.32, 0.32] : [0]) for (let i = 1; i <= 6; i++) {
+          const x = e.x + Math.cos(sp.a + off) * i * 56, y = e.y + Math.sin(sp.a + off) * i * 56;
+          if (circleHitsWall(x, y, 8)) break; addTele(x, y, 42, 0.45 + i * 0.17, e.dmg * 0.9, 2);
+        }
+      } else if (sp.k === 'rain') for (const p of alivePl()) addTele(p.x, p.y, 58, 1.0, e.dmg * 1.0, 2);
+    },
+  },
+  // The Bone Colossus (the Ossuary): a slow giant that stomps, throws rings of bone from its ribs, raises skeletons, and bursts apart at half health.
+  colossus: {
+    cd: [5.5, 3.8],
+    phase(e) {
+      if (!e.rage && rageNow(e)) { e.rage = true; say(e, 'The Colossus bursts apart!', '#e8e4d0'); ringShots(e, 18, Math.random() * 6.283, 130, 3.0, 6, e.dmg * 0.5, 0); spawnMinions(e, 1, 3, 0.6, '#e8e4d0'); ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 70, c: '#e8e4d0' }); }
+    },
+    think(e, tgt, d) {
+      if (e.spcd > 0) return false;
+      if (d < 2.9 * TILE) { startSp(e, 'stomp', 0.95); addTele(e.x, e.y, e.rage ? 124 : 104, 0.95, e.dmg * 1.1, 0); return true; }
+      if (!los(e.x, e.y, tgt.x, tgt.y)) return false;
+      const opts = ['ribs', 'ribs']; if (minionsOf(e) < 3) opts.push('raise');
+      const k = opts[rnd(opts.length)]; startSp(e, k, k === 'ribs' ? 0.9 : 1.1, k === 'ribs' ? { off: Math.random() * 6.283 } : {}); return true;
+    },
+    end(e, sp) {
+      if (sp.k === 'ribs') { const n = e.rage ? 16 : 12; ringShots(e, n, sp.off, 120, 3.2, 6, e.dmg * 0.5, 0); ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 32, c: '#e8e4d0' }); if (e.rage && !sp.again) startSp(e, 'ribs', 0.6, { again: true, off: sp.off + 3.1416 / n }); }
+      else if (sp.k === 'raise') spawnMinions(e, 1, Math.min(3, 5 - minionsOf(e)), 0.5, '#e8e4d0');
     },
   },
   // The shopkeeper, when it comes to blows: a two-swing cleaver combo, fans of coins, price-tag bombs dropped around you, a rush, hired muscle, and a rage at half health.

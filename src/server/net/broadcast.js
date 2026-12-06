@@ -2,17 +2,19 @@ import { QTE_DUR, VIS2 } from '../config.js';
 import { abMax, game, los, maxHp, players, xpNext } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { ETYPES } from '../data/enemies.js';
+import { M } from '../data/modifiers.js';
 import { MARK_SECS } from '../data/teamwork.js';
 import { frame, sendRaw } from './websocket.js';
+import { ventState } from '../world/hazards.js';
 import { pzMsg } from '../world/puzzles.js';
 
 // ---------- networking: broadcast ----------
 export function broadcastState() {
-  const viewers = [...players.values()].filter((p) => p.state < 2);
+  const viewers = [...players.values()].filter((p) => p.state < 2), vis2 = VIS2 * M().vis * M().vis;
   const visible = (x, y) => {
     for (const v of viewers) {
       const dx = v.x - x, dy = v.y - y;
-      if (dx * dx + dy * dy <= VIS2 && los(v.x, v.y, x, y)) return true;
+      if (dx * dx + dy * dy <= vis2 && los(v.x, v.y, x, y)) return true;
     }
     return false;
   };
@@ -35,11 +37,13 @@ export function broadcastState() {
   const fk = [], pl = [];
   for (const f of game.flasks) if (visible(f.x, f.y)) fk.push([r1(f.x), r1(f.y), r2(f.u || 0)]);
   for (const q of game.pools) if (visible(q.x, q.y)) pl.push([r1(q.x), r1(q.y), q.r, r2(q.t / q.max)]);
+  const hs = [];
+  (game.hazards || []).forEach((h, i) => { if (h.k === 'vent' && visible(h.x, h.y)) { const s = ventState(h); hs.push([i, s[0], r2(s[1])]); } });
   const tg = [];
   for (const q of game.tele) if (visible(q.x, q.y)) tg.push(q.line ? [r1(q.x0), r1(q.y0), 0, r2(1 - q.t / q.max), q.col, r2(q.a), q.len, q.w] : [r1(q.x), r1(q.y), q.r, r2(1 - q.t / q.max), q.col]);
   const st = game.stairs;
   const msg = {
-    t: 's', p: ps, e: es, l: ls, ar, eb, bm, fk, pl, tg, sk: game.shop ? game.shop.state : 0, st: [st.x, st.y, st.open ? 1 : 0],
+    t: 's', p: ps, e: es, l: ls, ar, eb, bm, fk, pl, hs, tg, sk: game.shop ? game.shop.state : 0, st: [st.x, st.y, st.open ? 1 : 0],
     d: game.depth, lv: game.level, xp: game.xp, xn: xpNext(),
     ph: game.phase === 'trans' ? 1 : 0, pm: game.msg, ev: game.events,
     pz: game.puzzles.length ? pzMsg() : undefined,
@@ -58,3 +62,4 @@ export function broadcastAll(obj) {
   const buf = frame(1, Buffer.from(JSON.stringify(obj)));
   for (const p of players.values()) sendRaw(p.client, buf);
 }
+

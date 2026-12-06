@@ -1,7 +1,9 @@
 import { BOMB_START, CHAT_MAX, CLASSES, EMOTE_COUNT, FRIENDLY_FIRE, KICK_IDLE_SECS, MAX_PLAYERS, PARK_MS, PASSWORD, PIN_MAX, PLAYER_R, TILE, VIS, VIS2, allocPinId, kickBans } from '../config.js';
-import { allocPid, circleHitsWall, ev, game, los, maxHp, parked, players } from '../core/state.js';
+import { CENSOR_ON, isBad, maskBad } from '../core/censor.js';
+import { MAX_ROOMS, allocPid, circleHitsWall, cleanRoomName, curLob, enter, ev, game, lobbies, los, makeLobby, maxHp, parked, players, roomSlug } from '../core/state.js';
 import { CHECKS } from '../data/checks.js';
 import { ETYPES, TELE } from '../data/enemies.js';
+import { M } from '../data/modifiers.js';
 import { RELICS } from '../data/relics.js';
 import { POTION_MAX, SHOP_ITEMS, SHRINE_ITEMS, newSh, newUps } from '../data/shop.js';
 import { MARK_BONUS, MARK_GAP, MARK_SECS, newStat } from '../data/teamwork.js';
@@ -41,8 +43,18 @@ export function onMessage(client, text) {
 
   if (m.t === 'join' && !client.player) {
     if (PASSWORD && !pwOk(m.pw)) { send(client, { t: 'badpw' }); setTimeout(() => { try { client.socket.end(frame(8, Buffer.alloc(0))); } catch { /* gone */ } }, 300); return; }
-    const banUntil = typeof m.tok === 'string' ? kickBans.get(m.tok) : 0;
+    const rawRoom = String(m.room == null ? '' : m.room).trim(), want = rawRoom ? roomSlug(rawRoom) : 'main';
+    if (!want) { send(client, { t: 'noroom', why: 'name' }); return; }
+    if (CENSOR_ON && rawRoom && isBad(rawRoom)) { send(client, { t: 'noroom', why: 'censor' }); return; }
+    const banUntil = typeof m.tok === 'string' ? kickBans.get(want + '|' + m.tok) : 0;
     if (banUntil && banUntil > Date.now()) { send(client, { t: 'kicked', secs: Math.ceil((banUntil - Date.now()) / 1000), again: 1 }); setTimeout(() => { try { client.socket.end(frame(8, Buffer.alloc(0))); } catch { /* gone */ } }, 300); return; }
+    let lob = lobbies.get(want);
+    if (!lob) {
+      if (!m.create) { send(client, { t: 'noroom', why: 'gone' }); return; }
+      if (lobbies.size >= MAX_ROOMS) { send(client, { t: 'noroom', why: 'max', max: MAX_ROOMS }); return; }
+      lob = makeLobby(cleanRoomName(rawRoom) || want, want);
+    }
+    enter(lob); client.lob = lob;
     if (players.size >= MAX_PLAYERS) { send(client, { t: 'full' }); return; }
     const tok = typeof m.tok === 'string' && /^[\w-]{8,40}$/.test(m.tok) && ![...players.values()].some((q) => q.tok === m.tok) ? m.tok : '';
     const back = tok && parked.get(tok);
@@ -55,6 +67,8 @@ export function onMessage(client, text) {
       up: newUps(), sh: newSh(), potions: 0, potT: 0, stat: newStat(), markAt: 0, giveAt: 0, relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, cd2: 0, cd2max: 1, flame: null, sTap: 0, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
       input: { mx: 0, my: 0, a: 0, f: 0, ab: 0, s: 0 },
     };
+    let renamed = false; if (CENSOR_ON && isBad(p.name)) { p.name = 'Hero' + (10 + (p.id % 90)); renamed = true; }
+    client.cf = m.cf ? 1 : 0;
     p.tok = tok; p.activeT = Date.now();
     if (resume) { // a reconnect: keep what they had earned (but no free heal)
       Object.assign(p, { up: resume.up, sh: resume.sh || newSh(), stat: resume.stat || newStat(), potions: resume.potions | 0, relics: resume.relics, bombs: resume.bombs, gold: resume.gold, kills: resume.kills, revived: resume.revived, downs: resume.downs, ffHits: resume.ffHits, ckUsed: resume.ckUsed, ckCd: resume.ckCd });
@@ -70,7 +84,7 @@ export function onMessage(client, text) {
     players.set(p.id, p);
     rescaleBosses(players.size);
     send(client, {
-      t: 'init', id: p.id, tile: TILE, ff: FRIENDLY_FIRE, kd: KICK_IDLE_SECS, vis: VIS / TILE,
+      t: 'init', id: p.id, room: lob.name, rid: lob.id, tile: TILE, ff: FRIENDLY_FIRE, kd: KICK_IDLE_SECS, vis: VIS / TILE,
       et: ETYPES.map((e) => [e.n, e.r, e.reach, TELE(e), e.shot ? Math.round(e.shot.spd * e.shot.life) : e.charge ? Math.round(e.charge.spd * e.charge.time) : 0]),
       shop: SHOP_ITEMS.map((i) => [i.id, i.name, i.desc, i.max]), shr: SHRINE_ITEMS.map((i) => [i.id, i.name, i.desc, i.max, i.kind]), pmax: POTION_MAX, urls: lanUrls(), rl: RELICS.map((r) => [r.id, r.name, r.desc, r.col, r.ic]),
       ck: CHECKS.map((c) => [c.id, c.name, c.ab.map((a) => a.toUpperCase()).join('/'), c.desc, c.ctx || '', c.once ? 1 : 0]),
@@ -81,6 +95,7 @@ export function onMessage(client, text) {
     send(client, shrineMsg(p));
     sendChecks(p);
     ev({ k: 'msg', text: resume ? `${p.name} (${CLASSES[cls].name}) rejoined the party` : `${p.name} (${CLASSES[cls].name}) joined the party` });
+    if (renamed) send(client, { t: 'chat', pid: 0, name: '', c: 0, text: `That name is not allowed on this server, so you are ${p.name}.`, sys: 1 });
     if (game.endVotes.size) send(client, voteMsg());
     if (game.kick) send(client, kickMsg());
     sendRoster();
@@ -89,6 +104,7 @@ export function onMessage(client, text) {
 
   const p = client.player;
   if (!p) return;
+  if (client.lob && client.lob !== curLob) enter(client.lob);
   if (m.t !== 'in') p.activeT = Date.now(); // anything but the constant stream of input packets counts as being here
   if (m.t === 'endrun') {
     if (game.endVotes.has(p.id)) game.endVotes.delete(p.id);
@@ -134,6 +150,7 @@ export function onMessage(client, text) {
     broadcastAll(pinsMsg());
     return;
   }
+  if (m.t === 'cf') { client.cf = m.on ? 1 : 0; return; } // hide bad language in my chat (see CENSOR)
   if (m.t === 'chat') { // typed chat, shown in everyone's notification feed and above the speaker's head
     const text = String(m.text == null ? '' : m.text).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
     if (!text) return;
@@ -141,7 +158,8 @@ export function onMessage(client, text) {
     p.chatT = (p.chatT || []).filter((t) => now - t < 8000);
     if (p.chatT.length >= 5) { send(client, { t: 'chat', pid: 0, name: '', c: 0, text: 'Slow down, you are sending messages too fast.', sys: 1 }); return; }
     p.chatT.push(now);
-    broadcastAll({ t: 'chat', pid: p.id, name: p.name, c: p.cls, text });
+    const masked = maskBad(text); // everyone gets the masked text when the server enforces it, or when they asked to hide bad language
+    for (const q of players.values()) send(q.client, { t: 'chat', pid: p.id, name: p.name, c: p.cls, text: CENSOR_ON || q.client.cf ? masked : text });
     return;
   }
   if (m.t === 'in') {
@@ -160,7 +178,7 @@ export function onMessage(client, text) {
 }
 
 // Ping an enemy to call it out: it takes MARK_BONUS more damage from everyone for MARK_SECS. One mark per player (a new one moves it).
-export const partySees = (x, y) => { for (const v of players.values()) if (v.state < 2 && (v.x - x) ** 2 + (v.y - y) ** 2 <= VIS2 && los(v.x, v.y, x, y)) return true; return false; };
+export const partySees = (x, y) => { const vis2 = VIS2 * M().vis * M().vis; for (const v of players.values()) if (v.state < 2 && (v.x - x) ** 2 + (v.y - y) ** 2 <= vis2 && los(v.x, v.y, x, y)) return true; return false; };
 export function tryMark(p, emote, x, y, now) {
   if (game.phase !== 'play' || p.state !== 0 || now - p.markAt < MARK_GAP) return false;
   let best = null, bd = 1e9;
@@ -184,6 +202,7 @@ export function onClose(client) {
   client.closed = true;
   const p = client.player;
   if (p) {
+    if (client.lob) enter(client.lob);
     players.delete(p.id);
     rescaleBosses(players.size);
     if (p.tok) parked.set(p.tok, { t: Date.now(), name: p.name, cls: p.cls, up: p.up, sh: p.sh, stat: p.stat, potions: p.potions, relics: p.relics, bombs: p.bombs, gold: p.gold, kills: p.kills, revived: p.revived, downs: p.downs, ffHits: p.ffHits, ckUsed: p.ckUsed, ckCd: p.ckCd, hpf: p.state === 0 ? p.hp / maxHp(p) : 0.3 });
@@ -196,3 +215,4 @@ export function onClose(client) {
     if (game.endVotes.has(p.id) || game.endVotes.size) { game.endVotes.delete(p.id); if (!checkEndVotes()) broadcastAll(voteMsg()); }
   }
 }
+

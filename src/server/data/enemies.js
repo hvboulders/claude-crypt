@@ -20,9 +20,21 @@ export const ETYPES = [
   { n: 'Slime King', hp: 520, spd: 48, dmg: 30, r: 22, reach: 50, wind: 0.8, cd: 1.8, xp: 90, gold: [45, 65], aggro: 9, boss: 1, brain: 'king' },
   { n: 'Gorehorn', hp: 560, spd: 80, dmg: 34, r: 17, reach: 52, wind: 0.7, cd: 1.5, xp: 95, gold: [45, 65], aggro: 9, boss: 1, brain: 'bull', charge: { spd: 390, from: 8.5, time: 0.85, sw: 2.4 } },
   { n: 'Lich', hp: 430, spd: 66, dmg: 20, r: 12, reach: 0, wind: 0.6, cd: 1.4, xp: 95, gold: [50, 70], aggro: 10, boss: 1, brain: 'lich', shot: { spd: 210, life: 1.8, r: 4, kind: 1 }, range: 8, keep: 4 },
+  // ---- biome bosses (15-17): the Mire's, the Forge's and the Ossuary's own ----
+  { n: 'Bog Hag', hp: 470, spd: 58, dmg: 22, r: 13, reach: 0, wind: 0.6, cd: 1.4, xp: 92, gold: [48, 68], aggro: 10, boss: 1, brain: 'hag', shot: { spd: 150, life: 2.4, r: 5, kind: 3 }, range: 7, keep: 4 },
+  { n: 'Forgemaster', hp: 620, spd: 66, dmg: 34, r: 16, reach: 58, wind: 0.75, cd: 1.6, xp: 96, gold: [48, 70], aggro: 9, boss: 1, brain: 'smith' },
+  { n: 'Bone Colossus', hp: 700, spd: 50, dmg: 36, r: 20, reach: 62, wind: 0.9, cd: 1.9, xp: 100, gold: [50, 72], aggro: 9, boss: 1, brain: 'colossus' },
 ];
 export const BOSS = 4, SHOPKEEPER = 5, SUMMON_CAP = 4;
-export const BOSS_TYPES = [4, 12, 13, 14]; // Warden, Slime King, Gorehorn, Lich
+export const BOSS_TYPES = [4, 12, 13, 14, 15, 16, 17]; // Warden, Slime King, Gorehorn, Lich, Bog Hag, Forgemaster, Bone Colossus
+// Each biome has its own pool of floor bosses as [type, weight]: its own bosses lead, with the odd guest from elsewhere. (With biomes off, any boss can appear.)
+export const BOSS_POOLS = {
+  crypt: [[4, 3], [13, 2], [14, 1]],
+  mire: [[12, 3], [15, 3], [4, 1]],
+  forge: [[16, 3], [13, 3], [4, 1]],
+  ossuary: [[17, 3], [14, 3], [13, 1]],
+};
 export const isFloorBoss = (e) => !!ETYPES[e.type].boss;
 export const resists = (e) => !!(ETYPES[e.type].boss || ETYPES[e.type].tough); // bosses and the shopkeeper shrug off most stuns, freezes and knockback
 export const TELE = (T) => (T.tele != null ? T.tele : T.shot ? 1 : T.charge ? 2 : T.summon ? 3 : 0); // how the client draws the wind-up: ring / aim line / charge lane / summoning circle
+
