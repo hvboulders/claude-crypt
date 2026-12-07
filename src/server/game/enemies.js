@@ -1,7 +1,7 @@
 import { BURN_TICK, DT, PLAYER_R, STEALTH_SEE, STEALTH_SEE_BOSS, TILE } from '../config.js';
-import { circleHitsWall, ev, game, isWallTile, los, moveCircle, players, wallAt } from '../core/state.js';
+import { angDiff, circleHitsWall, ev, game, isWallTile, los, moveCircle, players, wallAt } from '../core/state.js';
 import { r1, rnd } from '../core/util.js';
-import { ETYPES, SHOPKEEPER, SUMMON_CAP, resists } from '../data/enemies.js';
+import { ETYPES, HOP_AIR, SENT_TURN, SHOPKEEPER, SUMMON_CAP, resists } from '../data/enemies.js';
 import { M } from '../data/modifiers.js';
 import { hasRelic } from '../data/relics.js';
 import { BOSS_HP_MULT, bossNpMul } from '../data/shop.js';
@@ -13,7 +13,7 @@ export function makeEnemy(type, x, y, np) {
   const hp = Math.round(T.hp * (1 + 0.3 * (game.depth - 1)) * (big ? BOSS_HP_MULT * bossNpMul(np) : (1 + 0.18 * (np - 1)) * M().hp));
   return {
     id: game.nextEid++, type, x, y, hp, maxhp: hp, np, dmg: Math.round(T.dmg * (1 + 0.12 * (game.depth - 1)) * M().dmg),
-    alive: true, awake: false, wind: 0, cd: Math.random(), kbx: 0, kby: 0, a: 0,
+    alive: true, awake: false, wind: 0, cd: Math.random(), kbx: 0, kby: 0, a: T.shield ? Math.random() * 6.283 - 3.1416 : 0,
   };
 }
 export function pickType(depth) {
@@ -26,6 +26,8 @@ export function pickType(depth) {
     depth >= 2 ? 10 + depth * 2 : 0,  // blob
     depth >= 4 ? 2 + depth : 0];  // necromancer (rarer: each one fields up to four skeletons)
   const mx = game.biome && game.biome.mix; if (mx) for (let i = 0; i < w.length; i++) w[i] *= mx[i]; // the biome's monster mix
+  while (w.length < ETYPES.length) w.push(0);
+  for (let i = 18; i < ETYPES.length; i++) { const N = ETYPES[i]; if (game.biome && N.home === game.biome.id && !(N.cap && game.enemies.filter((o) => o.type === i).length >= N.cap)) w[i] = N.wt(depth); } // the biome's own natives (a few kinds are capped per floor)
   let t = Math.random() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < w.length; i++) { if ((t -= w[i]) < 0) return i; }
   return 0;
@@ -69,6 +71,13 @@ export function enemyAct(e) {
       ev({ k: 'ring', x: r1(sx), y: r1(sy), r: 16, c: '#b070ff' });
     }
     ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 34, c: '#b070ff' });
+  } else if (T.pod) {
+    ringShots(e, game.depth >= 8 ? 8 : 6, Math.random() * 6.283, 100, 2.4, 5, e.dmg, 3);
+    ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 20, c: '#8be36a' });
+  } else if (T.hop && e.hopTo) {
+    const [x1, y1] = e.hopTo; e.hopTo = null;
+    e.hop = { x0: e.x, y0: e.y, x1, y1, t: HOP_AIR, tot: HOP_AIR };
+    ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 16, c: '#8be36a' });
   } else if (T.boom) {
     enemyStrike(e);
     ev({ k: 'blast', x: r1(e.x), y: r1(e.y), r: T.reach });
@@ -113,6 +122,7 @@ export function updateTele() {
   const keep = [];
   for (const q of game.tele) {
     q.t -= DT;
+    if (q.own && (!q.own.alive || (q.t > HOP_AIR + 0.05 && !(q.own.wind > 0)))) continue; // its toad died, or was stopped before it jumped
     if (q.t > 0) { keep.push(q); continue; }
     if (q.line) continue; // a lane marker only: the attack itself does the damage
     ev({ k: 'blast', x: r1(q.x), y: r1(q.y), r: q.r });
@@ -346,6 +356,19 @@ export function updateEnemies() {
   for (const e of game.enemies) {
     if (!e.alive) continue;
     const T = ETYPES[e.type];
+    if (e.down > 0) { // a collapsed Revenant: a heap of bones until the timer runs out
+      e.down -= DT;
+      if (e.down <= 0) { e.down = 0; e.hp = Math.max(1, Math.round(e.maxhp * 0.55)); e.awake = true; e.cd = 0.5; ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 22, c: '#e8e4d0' }); }
+      continue;
+    }
+    if (e.hop) { // mid-leap: slide to the landing spot (its floor marker goes off as it arrives)
+      const Hp = e.hop; Hp.t -= DT;
+      const k = Math.max(0, Math.min(1, 1 - Hp.t / Hp.tot));
+      e.x = Hp.x0 + (Hp.x1 - Hp.x0) * k; e.y = Hp.y0 + (Hp.y1 - Hp.y0) * k;
+      if (Hp.t <= 0) { e.hop = null; e.x = Hp.x1; e.y = Hp.y1; e.cd = T.cd * (e.cdm || 1); }
+      continue;
+    }
+    if (e.blkT > 0) e.blkT -= DT;
     if (Math.abs(e.kbx) > 1 || Math.abs(e.kby) > 1) { moveCircle(e, e.kbx * DT, e.kby * DT, T.r); e.kbx *= 0.82; e.kby *= 0.82; }
     if (e.lodgedT > 0) { e.lodgedT -= DT; if (e.lodgedT <= 0) e.lodged = null; }
     if (e.coldT > 0) { e.coldT -= DT; if (e.coldT <= 0) e.cold = 0; }
@@ -387,13 +410,20 @@ export function updateEnemies() {
     for (const p of alivePlayers) {
       if (p.stealth > 0 && Math.hypot(p.x - e.x, p.y - e.y) > (resists(e) ? STEALTH_SEE_BOSS : STEALTH_SEE) * TILE) { lost = true; continue; } // hidden: out of sight, out of mind
       const f = game.fields.get(p.id);
-      const v = f ? f[ty * W + tx] : -1;
+      const v = T.ghost ? Math.hypot(p.x - e.x, p.y - e.y) / TILE : f ? f[ty * W + tx] : -1; // a ghost goes by the straight-line distance: it is not bound to the floor
       if (v >= 0 && v < tv) { tv = v; tgt = p; }
     }
+    if (tgt && T.ghost && tv > 16) tgt = null;
     if (!tgt && lost) { e.wind = 0; e.charge = null; awakeList.push(e); continue; } // lost track of everyone: stands about until someone shows up
     if (!tgt) { e.awake = false; e.wind = 0; continue; }
-    if (!(e.wind > 0 && (T.shot || T.charge))) e.a = Math.atan2(tgt.y - e.y, tgt.x - e.x); // shooters and chargers commit to their aim when the wind-up starts
+    if (T.shield) { // the Sentinel turns slowly: get round the side of its shield
+      const turn = SENT_TURN * DT; e.a += Math.max(-turn, Math.min(turn, angDiff(Math.atan2(tgt.y - e.y, tgt.x - e.x), e.a))); e.a = Math.atan2(Math.sin(e.a), Math.cos(e.a));
+    } else if (!(e.wind > 0 && (T.shot || T.charge))) e.a = Math.atan2(tgt.y - e.y, tgt.x - e.x); // shooters and chargers commit to their aim when the wind-up starts
     e.cd = Math.max(0, e.cd - DT);
+    if (T.mine) { // a Cinder Crawler leaves embers behind; they go off after two seconds (no more than four of its own at once)
+      e.mineT = (e.mineT == null ? 1 : e.mineT) - DT;
+      if (e.mineT <= 0) { e.mineT = T.mine; if (game.tele.filter((q) => q.src === e.id).length < 4) addTele(e.x, e.y, 30, 2.0, Math.round(e.dmg * 1.1), 2, { src: e.id }); }
+    }
     if (e.wind > 0) {
       e.wind -= DT;
       if (e.wind <= 0) { e.wind = 0; enemyAct(e); e.cd = e.cdOv != null ? e.cdOv : T.cd * (e.cdm || 1); e.cdOv = null; }
@@ -402,10 +432,14 @@ export function updateEnemies() {
     }
     if (T.brain && brainTick(e, T, tgt)) { awakeList.push(e); continue; } // a boss busy with (or starting) one of its special attacks
     const dist = Math.hypot(tgt.x - e.x, tgt.y - e.y);
-    const seen = (T.range || T.charge) ? los(e.x, e.y, tgt.x, tgt.y) : false;
+    const seen = (T.range || T.charge || T.hop) ? los(e.x, e.y, tgt.x, tgt.y) : false;
     if (T.shot) { if (e.cd <= 0 && seen && dist <= T.range * TILE) { e.wind = T.wind; awakeList.push(e); continue; } }
     else if (T.summon) { if (e.cd <= 0 && seen && dist <= T.range * TILE && game.enemies.filter((o) => o.alive && o.owner === e.id).length < SUMMON_CAP) { e.wind = T.wind; awakeList.push(e); continue; } }
     else if (T.charge && e.cd <= 0 && seen && dist > T.reach && dist <= T.charge.from * TILE) { e.wind = T.wind; awakeList.push(e); continue; }
+    else if (T.hop && e.cd <= 0 && seen && dist > 24 && dist <= T.hop * TILE) { // crouch, and mark where it will land: where you are standing now
+      if (!circleHitsWall(tgt.x, tgt.y, T.r + 2)) { e.hopTo = [tgt.x, tgt.y]; e.wind = T.wind; addTele(tgt.x, tgt.y, 40, T.wind + HOP_AIR, e.dmg, 1, { own: e }); awakeList.push(e); continue; }
+    }
+    else if (T.pod) { if (e.cd <= 0 && seen && dist <= T.range * TILE) { e.wind = T.wind; awakeList.push(e); continue; } }
     else if (dist <= T.reach * 0.85 && e.cd <= 0) { e.wind = T.wind; awakeList.push(e); continue; }
     if (T.keep && seen && dist < T.keep * TILE) { // too close for comfort: back away from the nearest player
       const l = dist || 1;
@@ -413,6 +447,13 @@ export function updateEnemies() {
       awakeList.push(e); continue;
     }
     if (T.range && seen && dist <= T.range * TILE * 0.95) { awakeList.push(e); continue; } // in position: hold and wait for the cooldown
+    if (T.ghost) { // straight at you, wall or no wall, weaving a little
+      if (dist > T.reach * 0.6) {
+        const ang = Math.atan2(tgt.y - e.y, tgt.x - e.x) + Math.sin(game.tickN * 0.12 + e.id) * 0.5;
+        e.x = Math.max(TILE, Math.min((W - 1) * TILE, e.x + Math.cos(ang) * T.spd * DT)); e.y = Math.max(TILE, Math.min((game.H - 1) * TILE, e.y + Math.sin(ang) * T.spd * DT));
+      }
+      awakeList.push(e); continue;
+    }
     if (dist > T.reach * 0.6) {
       let dx, dy;
       if (dist < TILE * 3 && los(e.x, e.y, tgt.x, tgt.y)) { dx = tgt.x - e.x; dy = tgt.y - e.y; }

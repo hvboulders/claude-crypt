@@ -24,7 +24,7 @@ export function broadcastState() {
   for (const e of game.enemies) {
     if (!visible(e.x, e.y)) continue;
     const T = ETYPES[e.type];
-    es.push([e.id, e.type, r1(e.x), r1(e.y), e.hp, e.maxhp, r2(e.a), r2(e.wind > 0 ? 1 - e.wind / T.wind : 0), e.awake ? 1 : 0, e.frozen > 0 ? 1 : 0, e.stun > 0 ? 1 : e.charge ? 2 : 0, e.burn ? 1 : 0, e.lodged ? Object.values(e.lodged).reduce((a, b) => a + b, 0) : 0, e.sp ? Math.max(0.02, r2(1 - e.sp.t / e.sp.tot)) : 0, e.mark ? Math.max(0.02, r2(e.mark.t / MARK_SECS)) : 0, e.mark ? e.mark.emote : 0]);
+    es.push([e.id, e.type, r1(e.x), r1(e.y), e.hp, e.maxhp, r2(e.a), r2(e.wind > 0 ? 1 - e.wind / T.wind : 0), e.awake ? 1 : 0, e.frozen > 0 ? 1 : 0, e.down > 0 ? 3 : e.hop ? 4 : e.stun > 0 ? 1 : e.charge ? 2 : 0, e.burn ? 1 : 0, e.lodged ? Object.values(e.lodged).reduce((a, b) => a + b, 0) : 0, e.sp ? Math.max(0.02, r2(1 - e.sp.t / e.sp.tot)) : e.hop ? Math.max(0.02, r2(1 - e.hop.t / e.hop.tot)) : e.down > 0 ? Math.max(0.02, r2(1 - e.down / ETYPES[e.type].rise)) : 0, e.mark ? Math.max(0.02, r2(e.mark.t / MARK_SECS)) : 0, e.mark ? e.mark.emote : 0]);
   }
   const eb = [];
   for (const s of game.eshots) if (visible(s.x, s.y)) eb.push([r1(s.x), r1(s.y), r2(s.a), s.kind]);

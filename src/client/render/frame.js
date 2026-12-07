@@ -274,7 +274,7 @@ function frame(now) {
       }
     }
     e.hit = Math.max(0, (e.hit || 0) - dt);
-    const f = e.hit > 0 ? Math.min(1, e.hit / .1) * .8 : 0, fly = e.type === 2;
+    const f = e.hit > 0 ? Math.min(1, e.hit / .1) * .8 : 0, fly = e.type === 2 || e.type === 24;
     ctx.fillStyle = fly ? 'rgba(0,0,0,.22)' : 'rgba(0,0,0,.38)';
     ctx.beginPath(); ctx.ellipse(e.x, e.y + r * (fly ? 1.5 : .8), r * (fly ? .8 : .95), r * (fly ? .3 : .42), 0, 0, 6.283); ctx.fill();
     ctx.save(); ctx.translate(e.x, e.y); ctx.globalAlpha = e.aw ? 1 : .85;
@@ -304,7 +304,7 @@ function frame(now) {
       ctx.fillStyle = '#ffe27a'; for (let i = 0; i < 3; i++) { const a = now / 180 + i * 2.094, sx = e.x + Math.cos(a) * r * .8, sy = e.y - r * 1.15 + Math.sin(a) * r * .28; ctx.beginPath(); for (let k = 0; k < 5; k++) { const aa = -1.57 + k * 1.257, a2 = aa + .628; ctx.lineTo(sx + Math.cos(aa) * 3.2, sy + Math.sin(aa) * 3.2); ctx.lineTo(sx + Math.cos(a2) * 1.4, sy + Math.sin(a2) * 1.4); } ctx.fill(); }
     }
     const top = r * (ENEMY_TOP[e.type] || 1.1), by = e.y - top - 5;
-    if (e.hp < e.mh) {
+    if (e.hp < e.mh && e.sx !== 3) {
       const w = Math.max(20, r * 2.2);
       ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(e.x - w / 2 - 1, by - 1, w + 2, 6);
       ctx.fillStyle = '#e04848'; ctx.fillRect(e.x - w / 2, by, w * e.hp / e.mh, 4);

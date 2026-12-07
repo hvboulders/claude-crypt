@@ -20,7 +20,147 @@ const mixc = (h, f) => { // memoised: this used to allocate several strings per 
   return v;
 };
 
+// ---- per-biome textures: the Crypt keeps its slate flagstones; the Mire gets mud and fungus, the Forge riveted iron plate, the Ossuary bone tile ----
+const tuft = (g, R, col, x, y) => { g.strokeStyle = rgb(col, .8 + R() * .5, .85); g.lineWidth = 1.4; g.lineCap = 'round'; for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(x + k * 1.6, y); g.lineTo(x + k * 3.2 + (R() - .5) * 2, y - 5 - R() * 5); g.stroke(); } };
+const shroom = (g, x, y, sc, cap, stem) => { g.fillStyle = stem; g.fillRect(x - 1.6 * sc, y - 4 * sc, 3.2 * sc, 4 * sc); g.fillStyle = cap; g.beginPath(); g.ellipse(x, y - 4.5 * sc, 5.5 * sc, 3.6 * sc, 0, Math.PI, 0); g.fill(); g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(x - 1.8 * sc, y - 6 * sc, .9 * sc, 0, 6.283); g.arc(x + 2 * sc, y - 5.4 * sc, .7 * sc, 0, 6.283); g.fill(); };
+function floorMire(P, vi) {
+  const c = mk(), g = c.getContext('2d'), R = srand(1000 + vi * 77 + depth * 13);
+  const mud = [54 + R() * 8, 58 + R() * 6, 40 + R() * 6];
+  g.fillStyle = rgb(mud, 1); g.fillRect(0, 0, TS, TS);
+  for (let i = 0; i < 16; i++) { g.fillStyle = R() < .5 ? rgb(mud, 1.25, .35) : rgb(mud, .6, .4); g.beginPath(); g.ellipse(R() * TS, R() * TS, 5 + R() * 11, 3 + R() * 7, R() * 3, 0, 6.283); g.fill(); }
+  for (let i = 0; i < 40; i++) { g.fillStyle = R() < .5 ? rgb(mud, 1.7, .2) : rgb(mud, .4, .3); g.fillRect(R() * TS | 0, R() * TS | 0, 1 + (R() * 2 | 0), 1 + (R() * 2 | 0)); }
+  if (vi === 2 || vi === 4) for (let i = 0; i < 3; i++) tuft(g, R, P.moss, 6 + R() * 52, 14 + R() * 44);
+  if (vi === 5) { g.fillStyle = rgb(mud, .45, .7); g.beginPath(); g.ellipse(TS / 2 + (R() - .5) * 10, TS / 2, 24, 16, R(), 0, 6.283); g.fill(); }
+  if (vi === 6) for (let i = 0; i < 9; i++) { g.fillStyle = rgb(P.moss, .75 + R() * .5, .5); g.beginPath(); g.arc(R() * TS, R() * TS, 3 + R() * 7, 0, 6.283); g.fill(); }
+  if (vi === 7) for (let i = 0; i < 3; i++) shroom(g, 12 + R() * 40, 24 + R() * 30, .8 + R() * .6, ['#b8704a', '#a8627a', '#c8a050'][i % 3], '#d8d0b8');
+  if (vi === 8) { // muddy (brown) water: the poison puddles are green, so the two are never confused
+    g.fillStyle = 'rgba(72,54,30,.9)'; g.beginPath(); g.ellipse(TS / 2, TS / 2, 21, 13, .25, 0, 6.283); g.fill();
+    g.strokeStyle = 'rgba(214,190,140,.35)'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(TS / 2 - 2, TS / 2 - 2, 14, 7, .25, 3.4, 5.2); g.stroke();
+  }
+  if (vi === 9) for (let i = 0; i < 5; i++) { const x = 8 + R() * 48, y = 28 + R() * 28; g.strokeStyle = rgb(P.moss, .6 + R() * .4, .9); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - .5) * 4, y - 14 - R() * 8); g.stroke(); g.fillStyle = '#6a4a2a'; g.fillRect(x - 1.2 + (R() - .5) * 2, y - 20 - R() * 4, 2.6, 6); }
+  return c;
+}
+function floorForge(P, vi) {
+  const c = mk(), g = c.getContext('2d'), R = srand(1000 + vi * 77 + depth * 13);
+  const fe = [56, 47, 49], sh = .9 + R() * .2;
+  g.fillStyle = rgb(fe, sh); g.fillRect(0, 0, TS, TS);
+  g.fillStyle = rgb(fe, sh * 1.5, .45); g.fillRect(1, 1, TS - 2, 2); g.fillRect(1, 1, 2, TS - 2);
+  g.fillStyle = rgb(fe, .35, .9); g.fillRect(0, TS - 3, TS, 3); g.fillRect(TS - 3, 0, 3, TS);
+  g.strokeStyle = rgb(fe, .55, .8); g.lineWidth = 1.5; g.strokeRect(8, 8, TS - 16, TS - 16);
+  for (const [x, y] of [[13, 13], [TS - 13, 13], [13, TS - 13], [TS - 13, TS - 13]]) { g.fillStyle = rgb(fe, .4); g.beginPath(); g.arc(x + .8, y + 1, 2.6, 0, 6.283); g.fill(); g.fillStyle = rgb(fe, 1.7); g.beginPath(); g.arc(x, y, 2.3, 0, 6.283); g.fill(); }
+  for (let i = 0; i < 40; i++) { g.fillStyle = R() < .5 ? rgb(fe, 1.7, .2) : rgb(fe, .35, .3); g.fillRect(R() * TS | 0, R() * TS | 0, 1 + (R() * 2 | 0), 1 + (R() * 2 | 0)); }
+  if (vi % 2 === 0) { g.strokeStyle = rgb(fe, .45, .7); g.lineWidth = 1; g.beginPath(); const y = 20 + R() * 24; g.moveTo(10, y); g.lineTo(TS - 10, y + (R() - .5) * 6); g.stroke(); }
+  if (vi === 5) { // a glowing crack
+    let x = 12 + R() * 40, y = 6; const pts = [[x, y]]; for (let i = 0; i < 6; i++) { x += (R() - .5) * 18; y += 7 + R() * 6; pts.push([x, y]); }
+    g.lineCap = g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,90,20,.28)'; g.lineWidth = 6; g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.stroke();
+    g.strokeStyle = 'rgba(255,190,80,.9)'; g.lineWidth = 1.6; g.stroke();
+  }
+  if (vi === 6) { // a floor grate with the furnace glowing underneath
+    g.fillStyle = '#120a08'; g.fillRect(12, 12, TS - 24, TS - 24);
+    const gr = g.createLinearGradient(0, 12, 0, TS - 12); gr.addColorStop(0, 'rgba(255,150,50,.85)'); gr.addColorStop(1, 'rgba(255,70,20,.7)'); g.fillStyle = gr; g.fillRect(12, 12, TS - 24, TS - 24);
+    g.fillStyle = rgb(fe, .8); for (let i = 0; i < 6; i++) g.fillRect(12, 15 + i * 6.4, TS - 24, 3.6);
+    g.strokeStyle = rgb(fe, 1.4); g.lineWidth = 2; g.strokeRect(12, 12, TS - 24, TS - 24);
+  }
+  if (vi === 7) for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(${20 + R() * 20 | 0},${18 + R() * 16 | 0},${20 + R() * 16 | 0},.55)`; g.beginPath(); g.ellipse(R() * TS, R() * TS, 2 + R() * 6, 1.5 + R() * 4, R() * 3, 0, 6.283); g.fill(); if (i % 4 === 0) { g.fillStyle = 'rgba(255,130,40,.8)'; g.fillRect(R() * TS | 0, R() * TS | 0, 2, 2); } }
+  if (vi === 8) { g.fillStyle = 'rgba(8,6,8,.45)'; g.beginPath(); g.ellipse(TS / 2 + (R() - .5) * 12, TS / 2 + (R() - .5) * 12, 17 + R() * 8, 10 + R() * 6, R() * 3, 0, 6.283); g.fill(); }
+  if (vi === 9) { // a cog left lying about
+    g.save(); g.translate(TS * (.35 + R() * .3), TS * (.35 + R() * .3)); g.rotate(R() * 6); g.fillStyle = rgb(fe, .6); g.strokeStyle = rgb(fe, .3); g.lineWidth = 1.4;
+    g.beginPath(); for (let i = 0; i < 16; i++) { const a = i * .3927, rr = i % 2 ? 11 : 15; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = rgb(fe, 1.25); g.beginPath(); g.arc(0, 0, 5.5, 0, 6.283); g.fill(); g.fillStyle = '#0c0808'; g.beginPath(); g.arc(0, 0, 2.6, 0, 6.283); g.fill(); g.restore();
+  }
+  return c;
+}
+function floorOssuary(P, vi) { // 0/2 dark tile, 1/3 light tile (laid as a chequerboard), 4 dark with bones, 5 light cracked, 6 a skull set in the floor, 7 loose bones, 8 a rune circle, 9 rubble
+  const c = mk(), g = c.getContext('2d'), R = srand(1000 + vi * 77 + depth * 13);
+  const light = vi === 1 || vi === 3 || vi === 5 || vi === 7, bone = [96, 90, 78], sh = (light ? 1.18 : .84) * (.96 + R() * .08);
+  g.fillStyle = rgb(bone, sh); g.fillRect(0, 0, TS, TS);
+  g.fillStyle = rgb(bone, sh * 1.35, .4); g.fillRect(1, 1, TS - 2, 2); g.fillRect(1, 1, 2, TS - 2);
+  g.fillStyle = rgb(bone, .38, .85); g.fillRect(0, TS - 3, TS, 3); g.fillRect(TS - 3, 0, 3, TS);
+  for (let i = 0; i < 46; i++) { g.fillStyle = R() < .5 ? rgb(bone, 1.6, .2) : rgb(bone, .35, .3); g.fillRect(R() * TS | 0, R() * TS | 0, 1 + (R() * 2 | 0), 1 + (R() * 2 | 0)); }
+  if (vi === 2 || vi === 3) { g.strokeStyle = rgb(bone, .4, .55); g.lineWidth = 1; g.beginPath(); g.moveTo(5, 18 + R() * 28); g.lineTo(TS - 5, 18 + R() * 28); g.stroke(); }
+  const boneAt = (x, y, a, len) => { g.save(); g.translate(x, y); g.rotate(a); g.strokeStyle = '#d8d2bd'; g.fillStyle = '#d8d2bd'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(-len, 0); g.lineTo(len, 0); g.stroke(); for (const sx of [-len, len]) { g.beginPath(); g.arc(sx, -1.7, 2.3, 0, 6.283); g.arc(sx, 1.7, 2.3, 0, 6.283); g.fill(); } g.restore(); };
+  if (vi === 4) { boneAt(14 + R() * 12, 16 + R() * 12, R() * 3, 8); boneAt(34 + R() * 14, 38 + R() * 12, R() * 3, 6); }
+  if (vi === 5) { g.strokeStyle = rgb(bone, .3, .9); g.lineWidth = 1.4; g.beginPath(); let x = 12 + R() * 40, y = 0; g.moveTo(x, y); for (let i = 0; i < 5; i++) { x += (R() - .5) * 16; y += 7 + R() * 8; g.lineTo(x, y); } g.stroke(); }
+  if (vi === 6) { // a skull set into the paving
+    const cx = TS / 2, cy = TS / 2; g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(cx + 1.5, cy + 3, 14, 12, 0, 0, 6.283); g.fill();
+    g.fillStyle = '#d9d3bc'; g.beginPath(); g.arc(cx, cy - 2, 12, 0, 6.283); g.fill(); g.fillRect(cx - 7, cy + 5, 14, 8);
+    g.fillStyle = '#14110e'; g.beginPath(); g.arc(cx - 4.5, cy - 2, 3.4, 0, 6.283); g.arc(cx + 4.5, cy - 2, 3.4, 0, 6.283); g.fill(); g.beginPath(); g.moveTo(cx, cy + 2); g.lineTo(cx - 2, cy + 6); g.lineTo(cx + 2, cy + 6); g.fill();
+    g.strokeStyle = '#14110e'; g.lineWidth = 1; for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(cx + i * 2.6, cy + 8); g.lineTo(cx + i * 2.6, cy + 13); g.stroke(); }
+  }
+  if (vi === 7) { boneAt(TS * .4, TS * .45, .6, 13); boneAt(TS * .55, TS * .55, -.5, 12); }
+  if (vi === 8) { g.strokeStyle = 'rgba(190,170,235,.5)'; g.lineWidth = 2; g.beginPath(); g.arc(TS / 2, TS / 2, 17, 0, 6.283); g.stroke(); g.lineWidth = 1.4; g.beginPath(); for (let i = 0; i < 5; i++) { const a = -1.5708 + i * 2.513; g.lineTo(TS / 2 + Math.cos(a) * 17, TS / 2 + Math.sin(a) * 17); } g.closePath(); g.stroke(); }
+  if (vi === 9) for (let i = 0; i < 6; i++) { const x = 8 + R() * 48, y = 8 + R() * 48, r = 2 + R() * 4; g.fillStyle = rgb(bone, .35, .9); g.beginPath(); g.ellipse(x + 1, y + 2, r + 1, r * .6, 0, 0, 6.283); g.fill(); g.fillStyle = rgb(bone, 1.5 + R() * .4); g.beginPath(); g.moveTo(x - r, y + 1); g.lineTo(x - r * .3, y - r); g.lineTo(x + r, y - r * .2); g.lineTo(x + r * .6, y + r * .8); g.closePath(); g.fill(); }
+  return c;
+}
+function wallBiome(P, vi, ex, bs) { // top surface 40 px + front face 24 px (ex), or the plain top of an inner wall
+  const c = mk(), g = c.getContext('2d'), R = srand(5000 + vi * 31 + (ex ? 7 : 0) + depth * 17);
+  const topH = ex ? 40 : TS, shade = ex ? 1 : .78;
+  const tc = bs === 'mire' ? [64, 54, 40] : bs === 'forge' ? [50, 46, 54] : [156, 148, 124];
+  g.fillStyle = rgb(tc, shade * (.95 + R() * .12)); g.fillRect(0, 0, TS, topH);
+  if (bs === 'mire') for (let i = 0; i < 12; i++) { g.fillStyle = R() < .6 ? rgb(tc, shade * (R() < .5 ? 1.3 : .65), .4) : rgb(P.moss, shade * (.6 + R() * .4), .45); g.beginPath(); g.ellipse(R() * TS, R() * topH, 4 + R() * 9, 3 + R() * 6, R() * 3, 0, 6.283); g.fill(); }
+  if (bs === 'forge') { g.strokeStyle = rgb(tc, shade * .5, .8); g.lineWidth = 1.5; g.strokeRect(2, 2, TS - 4, topH - 4); g.lineCap = 'round'; for (let k = 0; k < 2; k++) { g.strokeStyle = `rgba(255,${100 + R() * 50 | 0},30,${ex ? .55 : .35})`; g.lineWidth = 1.5; g.beginPath(); let x = R() * TS, y = R() * topH; g.moveTo(x, y); for (let i = 0; i < 3; i++) { x += (R() - .5) * 26; y += (R() - .5) * 18; g.lineTo(Math.max(1, Math.min(TS - 1, x)), Math.max(1, Math.min(topH - 1, y))); } g.stroke(); } }
+  if (bs === 'ossuary') { for (let i = 0; i < 5; i++) { g.fillStyle = rgb(tc, shade * 1.25, .55); g.beginPath(); g.ellipse(R() * TS, R() * topH, 5 + R() * 7, 1.8, R() * 3, 0, 6.283); g.fill(); } g.fillStyle = rgb(tc, shade * .55, .8); g.fillRect(0, 12 + (R() * 20 | 0), TS, 1.5); g.fillRect(14 + (R() * 36 | 0), 0, 1.5, topH); }
+  for (let i = 0; i < 34; i++) { g.fillStyle = R() < .5 ? rgb(tc, shade * 1.5, .2) : rgb(tc, shade * .4, .3); g.fillRect(R() * TS | 0, R() * topH | 0, 1 + (R() * 2 | 0), 1 + (R() * 2 | 0)); }
+  if (ex) {
+    g.fillStyle = rgb(tc, 1.5, .55); g.fillRect(0, topH - 3, TS, 2);
+    const fh = TS - topH;
+    if (bs === 'mire') { // packed earth with roots and dripping moss
+      g.fillStyle = rgb([40, 33, 25], 1); g.fillRect(0, topH, TS, fh);
+      for (let i = 0; i < 30; i++) { g.fillStyle = R() < .5 ? 'rgba(140,110,70,.25)' : 'rgba(0,0,0,.3)'; g.fillRect(R() * TS | 0, topH + R() * fh | 0, 2 + (R() * 3 | 0), 1 + (R() * 2 | 0)); }
+      g.lineCap = 'round'; for (let k = 0; k < 3; k++) { g.strokeStyle = k % 2 ? '#5a4128' : '#6e5232'; g.lineWidth = 2 + R(); g.beginPath(); let x = 6 + k * 22 + R() * 10, y = topH; g.moveTo(x, y); g.bezierCurveTo(x + (R() - .5) * 14, y + 8, x + (R() - .5) * 14, y + 14, x + (R() - .5) * 18, TS); g.stroke(); }
+      for (let i = 0; i < 6; i++) { g.fillStyle = rgb(P.moss, .7 + R() * .5, .8); const x = R() * TS, hh = 3 + R() * 8; g.fillRect(x, topH, 3 + R() * 3, hh); g.beginPath(); g.arc(x + 2, topH + hh, 2.6, 0, 6.283); g.fill(); }
+    } else if (bs === 'forge') { // riveted iron plates, with the furnace glow seeping out along the foot
+      g.fillStyle = rgb([24, 22, 28], 1); g.fillRect(0, topH, TS, fh);
+      for (let x = 0; x < TS; x += 32) { const m = .85 + R() * .2; g.fillStyle = rgb([64, 58, 66], m); g.fillRect(x + 1, topH + 1, 30, fh - 2); g.fillStyle = rgb([64, 58, 66], m * 1.4, .5); g.fillRect(x + 1, topH + 1, 30, 1.5);
+        for (const [rx, ry] of [[x + 5, topH + 5], [x + 27, topH + 5], [x + 5, TS - 10], [x + 27, TS - 10]]) { g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(rx + .7, ry + .8, 1.9, 0, 6.283); g.fill(); g.fillStyle = 'rgba(210,205,220,.8)'; g.beginPath(); g.arc(rx, ry, 1.7, 0, 6.283); g.fill(); } }
+      const gl = g.createLinearGradient(0, TS - 12, 0, TS); gl.addColorStop(0, 'rgba(255,110,30,0)'); gl.addColorStop(1, 'rgba(255,150,50,.85)'); g.fillStyle = gl; g.fillRect(0, TS - 12, TS, 12);
+    } else { // a wall of stacked skulls and long bones
+      g.fillStyle = rgb([34, 30, 26], 1); g.fillRect(0, topH, TS, fh);
+      g.strokeStyle = '#b9b39e'; g.lineWidth = 2.6; g.lineCap = 'round'; for (const y of [topH + 11.5]) for (let x = 0; x < TS; x += 22) { g.beginPath(); g.moveTo(x + 1, y + (R() - .5) * 2); g.lineTo(x + 21, y + (R() - .5) * 2); g.stroke(); }
+      for (let row = 0; row < 2; row++) for (let i = 0; i < 4; i++) {
+        const x = (row ? 16 : 8) + i * 16 + (R() - .5) * 2, y = topH + (row ? 17 : 6.5) + (R() - .5) * 1.5, m = .82 + R() * .22;
+        g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.arc(x + .8, y + 1, 5.9, 0, 6.283); g.fill();
+        g.fillStyle = `rgb(${222 * m | 0},${214 * m | 0},${190 * m | 0})`; g.beginPath(); g.arc(x, y, 5.6, 0, 6.283); g.fill();
+        g.fillStyle = '#16120e'; g.beginPath(); g.arc(x - 2.2, y - .6, 1.6, 0, 6.283); g.arc(x + 2.2, y - .6, 1.6, 0, 6.283); g.fill(); g.fillRect(x - .6, y + 1.4, 1.2, 1.6);
+      }
+    }
+    const gr = g.createLinearGradient(0, topH, 0, TS); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, bs === 'forge' ? 'rgba(0,0,0,.25)' : 'rgba(0,0,0,.45)'); g.fillStyle = gr; g.fillRect(0, topH, TS, fh);
+  }
+  return c;
+}
+function rockBiome(P, vi, bs) { // the breakable obstacle, drawn on top of a floor tile: fungus clump / slag pillar / stone coffin
+  const c = mk(), g = c.getContext('2d'), R = srand(9100 + vi * 53 + depth * 11);
+  g.fillStyle = 'rgba(0,0,0,.38)'; g.beginPath(); g.ellipse(32, 52, 24, 7, 0, 0, 6.283); g.fill();
+  if (bs === 'mire') {
+    const caps = [['#b8604a', '#d8cdb0'], ['#8f6aa8', '#d8d2c0'], ['#c8a050', '#d8cdb0']][vi % 3];
+    for (const [x, y, sc] of [[20, 52, 1.9], [44, 52, 2.2], [32, 56, 2.9]]) { g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(x + 2, y, 5 * sc, 1.6 * sc, 0, 0, 6.283); g.fill(); shroom(g, x, y, sc, caps[0], caps[1]); g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 1.2; g.beginPath(); g.ellipse(x, y - 4.5 * sc, 5.5 * sc, 3.6 * sc, 0, Math.PI, 0); g.stroke(); }
+    return c;
+  }
+  if (bs === 'forge') { // a slag pillar: a squat iron-bound column with a hot seam
+    const gr = g.createLinearGradient(14, 0, 50, 0); gr.addColorStop(0, '#6a626e'); gr.addColorStop(.45, '#46414c'); gr.addColorStop(1, '#25222a');
+    g.fillStyle = gr; g.beginPath(); g.roundRect(14, 14, 36, 40, 7); g.fill(); g.lineWidth = 2.5; g.strokeStyle = 'rgba(8,6,10,.8)'; g.stroke();
+    g.fillStyle = '#8a8294'; g.beginPath(); g.ellipse(32, 14, 18, 7, 0, 0, 6.283); g.fill(); g.strokeStyle = 'rgba(8,6,10,.8)'; g.stroke();
+    g.fillStyle = '#2a262e'; g.beginPath(); g.ellipse(32, 14, 11, 4, 0, 0, 6.283); g.fill();
+    if (vi === 1) { g.fillStyle = 'rgba(255,120,40,.9)'; g.beginPath(); g.ellipse(32, 14, 8, 2.8, 0, 0, 6.283); g.fill(); } // a hot cap
+    for (const y of [26, 42]) { g.fillStyle = '#5a5460'; g.fillRect(14, y, 36, 4); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(14, y, 36, 1.2); }
+    g.lineCap = 'round'; g.strokeStyle = 'rgba(255,90,20,.3)'; g.lineWidth = 5; g.beginPath(); g.moveTo(24, 31); g.lineTo(27, 38); g.lineTo(23, 47); g.stroke(); g.strokeStyle = 'rgba(255,190,80,.95)'; g.lineWidth = 1.5; g.stroke();
+    return c;
+  }
+  // ossuary: a stone coffin seen from above, with a carved lid
+  const gr = g.createLinearGradient(0, 8, 0, 56); gr.addColorStop(0, '#b4ad98'); gr.addColorStop(1, '#6c6656');
+  g.fillStyle = gr; g.beginPath(); g.moveTo(21, 8); g.lineTo(43, 8); g.lineTo(52, 20); g.lineTo(46, 55); g.lineTo(18, 55); g.lineTo(12, 20); g.closePath(); g.fill();
+  g.lineJoin = 'round'; g.lineWidth = 2.5; g.strokeStyle = 'rgba(10,8,6,.75)'; g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(24, 14); g.lineTo(40, 14); g.lineTo(46, 22); g.lineTo(41, 50); g.lineTo(23, 50); g.lineTo(18, 22); g.closePath(); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.moveTo(21, 8); g.lineTo(32, 8); g.lineTo(24, 30); g.lineTo(13, 22); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(30,26,20,.8)'; g.lineWidth = 2.4; g.lineCap = 'round';
+  if (vi === 0) { g.beginPath(); g.moveTo(32, 20); g.lineTo(32, 42); g.moveTo(24, 27); g.lineTo(40, 27); g.stroke(); }
+  else if (vi === 1) { g.fillStyle = 'rgba(30,26,20,.8)'; g.beginPath(); g.arc(32, 28, 6.5, 0, 6.283); g.fill(); g.fillStyle = '#c4bda6'; g.beginPath(); g.arc(30, 28, 1.6, 0, 6.283); g.arc(34, 28, 1.6, 0, 6.283); g.fill(); g.strokeStyle = 'rgba(30,26,20,.8)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(26, 40); g.lineTo(38, 40); g.moveTo(26, 45); g.lineTo(38, 45); g.stroke(); }
+  else { g.lineWidth = 1.4; g.beginPath(); g.moveTo(26, 12); g.lineTo(30, 26); g.lineTo(27, 36); g.lineTo(33, 52); g.stroke(); g.fillStyle = '#d6d0ba'; g.beginPath(); g.arc(46, 52, 2.6, 0, 6.283); g.arc(49, 49, 2.2, 0, 6.283); g.fill(); g.strokeStyle = '#d6d0ba'; g.lineWidth = 3; g.beginPath(); g.moveTo(46, 52); g.lineTo(56, 44); g.stroke(); }
+  return c;
+}
+
 function buildFloor(P, vi) {
+  const bs = biome && biome[0]; if (bs === 'mire') return floorMire(P, vi); if (bs === 'forge') return floorForge(P, vi); if (bs === 'ossuary') return floorOssuary(P, vi);
   const c = mk(), g = c.getContext('2d'), R = srand(1000 + vi * 77 + depth * 13);
   const sh = .9 + R() * .25;
   g.fillStyle = rgb(P.fl, sh); g.fillRect(0, 0, TS, TS);
@@ -62,6 +202,7 @@ function buildFloor(P, vi) {
 }
 
 function buildWall(P, vi, ex) {
+  const bs = biome && biome[0]; if (bs === 'mire' || bs === 'forge' || bs === 'ossuary') return wallBiome(P, vi, ex, bs);
   const c = mk(), g = c.getContext('2d'), R = srand(5000 + vi * 31 + (ex ? 7 : 0) + depth * 17);
   const topH = ex ? 40 : TS, shade = ex ? 1 : .78;
   g.fillStyle = rgb(P.wl, shade * (.95 + R() * .12)); g.fillRect(0, 0, TS, topH);
@@ -87,6 +228,7 @@ function buildWall(P, vi, ex) {
 }
 
 function buildRock(P, vi) { // a breakable boulder, drawn on top of a floor tile
+  { const bs = biome && biome[0]; if (bs === 'mire' || bs === 'forge' || bs === 'ossuary') return rockBiome(P, vi, bs); }
   const c = mk(), g = c.getContext('2d'), R = srand(9100 + vi * 53 + depth * 11);
   const base = [(P.wl[0] + 125) / 2, (P.wl[1] + 108) / 2, (P.wl[2] + 96) / 2];
   g.fillStyle = 'rgba(0,0,0,.38)'; g.beginPath(); g.ellipse(32, 50, 25, 8, 0, 0, 6.283); g.fill();
@@ -200,7 +342,8 @@ function growBox(ci, tx, ty) {
 function paintTile(g, tx, ty, ox, oy) { // one tile into a chunk canvas (ox/oy = chunk origin in tiles)
   const i = ty * W + tx, h = hash(tx, ty), X = (tx - ox) * TS, Y = (ty - oy) * TS;
   if (grid[i] === 1) { g.drawImage((!isWall(tx, ty + 1) ? atlas.wx : atlas.wi)[h % 4], X, Y); if (crack.has(i)) g.drawImage(atlas.crack[h % 2], X, Y); return; }
-  const m = h % 40, fi = m < 33 ? (m % 8 === 7 ? 5 : m % 5) : m < 35 ? 6 : m === 35 ? 7 : m === 36 ? 8 : m === 37 ? 9 : m % 5;
+  let m = h % 40, fi = m < 33 ? (m % 8 === 7 ? 5 : m % 5) : m < 35 ? 6 : m === 35 ? 7 : m === 36 ? 8 : m === 37 ? 9 : m % 5;
+  if (biome && biome[0] === 'ossuary') { const par = (tx + ty) & 1; fi = m < 30 ? par + 2 * (m & 1) : m < 33 ? 4 + par : m < 37 ? (par ? 7 : 6) : m < 39 ? (par ? 1 : 8) : 9; }
   g.drawImage(atlas.f[fi], X, Y);
   if (isWall(tx, ty - 1)) {
     g.fillStyle = 'rgba(0,0,0,.34)'; g.fillRect(X, Y, TS, 8);

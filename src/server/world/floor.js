@@ -13,10 +13,10 @@ import { shrineMsg } from '../game/shrine.js';
 import { broadcastAll, sendRoster } from '../net/broadcast.js';
 import { pinsMsg } from '../net/session.js';
 import { send } from '../net/websocket.js';
-import { bfsDist, genDungeon, isBossLike } from './dungeon.js';
+import { LAYOUTS, bfsDist, genDungeon, isBossLike } from './dungeon.js';
 import { placeHazards } from './hazards.js';
 import { carvePuzzles, puzRoom, puzzleDefs } from './puzzles.js';
-import { carveSecrets, pickHints, placeRocks } from './secrets.js';
+import { carveSecrets, pickHints, placeRocks, shapeRooms } from './secrets.js';
 
 export function pickBossType(depth) {
   if (game.bossAt[depth] != null) return game.bossAt[depth];
@@ -28,10 +28,11 @@ export function pickBossType(depth) {
   return t;
 }
 export function startFloor(depth, fullHeal, forceMods, forceBiome) {
-  const d = genDungeon(depth);
+  const biome = forceBiome === undefined ? biomeFor(depth) : BIOMES.find((b) => b.id === forceBiome) || null; // (forceBiome is for tests)
+  const lid = biome ? biome.id : 'crypt', d = genDungeon(depth, lid);
   Object.assign(game, { grid: d.g, W: d.W, H: d.H, rooms: d.rooms, depth, enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], secrets: [], hints: [], pings: [], pins: [], events: [], phase: 'play', timer: 0, msg: '' });
   game.mods = Array.isArray(forceMods) ? forceMods.filter((id) => MODS.some((m) => m.id === id)) : rollMods(depth); game.mod = modFx(game.mods); // this floor's twists
-  game.biome = forceBiome === undefined ? biomeFor(depth) : BIOMES.find((b) => b.id === forceBiome) || null; game.hazards = []; // (forceBiome is for tests)
+  game.biome = biome; game.hazards = [];
   game.fields.clear(); game.shrines = []; game.used = {}; game.bless = 0; // the bank carries over; shrines, once-per-floor boons and blessings do not
   const np = Math.max(1, players.size);
   const spawnRoom = d.rooms[0];
@@ -50,7 +51,8 @@ export function startFloor(depth, fullHeal, forceMods, forceBiome) {
   game.shop = { x: (shopRoom.x + 1.5) * TILE, y: (shopRoom.y + 1.5) * TILE, state: 0 }; // state: 0 open, 1 hostile, 2 ransacked
   game.secrets = carveSecrets(depth, spawnRoom, sr, shopRoom);
   game.puzzles = []; carvePuzzles(spawnRoom, sr, shopRoom);
-  placeRocks(spawnRoom, sr, shopRoom);
+  if (lid === 'crypt' || lid === 'mire') placeRocks(spawnRoom, sr, shopRoom); // boulders; the forge and the ossuary arrange theirs in patterns (shapeRooms)
+  shapeRooms(lid, spawnRoom, sr, shopRoom);
   game.hints = pickHints(spawnRoom, shopRoom);
   for (const room of d.rooms) {
     if (room === spawnRoom || room === shopRoom || puzRoom(room)) continue; // puzzle rooms are calm until the puzzle itself calls monsters
@@ -61,7 +63,7 @@ export function startFloor(depth, fullHeal, forceMods, forceBiome) {
       for (let i = 0; i < minions; i++) { const p = roomPoint(room); game.enemies.push(makeEnemy(Math.random() < 0.5 ? 1 : 2, p.x, p.y, np)); }
       continue;
     }
-    const n = Math.round((2 + rnd(3) + (depth >> 1) + ((np - 1) >> 1)) * M().count);
+    const n = Math.max(1, Math.round((2 + rnd(3) + (depth >> 1) + ((np - 1) >> 1)) * M().count * LAYOUTS[lid].dens));
     for (let i = 0; i < n; i++) { const p = roomPoint(room); game.enemies.push(makeEnemy(pickType(depth), p.x, p.y, np)); }
     if (Math.random() < 0.4 * M().pick) { const p = roomPoint(room); game.loot.push({ kind: 1, x: p.x, y: p.y, v: 35 }); }
     if (Math.random() < 0.22 * M().pick) { const p = roomPoint(room); game.loot.push({ kind: 2, x: p.x, y: p.y, v: 1 }); }

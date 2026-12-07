@@ -370,6 +370,135 @@ function drawColossus(e, r, now, f) { // the Bone Colossus: a towering skeleton 
   ctx.fillStyle = e.aw ? col : '#2a2a30'; ctx.beginPath(); ctx.arc(hx - 3.6 + ca, hy - .6 + sa, 1.4, 0, 6.283); ctx.arc(hx + 3.6 + ca, hy - .6 + sa, 1.4, 0, 6.283); ctx.fill();
   ctx.fillStyle = '#17141c'; ctx.fillRect(hx - 4, hy + 4.5, 8, 2.4); ctx.fillStyle = bone; for (let i = -1; i <= 1; i++) ctx.fillRect(hx + i * 2.6 - .5, hy + 4.5, 1, 2.4); // teeth
 }
-const ENEMY_DRAW = [drawSlime, drawSkeleton, drawBat, drawOrc, drawWarden, drawShopkeeper, drawArcher, drawCultist, drawBoar, drawImp, drawBlob, drawNecro, drawKing, drawBull, drawLich, drawHag, drawSmith, drawColossus];
-const ENEMY_TOP = [1.1, 1.4, 1.9, 1.25, 1.75, 1.6, 1.4, 1.5, 1.0, 1.7, 1.1, 2.0, 1.15, 1.9, 2.4, 2.1, 1.9, 2.3]; // sprite height above centre, in radii (for bars/labels)
+// ---- biome natives (types 18-24) ----
+function drawMimic(e, r, now, f) { // the Grave Mimic: an ordinary treasure chest, until it opens its jaws
+  const k = r / 11, w = e.wf || 0; ctx.scale(k, k); ctx.lineCap = ctx.lineJoin = 'round';
+  if (Math.cos(e.a) < 0 && e.aw) ctx.scale(-1, 1);
+  const wood = mixc('#7a4a22', f), wood2 = mixc('#5a3414', f), iron = mixc('#8a8f9e', f);
+  const box = () => { ctx.fillStyle = wood2; ctx.fillRect(-11, -1, 22, 11); ctx.fillStyle = wood; ctx.fillRect(-11, -1, 22, 4); ctx.fillStyle = iron; ctx.fillRect(-7, -1, 3, 11); ctx.fillRect(4, -1, 3, 11); ctx.strokeStyle = '#1a0e06'; ctx.lineWidth = 1.3; ctx.strokeRect(-11, -1, 22, 11); };
+  if (!e.aw) { // dormant: a chest, no more. (The lid lifts by a hair now and then: a clue for the sharp-eyed.)
+    const lift = Math.max(0, Math.sin(now / 1100 + e.x)) ** 12 * 1.4;
+    box(); ctx.fillStyle = wood; ctx.beginPath(); ctx.moveTo(-11, -1 - lift); ctx.lineTo(-11, -4 - lift); ctx.quadraticCurveTo(0, -12 - lift, 11, -4 - lift); ctx.lineTo(11, -1 - lift); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#1a0e06'; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.fillStyle = iron; ctx.fillRect(-7, -9 - lift, 3, 8); ctx.fillRect(4, -9 - lift, 3, 8);
+    ctx.fillStyle = '#e0b84a'; ctx.beginPath(); ctx.roundRect(-2.6, -3 - lift, 5.2, 6, 1.2); ctx.fill(); ctx.strokeStyle = '#6a4f10'; ctx.lineWidth = 1; ctx.stroke(); ctx.fillStyle = '#2a1e06'; ctx.fillRect(-.6, -.5 - lift, 1.2, 2.2);
+    return;
+  }
+  const chomp = Math.sin(now / 90) * .08, open = .75 + w * .55 + chomp;
+  ctx.fillStyle = mixc('#4a2a10', f); ctx.fillRect(-9, 9, 5, 4); ctx.fillRect(4, 9, 5, 4); // stubby legs
+  box();
+  ctx.fillStyle = '#7a1e24'; ctx.fillRect(-9, -2, 18, 4); // the mouth
+  ctx.fillStyle = '#e04a62'; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.quadraticCurveTo(2, -5 - w * 3, 12 + w * 3, 2 + Math.sin(now / 120) * 2); ctx.quadraticCurveTo(2, 3, -6, 2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f2eedc'; for (let i = 0; i < 5; i++) { const x = -9 + i * 4.5; ctx.beginPath(); ctx.moveTo(x, -1.5); ctx.lineTo(x + 2, 2.6); ctx.lineTo(x + 4, -1.5); ctx.fill(); }
+  ctx.save(); ctx.translate(-11, -1); ctx.rotate(-open); // the lid, hinged at the back
+  ctx.fillStyle = wood; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -3); ctx.quadraticCurveTo(11, -11, 22, -3); ctx.lineTo(22, 0); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#1a0e06'; ctx.lineWidth = 1.3; ctx.stroke();
+  ctx.fillStyle = iron; ctx.fillRect(4, -8.5, 3, 8.5); ctx.fillRect(15, -8.5, 3, 8.5);
+  ctx.fillStyle = '#f2eedc'; for (let i = 0; i < 5; i++) { const x = 1 + i * 4.5; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 2, 3.4); ctx.lineTo(x + 4, 0); ctx.fill(); }
+  ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.ellipse(8, -4.5, 1.8, 2.4, .3, 0, 6.283); ctx.ellipse(15, -4.5, 1.8, 2.4, -.3, 0, 6.283); ctx.fill();
+  ctx.restore();
+}
+function drawLily(e, r, now, f) { // the Bog Lily: a rooted flower that swells and spits spores
+  const k = r / 11, w = e.wf || 0, sway = Math.sin(now / 520 + e.x * .1) * .07; ctx.scale(k, k); ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.fillStyle = mixc('#3e7a38', f); for (const sd of [-1, 1]) { ctx.save(); ctx.translate(sd * 4, 9); ctx.rotate(sd * (.9 + sway)); ctx.beginPath(); ctx.ellipse(0, -6, 3.6, 9, 0, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#25502a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -14); ctx.stroke(); ctx.restore(); } // leaves
+  ctx.strokeStyle = mixc('#4a8a40', f); ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(0, 12); ctx.quadraticCurveTo(sway * 40, 4, sway * 30, -2); ctx.stroke();
+  ctx.save(); ctx.translate(sway * 30, -3); ctx.rotate(sway);
+  if (!e.aw) { // a closed bud
+    ctx.fillStyle = mixc('#7a5a9a', f); ctx.beginPath(); ctx.ellipse(0, -5, 5.2, 8, 0, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#2f2046'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(0, 3); ctx.stroke();
+  } else {
+    const open = 1 + w * .5 + Math.sin(now / 300) * .05;
+    for (let i = 0; i < 6; i++) { ctx.save(); ctx.rotate(i * 1.0472 + .2); ctx.fillStyle = mixc(i % 2 ? '#8a5aa8' : '#a468c0', f); ctx.beginPath(); ctx.ellipse(0, -10 * open, 4.4, 8.5 * open, 0, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#2f1f46'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore(); }
+    const pr = 4.2 + w * 4.2, gl = ctx.createRadialGradient(0, 0, 1, 0, 0, pr + 6); gl.addColorStop(0, `rgba(190,255,120,${.7 + w * .3})`); gl.addColorStop(1, 'rgba(120,220,80,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, pr + 6, 0, 6.283); ctx.fill();
+    ctx.fillStyle = mixc('#a8e060', f); ctx.beginPath(); ctx.arc(0, 0, pr, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#3a5a20'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = '#5a8a30'; ctx.beginPath(); ctx.arc(-1.3, -1, .9, 0, 6.283); ctx.arc(1.5, .8, .8, 0, 6.283); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawToad(e, r, now, f) { // the Bog Toad: crouches, then leaps; it is drawn up in the air (its shadow stays on the ground) while it jumps
+  const k = r / 11, w = e.wf || 0, air = e.sx === 4, s = e.spf || 0, lift = air ? Math.sin(Math.PI * s) * 24 : 0;
+  ctx.scale(k, k); ctx.lineCap = ctx.lineJoin = 'round'; if (Math.cos(e.a) < 0) ctx.scale(-1, 1);
+  const sq = air ? 1.12 : 1 - w * .26, wd = air ? .92 : 1 + w * .16, breath = Math.sin(now / 420 + e.x) * .5;
+  ctx.translate(0, 2 - lift); ctx.scale(wd, sq);
+  const body = mixc('#5a7a3a', f), dark = mixc('#3e5a2a', f);
+  ctx.fillStyle = dark; ctx.beginPath(); ctx.ellipse(-8, 5, 6, 4.2 + (air ? 2 : 0), air ? .6 : -.3, 0, 6.283); ctx.fill(); // hind leg
+  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, 0, 11, 8 + breath * .3, 0, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#1e3014'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = mixc('#c4cf8a', f); ctx.beginPath(); ctx.ellipse(3, 3.5, 7, 3.6 + breath * .4, 0, 0, 6.283); ctx.fill(); // belly / throat
+  ctx.fillStyle = dark; for (const [x, y, rr] of [[-4, -3, 1.6], [-1, -5, 1.2], [-7, 0, 1.3], [1, -2, 1]]) { ctx.beginPath(); ctx.arc(x, y, rr, 0, 6.283); ctx.fill(); } // warts
+  ctx.fillStyle = body; ctx.beginPath(); ctx.arc(7, -5, 3.8, 0, 6.283); ctx.arc(3, -6, 3.4, 0, 6.283); ctx.fill(); ctx.stroke(); // eyes bulge on top
+  ctx.fillStyle = e.aw ? '#f2e050' : '#a8b070'; ctx.beginPath(); ctx.arc(7.4, -5.2, 2.2, 0, 6.283); ctx.arc(3.2, -6.2, 2, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#14100a'; ctx.fillRect(6.6, -6.6, 1.6, 3.2); ctx.fillRect(2.6, -7.6, 1.5, 3);
+  ctx.strokeStyle = '#1e3014'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(4, 1.6); ctx.quadraticCurveTo(10, 3.6, 12, 0.6); ctx.stroke(); // the wide mouth
+  ctx.fillStyle = dark; ctx.beginPath(); ctx.ellipse(6, 7.5, 3.4, 2, 0, 0, 6.283); ctx.fill(); // front foot
+}
+function drawSentinel(e, r, now, f) { // the Iron Sentinel: a steel knight; the arc of plate on the side it faces is what turns blows aside
+  const k = r / 12, w = e.wf || 0, a = e.a; ctx.scale(k, k); ctx.lineCap = ctx.lineJoin = 'round';
+  const steel = mixc('#9aa2b4', f), steel2 = mixc('#6a7288', f), dark = '#12141c';
+  const shield = () => { // an arc of heavy plate across the front, about 63 degrees either side of where it faces (the shielded arc, as the server counts it)
+    ctx.save(); ctx.rotate(a);
+    ctx.strokeStyle = dark; ctx.lineWidth = 8.4; ctx.beginPath(); ctx.arc(0, 0, 13.5, -1.1, 1.1); ctx.stroke();
+    const gr = ctx.createLinearGradient(8, -12, 20, 12); gr.addColorStop(0, mixc('#b8c0d4', f)); gr.addColorStop(.5, steel); gr.addColorStop(1, steel2);
+    ctx.strokeStyle = gr; ctx.lineWidth = 6; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, 0, 15.6, -1.0, 1.0); ctx.stroke();
+    ctx.fillStyle = '#d8dcea'; for (const q of [-.8, -.4, 0, .4, .8]) { ctx.beginPath(); ctx.arc(Math.cos(q) * 13.5, Math.sin(q) * 13.5, 1.1, 0, 6.283); ctx.fill(); }
+    ctx.fillStyle = '#e0b84a'; ctx.beginPath(); ctx.arc(13.5, 0, 2.6, 0, 6.283); ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.stroke(); // a brass boss
+    ctx.restore();
+  };
+  const mace = () => { ctx.save(); ctx.rotate(a + 1.9 - w * 1.9); ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(19, 0); ctx.stroke(); ctx.fillStyle = steel2; ctx.beginPath(); ctx.arc(21, 0, 4.6, 0, 6.283); ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 1.3; ctx.stroke(); ctx.fillStyle = '#d8dcea'; for (let i = 0; i < 6; i++) { const q = i * 1.047; ctx.beginPath(); ctx.arc(21 + Math.cos(q) * 4.8, Math.sin(q) * 4.8, 1, 0, 6.283); ctx.fill(); } ctx.restore(); };
+  const back = Math.sin(a) < 0;
+  if (back) { mace(); shield(); }
+  ctx.fillStyle = steel2; ctx.fillRect(-7, 9, 5, 7); ctx.fillRect(2, 9, 5, 7); // greaves
+  ctx.fillStyle = steel2; ctx.beginPath(); ctx.ellipse(0, 0, 10.5, 9.5, 0, 0, 6.283); ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = steel; ctx.beginPath(); ctx.ellipse(0, -2, 8.5, 6, 0, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-8, 1); ctx.lineTo(8, 1); ctx.moveTo(0, -7); ctx.lineTo(0, 8); ctx.stroke();
+  for (const sd of [-1, 1]) { ctx.fillStyle = steel; ctx.beginPath(); ctx.arc(sd * 11.5, -3, 4.8, 0, 6.283); ctx.fill(); ctx.stroke(); } // pauldrons
+  const hx = Math.cos(a) * 1.5, hy = -10 + Math.sin(a) * 1.2;
+  ctx.fillStyle = steel; ctx.beginPath(); ctx.arc(hx, hy, 6.4, 0, 6.283); ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 1.5; ctx.stroke(); // helm
+  ctx.fillStyle = e.aw ? '#ff9a2a' : '#3a2a14'; ctx.fillRect(hx - 4.4 + Math.cos(a) * 1.6, hy - 1.4, 8.8, 2.2); // visor slit
+  ctx.fillStyle = mixc('#a8282e', f); ctx.beginPath(); ctx.moveTo(hx - 1.5, hy - 6); ctx.quadraticCurveTo(hx - 6 - Math.cos(a) * 3, hy - 14, hx - 8 - Math.cos(a) * 4, hy - 8); ctx.quadraticCurveTo(hx - 3, hy - 9, hx + 1.5, hy - 6); ctx.fill(); // plume
+  if (!back) { mace(); shield(); }
+}
+function drawCrawler(e, r, now, f) { // the Cinder Crawler: a soot-black beetle with a furnace glowing between its plates
+  const k = r / 10, t = now / 90 + e.x * .1, pulse = .6 + .4 * Math.sin(now / 200 + e.y * .1), w = e.wf || 0;
+  ctx.scale(k, k); ctx.rotate(e.a); ctx.lineCap = ctx.lineJoin = 'round';
+  const gl = ctx.createRadialGradient(0, 0, 3, 0, 0, 20); gl.addColorStop(0, `rgba(255,120,30,${.3 * pulse})`); gl.addColorStop(1, 'rgba(255,90,20,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 20, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#1a1214'; ctx.lineWidth = 2; for (let i = 0; i < 3; i++) for (const sd of [-1, 1]) { const ph = Math.sin(t + i * 2.1 + (sd > 0 ? 0 : Math.PI)); ctx.beginPath(); ctx.moveTo(-3 + i * 5, sd * 5); ctx.lineTo(-5 + i * 5 + ph * 2.5, sd * (10 + Math.abs(ph))); ctx.lineTo(-3 + i * 5 + ph * 4, sd * 12.5); ctx.stroke(); }
+  for (const [x, rx, ry] of [[-8, 6.4, 6], [0, 7.4, 7.4], [8, 5.6, 5.6]]) { ctx.fillStyle = mixc('#34292c', f); ctx.beginPath(); ctx.ellipse(x, 0, rx, ry, 0, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#120c0e'; ctx.lineWidth = 1.6; ctx.stroke(); ctx.strokeStyle = `rgba(255,${110 + 60 * pulse | 0},30,.85)`; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(x - rx * .5, -ry * .55); ctx.lineTo(x, ry * .15); ctx.lineTo(x + rx * .45, -ry * .4); ctx.stroke(); }
+  ctx.fillStyle = e.aw ? `rgba(255,${150 + 80 * w | 0},50,1)` : '#4a3a20'; ctx.beginPath(); ctx.arc(11, -2.6, 1.5, 0, 6.283); ctx.arc(11, 2.6, 1.5, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#8a7a72'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(12, -3); ctx.lineTo(17 + w * 3, -5.5 - w * 2); ctx.moveTo(12, 3); ctx.lineTo(17 + w * 3, 5.5 + w * 2); ctx.stroke(); // mandibles
+  ctx.fillStyle = '#ffb347'; ctx.globalAlpha = .8; for (let i = 0; i < 3; i++) { const q = ((now / 700) + i * .33) % 1; ctx.beginPath(); ctx.arc(-14 - q * 8, (i - 1) * 3, 1.6 * (1 - q) + .4, 0, 6.283); ctx.fill(); } ctx.globalAlpha = 1; // a trail of sparks
+}
+function drawRevenant(e, r, now, f) { // the Revenant: a shrouded skeleton; when it falls it becomes a heap of bones that twitches faster until it gets up
+  const k = r / 9, s = e.spf || 0, w = e.wf || 0; ctx.scale(k, k); ctx.lineCap = ctx.lineJoin = 'round';
+  const bone = mixc('#d8d2bd', f), shade = mixc('#9a937c', f);
+  if (e.sx === 3) { // collapsed
+    const tw = Math.sin(now / (160 - s * 110)) * s * 1.6;
+    ctx.save(); ctx.globalAlpha = .35 + .35 * s; const gl = ctx.createRadialGradient(0, 3, 2, 0, 3, 16 + s * 6); gl.addColorStop(0, 'rgba(150,230,255,.8)'); gl.addColorStop(1, 'rgba(150,230,255,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 3, 16 + s * 6, 0, 6.283); ctx.fill(); ctx.restore();
+    ctx.fillStyle = mixc('#4a3a64', f); ctx.beginPath(); ctx.ellipse(0, 6, 11, 4, 0, 0, 6.283); ctx.fill(); // the shroud, crumpled
+    ctx.strokeStyle = bone; ctx.lineWidth = 2.6; for (const [x, y, a, l] of [[-5, 4, .4, 7], [4, 7, -.5, 7], [-2, 8, 1.4, 6], [6, 3, 2.2, 5]]) { ctx.beginPath(); ctx.moveTo(x - Math.cos(a + tw * .1) * l, y - Math.sin(a + tw * .1) * l); ctx.lineTo(x + Math.cos(a + tw * .1) * l, y + Math.sin(a + tw * .1) * l); ctx.stroke(); }
+    ctx.fillStyle = bone; ctx.beginPath(); ctx.arc(1 + tw * .3, 1 - Math.abs(tw) * .5, 4.6, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#1a1612'; ctx.lineWidth = 1; ctx.stroke(); // the skull on top
+    ctx.fillStyle = s > .6 ? '#8ff2ff' : '#1a1612'; ctx.beginPath(); ctx.arc(-.6 + tw * .3, .6, 1.1, 0, 6.283); ctx.arc(2.8 + tw * .3, .6, 1.1, 0, 6.283); ctx.fill();
+    return;
+  }
+  const t = Math.sin(now / 140 + e.x * .1);
+  ctx.strokeStyle = bone; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-3, 6); ctx.lineTo(-3.6 + t * 1.2, 14); ctx.moveTo(3, 6); ctx.lineTo(3.6 - t * 1.2, 14); ctx.stroke(); // legs
+  ctx.fillStyle = mixc('#4a3a64', f); ctx.beginPath(); ctx.moveTo(-8, -5); ctx.lineTo(8, -5); ctx.lineTo(10, 12); for (let i = 0; i < 5; i++) ctx.lineTo(10 - (i + .5) * 4, 12 + (i % 2 ? 1 : 4.5)); ctx.lineTo(-10, 12); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#1c1430'; ctx.lineWidth = 1.2; ctx.stroke(); // tattered shroud
+  ctx.strokeStyle = shade; ctx.lineWidth = 1.2; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-4.6, -3 + i * 3); ctx.quadraticCurveTo(0, -1.6 + i * 3, 4.6, -3 + i * 3); ctx.stroke(); } // ribs through the rags
+  const blade = () => { ctx.save(); ctx.translate(Math.cos(e.a) * 7, Math.sin(e.a) * 3); ctx.rotate(e.a - w * 1.5 + .2); ctx.strokeStyle = '#7a4a2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(4, 0); ctx.stroke(); ctx.fillStyle = '#9a9ca8'; ctx.beginPath(); ctx.moveTo(4, -1.5); ctx.lineTo(15, -.5); ctx.lineTo(16, .6); ctx.lineTo(4, 1.5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#3a3c48'; ctx.lineWidth = .9; ctx.stroke(); ctx.restore(); };
+  if (Math.sin(e.a) < 0) blade();
+  const hx = Math.cos(e.a) * 1.2, hy = -10 + Math.sin(e.a);
+  ctx.fillStyle = bone; ctx.beginPath(); ctx.arc(hx, hy, 5.4, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#1a1612'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.fillRect(hx - 3, hy + 3, 6, 3);
+  ctx.fillStyle = e.aw ? '#8ff2ff' : '#1a1612'; ctx.shadowColor = '#8ff2ff'; ctx.shadowBlur = e.aw ? 5 : 0; ctx.beginPath(); ctx.arc(hx - 2, hy - .4, 1.3, 0, 6.283); ctx.arc(hx + 2, hy - .4, 1.3, 0, 6.283); ctx.fill(); ctx.shadowBlur = 0;
+  if (Math.sin(e.a) >= 0) blade();
+}
+function drawWraith(e, r, now, f) { // the Wraith: a pale hooded spirit; it fades while it is inside a wall (you cannot shoot it there)
+  const k = r / 9, w = e.wf || 0, inWall = isWall(Math.floor(e.x / TILE), Math.floor(e.y / TILE)), t = now / 260 + e.x * .05;
+  ctx.scale(k, k); ctx.lineCap = ctx.lineJoin = 'round'; ctx.globalAlpha *= inWall ? .38 + .08 * Math.sin(now / 90) : .8;
+  const gl = ctx.createRadialGradient(0, 0, 2, 0, 0, 22); gl.addColorStop(0, 'rgba(160,200,255,.35)'); gl.addColorStop(1, 'rgba(160,200,255,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 22, 0, 6.283); ctx.fill();
+  const body = mixc('#b8c8e8', f); ctx.fillStyle = body; ctx.beginPath(); ctx.moveTo(-8, -4); ctx.quadraticCurveTo(-9, -15, 0, -15); ctx.quadraticCurveTo(9, -15, 8, -4);
+  ctx.lineTo(9, 8); for (let i = 0; i < 5; i++) ctx.lineTo(9 - (i + .5) * 3.6, 10 + Math.sin(t + i * 1.3) * 3 + (i % 2 ? 3 : 0)); ctx.lineTo(-9, 8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(40,60,110,.7)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = 'rgba(30,40,80,.75)'; ctx.beginPath(); ctx.ellipse(0, -9, 5.4, 6, 0, 0, 6.283); ctx.fill(); // the hood's hollow
+  ctx.fillStyle = e.aw ? '#e8ffff' : '#6a7aa0'; ctx.shadowColor = '#bfe8ff'; ctx.shadowBlur = e.aw ? 6 : 0; ctx.beginPath(); ctx.ellipse(-2.2, -9.4, 1.3, 2, 0, 0, 6.283); ctx.ellipse(2.2, -9.4, 1.3, 2, 0, 0, 6.283); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.strokeStyle = body; ctx.lineWidth = 2.4; const reach = 6 + w * 6; // arms reaching toward its prey, claws spread
+  for (const sd of [-1, 1]) { const bx = Math.cos(e.a) * reach + sd * 3, by = Math.sin(e.a) * reach * .7 - 2 + sd * 1.5; ctx.beginPath(); ctx.moveTo(sd * 6, -3); ctx.quadraticCurveTo(sd * 8 + Math.cos(e.a) * 4, 0, bx, by); ctx.stroke(); ctx.lineWidth = 1.2; for (const q of [-.5, 0, .5]) { ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(e.a + q) * 4, by + Math.sin(e.a + q) * 4); ctx.stroke(); } ctx.lineWidth = 2.4; }
+}
+const ENEMY_DRAW = [drawSlime, drawSkeleton, drawBat, drawOrc, drawWarden, drawShopkeeper, drawArcher, drawCultist, drawBoar, drawImp, drawBlob, drawNecro, drawKing, drawBull, drawLich, drawHag, drawSmith, drawColossus, drawMimic, drawLily, drawToad, drawSentinel, drawCrawler, drawRevenant, drawWraith];
+const ENEMY_TOP = [1.1, 1.4, 1.9, 1.25, 1.75, 1.6, 1.4, 1.5, 1.0, 1.7, 1.1, 2.0, 1.15, 1.9, 2.4, 2.1, 1.9, 2.3, 1.5, 1.9, 1.5, 1.9, 1.2, 1.9, 1.9]; // sprite height above centre, in radii (for bars/labels)
 

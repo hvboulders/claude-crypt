@@ -61,6 +61,39 @@ export function pickHints(spawnRoom, shopRoom) {
 }
 
 
+// What goes inside the ordinary rooms of the other biomes. Always on the inside, off the centre lines and the outer ring, so nothing ever blocks a doorway;
+// anything that would cut a room off is undone. mire: cave stalagmites (they block sight). forge: pillars in tidy patterns. ossuary: rows of stone coffins.
+export function shapeRooms(lid, spawnRoom, bossRoom, shopRoom) {
+  if (lid === 'crypt') return;
+  const { W, grid, rooms } = game;
+  for (const R of rooms) {
+    if (R === spawnRoom || R === bossRoom || R === shopRoom || puzRoom(R)) continue;
+    const placed = [];
+    const put = (x, y, v) => {
+      if (x < R.x + 1 || x > R.x + R.w - 2 || y < R.y + 1 || y > R.y + R.h - 2) return;
+      if (x === R.cx || x === R.cx + 1 || y === R.cy || y === R.cy + 1 || grid[y * W + x] !== 0) return;
+      grid[y * W + x] = v; placed.push(y * W + x);
+    };
+    if (lid === 'mire') {
+      for (let c = 2 + rnd(4); c > 0; c--) {
+        let x = R.x + 1 + rnd(R.w - 2), y = R.y + 1 + rnd(R.h - 2);
+        for (let n = 1 + rnd(3); n > 0; n--) { put(x, y, 1); const d = N4[rnd(4)]; x += d[0]; y += d[1]; }
+      }
+    } else if (lid === 'forge') {
+      const pat = rnd(3), A = pat === 2 ? [3, 5] : [3], B = pat === 0 ? [2] : [2, 4];
+      for (const a of A) for (const b of B) {
+        const xs = [R.cx - a, R.cx + 1 + a], ys = [R.cy - b, R.cy + 1 + b];
+        if (xs[0] < R.x + 1 || xs[1] > R.x + R.w - 2 || ys[0] < R.y + 1 || ys[1] > R.y + R.h - 2) continue; // all four of a set, or none (odd-sized halls are not quite centred)
+        for (const x of xs) for (const y of ys) put(x, y, 2);
+      }
+    } else if (lid === 'ossuary') {
+      for (const y of [R.cy - 2, R.cy + 3]) for (let x = R.x + 2; x <= R.x + R.w - 3; x++) if ((x - R.x) % 3 !== 0) put(x, y, 2);
+    }
+    if (!placed.length) continue;
+    const dist = bfsDist(rooms[0].cx, rooms[0].cy);
+    if (rooms.some((r) => dist[r.cy * W + r.cx] < 0)) for (const i of placed) grid[i] = 0; // this room's furnishings would have sealed something off
+  }
+}
 export function placeRocks(spawnRoom, bossRoom, shopRoom) {
   const { W, grid, rooms } = game;
   for (const R of rooms) {

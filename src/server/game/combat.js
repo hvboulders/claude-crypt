@@ -1,13 +1,13 @@
 import { CLASSES, FF_MULT, FRIENDLY_FIRE, PLAYER_R, TILE } from '../config.js';
 import { angDiff, circleHitsWall, ev, game, maxHp, pdm, players, xpNext } from '../core/state.js';
 import { r1, r2, rr } from '../core/util.js';
-import { ETYPES, SHOPKEEPER, isFloorBoss, resists } from '../data/enemies.js';
+import { ETYPES, SHIELD_ARC, SHIELD_LEAK, SHOPKEEPER, isFloorBoss, resists } from '../data/enemies.js';
 import { M } from '../data/modifiers.js';
 import { hasRelic } from '../data/relics.js';
 import { MARK_BONUS, SKIN_PER } from '../data/teamwork.js';
 import { fireArrow } from './abilities.js';
 import { sendChecks, takeSneak } from './checks.js';
-import { makeEnemy } from './enemies.js';
+import { makeEnemy, say } from './enemies.js';
 import { dropLockedRelic, dropRelic } from './relics.js';
 import { shrineMsg } from './shrine.js';
 import { sendRoster } from '../net/broadcast.js';
@@ -54,6 +54,10 @@ export function damagePlayer(p, amount, srcX, srcY, isFF, noKb) {
 export function hurtEnemy(e, amt, p, kb, ang, crit) {
   if (!e.alive) return;
   if (e.mark) amt *= MARK_BONUS; // a focus mark: the whole party hits it harder
+  if (ETYPES[e.type].shield && kb > 0 && !(e.stun > 0) && !(e.frozen > 0) && Math.abs(angDiff(ang, e.a + Math.PI)) < SHIELD_ARC) { // a blow into the shield
+    amt *= SHIELD_LEAK;
+    if (!(e.blkT > 0)) { e.blkT = 0.25; ev({ k: 'ring', x: r1(e.x + Math.cos(e.a) * 14), y: r1(e.y + Math.sin(e.a) * 14), r: 12, c: '#cfd6e6' }); }
+  }
   amt = Math.max(1, Math.round(amt));
   e.hp -= amt;
   const k = resists(e) ? kb * 0.25 : kb;
@@ -66,8 +70,13 @@ export function hurtEnemy(e, amt, p, kb, ang, crit) {
 }
 
 export function killEnemy(e, p) {
-  e.alive = false;
   const T = ETYPES[e.type];
+  if (T.rise && !e.rose && !e.summoned) { // a Revenant falls apart rather than dying: hit the bones and it is finished, leave them and it gets up
+    e.rose = true; e.down = T.rise; e.hp = 1; e.wind = 0; e.charge = null; e.stun = 0; e.burn = null; e.mark = null; e.cd = 0.6;
+    ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 22, c: '#e8e4d0' });
+    return;
+  }
+  e.alive = false;
   if (T.summon || T.brain) for (const o of game.enemies) if (o.alive && o.owner === e.id) { o.alive = false; ev({ k: 'ring', x: r1(o.x), y: r1(o.y), r: 22, c: '#b070ff' }); } // its skeletons crumble with it
   if (e.summoned) { ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 14, c: '#b070ff' }); return; } // raised minions give no kills, gold, xp or drops
   p.kills++; game.kills++;
@@ -122,8 +131,9 @@ export function killEnemy(e, p) {
 export function wake(e) {
   if (e.awake) return;
   e.awake = true;
+  if (ETYPES[e.type].mimic) say(e, 'Mimic!', '#ffd34d');
   for (const o of game.enemies) {
-    if (o.alive && !o.awake && Math.hypot(o.x - e.x, o.y - e.y) < TILE * 5) o.awake = true;
+    if (o.alive && !o.awake && Math.hypot(o.x - e.x, o.y - e.y) < TILE * 5) { o.awake = true; if (ETYPES[o.type].mimic) say(o, 'Mimic!', '#ffd34d'); }
   }
 }
 
