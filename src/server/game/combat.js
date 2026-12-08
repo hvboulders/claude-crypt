@@ -1,12 +1,13 @@
-import { CLASSES, FF_MULT, FRIENDLY_FIRE, PLAYER_R, TILE } from '../config.js';
-import { angDiff, circleHitsWall, ev, game, maxHp, pdm, players, xpNext } from '../core/state.js';
+import { CLASSES, CLS_ARTIFICER, CLS_BARD, DISCORD_VULN, FF_MULT, FRIENDLY_FIRE, NOTE_LIFE, NOTE_PIERCE, NOTE_SPD, PLAYER_R, PYLON_WARD, SCRAP_RATE, SONG_GUARD, TILE } from '../config.js';
+import { angDiff, circleHitsWall, ev, game, hasteMul, maxHp, pdm, players, xpNext } from '../core/state.js';
 import { r1, r2, rr } from '../core/util.js';
 import { ETYPES, SHIELD_ARC, SHIELD_LEAK, SHOPKEEPER, isFloorBoss, resists } from '../data/enemies.js';
 import { M } from '../data/modifiers.js';
 import { hasRelic } from '../data/relics.js';
 import { MARK_BONUS, SKIN_PER } from '../data/teamwork.js';
-import { fireArrow } from './abilities.js';
+import { fireArrow, shot } from './abilities.js';
 import { sendChecks, takeSneak } from './checks.js';
+import { dropScrap, partyHasArtificer, tinker } from './gadgets.js';
 import { makeEnemy, say } from './enemies.js';
 import { dropLockedRelic, dropRelic } from './relics.js';
 import { shrineMsg } from './shrine.js';
@@ -22,6 +23,8 @@ export function damagePlayer(p, amount, srcX, srcY, isFF, noKb) {
     return;
   }
   if (hasRelic(p, 'wafer')) amount *= 0.75;
+  if (p.buff && p.buff.guard > 0) amount *= SONG_GUARD; // the Bard's Aegis Aria
+  if (p.ward > 0) amount *= PYLON_WARD; // standing in a Ward Pylon
   if (p.sh.skin) amount *= Math.pow(SKIN_PER, p.sh.skin);
   amount = Math.max(1, Math.round(amount));
   p.stat.taken += Math.min(amount, Math.max(0, p.hp)); // what actually came off their health
@@ -54,6 +57,7 @@ export function damagePlayer(p, amount, srcX, srcY, isFF, noKb) {
 export function hurtEnemy(e, amt, p, kb, ang, crit) {
   if (!e.alive) return;
   if (e.mark) amt *= MARK_BONUS; // a focus mark: the whole party hits it harder
+  if (e.vuln > 0) amt *= DISCORD_VULN; // the Bard's Discord
   if (ETYPES[e.type].shield && kb > 0 && !(e.stun > 0) && !(e.frozen > 0) && Math.abs(angDiff(ang, e.a + Math.PI)) < SHIELD_ARC) { // a blow into the shield
     amt *= SHIELD_LEAK;
     if (!(e.blkT > 0)) { e.blkT = 0.25; ev({ k: 'ring', x: r1(e.x + Math.cos(e.a) * 14), y: r1(e.y + Math.sin(e.a) * 14), r: 12, c: '#cfd6e6' }); }
@@ -85,6 +89,7 @@ export function killEnemy(e, p) {
     ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: add, t: 2 });
   }
   game.loot.push({ kind: 0, x: e.x, y: e.y, v: Math.round(rr(T.gold[0], T.gold[1]) * game.depth * M().gold) });
+  if (partyHasArtificer()) { if (isFloorBoss(e)) dropScrap(e.x, e.y, 3); else if (Math.random() < SCRAP_RATE * M().pick) dropScrap(e.x, e.y, 1); } // scrap, but only when someone can use it
   if (e.type === 3 && Math.random() < 0.05 && dropRelic(e.x, e.y - 12)) ev({ k: 'msg', text: 'The orc was carrying a relic!' });
   const sc = hasRelic(p, 'scav');
   if (Math.random() < (isFloorBoss(e) ? 1 : (sc ? 0.32 : 0.15) * M().pick)) game.loot.push({ kind: 1, x: e.x + 8, y: e.y + 4, v: 35 });
@@ -164,8 +169,10 @@ export function meleeHit(p, range, arc, dmg, kb, full, crit, bonus) { // bonus(e
 
 export function basicAttack(p) {
   const c = CLASSES[p.cls];
-  p.cd = c.cd * Math.pow(0.92, p.up.atk) * (hasRelic(p, 'hanger') ? 0.85 : 1);
+  p.cd = c.cd * Math.pow(0.92, p.up.atk) * (hasRelic(p, 'hanger') ? 0.85 : 1) * hasteMul(p);
   const sm = takeSneak(p);
+  if (p.cls === CLS_BARD) { shot(p, p.a, { dmg: c.dmg * pdm(p) * sm, life: NOTE_LIFE, spd: NOTE_SPD, kind: 6, pierce: NOTE_PIERCE }); return; } // a note: short-ranged, passes through one enemy
+  if (p.cls === CLS_ARTIFICER) tinker(p); // the wrench also repairs your gadgets
   if (c.ranged) { fireArrow(p, p.a, c.dmg * pdm(p) * sm, !!c.bolt); return; }
   const crit = p.cls === 1 && Math.random() < 0.2;
   meleeHit(p, c.range, c.arc, c.dmg * pdm(p) * (crit ? 2 : 1) * sm, c.kb, false, crit);

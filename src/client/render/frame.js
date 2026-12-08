@@ -35,6 +35,7 @@ function frame(now) {
   const nearT = torches.filter((t) => Math.abs(t.tx - cx0) < hx + 6 && Math.abs(t.ty - cy0) < hy + 6);
   for (const t of nearT) { const ti = t.ty * W + t.tx; if (seen[ti]) drawTorch(t, now, 1); }
 
+  drawPortals(now);
   // stairs
   if (stairs && stairsSeen) {
     const sx = stairs.x, sy = stairs.y, op = stairs.open;
@@ -136,7 +137,8 @@ function frame(now) {
     } else if (kind === 4) { // stocked potion: a stoppered pink bottle
       ctx.fillStyle = '#c96a8e'; ctx.strokeStyle = '#4a1b2e'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y + bob + 1.5, 5, 0, 6.283); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#e8d6a8'; ctx.fillRect(x - 1.8, y + bob - 7.5, 3.6, 4); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x - 3, y + bob - .5, 1.6, 2.6);
-    } else { // relic: a stone pedestal with the relic's glyph floating above it in its own colour
+    } else if (kind === 5) drawScrap(x, y, rv | 0, now); // scrap (Artificer parts)
+    else { // relic: a stone pedestal with the relic's glyph floating above it in its own colour
       const RD = RELIC_DEF[RELIC_ORDER[rv]], col = RD ? RD.c : '#5be3b0'; // no relic: a free shop upgrade orb
       ctx.fillStyle = '#3a3d52'; ctx.fillRect(x - 8, y + 1, 16, 5); ctx.fillStyle = '#555972'; ctx.fillRect(x - 6, y - 3, 12, 5);
       ctx.save(); ctx.translate(x, y - 12 + Math.sin(now / 300 + x) * 2);
@@ -161,7 +163,17 @@ function frame(now) {
   const aAge = Math.min(0.08, (now - arrowsT) / 1000);
   ctx.lineCap = 'round';
   for (const [x0, y0, a, bolt] of arrows) {
-    const asp = bolt === 2 ? 300 : bolt === 3 ? 540 : bolt === 4 ? 360 : bolt === 5 ? 520 : 440, x = x0 + Math.cos(a) * asp * aAge, y = y0 + Math.sin(a) * asp * aAge;
+    const asp = bolt === 6 ? 330 : bolt === 2 ? 300 : bolt === 3 ? 540 : bolt === 4 ? 360 : bolt === 5 ? 520 : 440, x = x0 + Math.cos(a) * asp * aAge, y = y0 + Math.sin(a) * asp * aAge;
+    if (bolt === 6) { // a Bard's note: a glowing pink quaver with a trail
+      ctx.strokeStyle = 'rgba(255,143,208,.35)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 12, y - Math.sin(a) * 12); ctx.lineTo(x, y); ctx.stroke();
+      ctx.fillStyle = '#ff8fd0'; ctx.font = '800 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText(Math.floor(now / 120 + x0) % 2 ? '♪' : '♫', x, y + 5);
+      continue;
+    }
+    if (bolt === 7) { // a Sentry's bolt: a short bright tracer
+      ctx.strokeStyle = 'rgba(255,211,77,.5)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 14, y - Math.sin(a) * 14); ctx.lineTo(x, y); ctx.stroke();
+      ctx.strokeStyle = '#fff6c8'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 8, y - Math.sin(a) * 8); ctx.lineTo(x, y); ctx.stroke();
+      continue;
+    }
     if (bolt === 3) { // thrown dagger: a spinning blade
       ctx.save(); ctx.translate(x, y); ctx.rotate(now / 45);
       ctx.fillStyle = '#e8e8f2'; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-2, -2.6); ctx.lineTo(-2, 2.6); ctx.closePath(); ctx.fill();
@@ -326,6 +338,8 @@ function frame(now) {
     }
   }
 
+  drawGadgets(now);
+
   // players
   const nameOf = new Map(roster.map((r) => [r[0], r[1]]));
   ctx.font = '600 10px system-ui';
@@ -347,12 +361,14 @@ function frame(now) {
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 8, 9, 4, 0, 0, 6.283); ctx.fill();
     const a = id === myId ? aimAngle() : p.a;
     ctx.lineCap = 'round';
-    if (p.cls === 3) { // bow: a wooden arc with a taut string
+    if (p.cls === CLS_BARD) drawLute(p, a, now, !!(p.bf & 16));
+    else if (p.cls === 3) { // bow: a wooden arc with a taut string
       const bx = p.x + Math.cos(a) * 11, by = p.y + Math.sin(a) * 11;
       ctx.strokeStyle = '#8b5a2b'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(bx, by, 11, a - 1.15, a + 1.15); ctx.stroke();
       ctx.strokeStyle = '#e8e8f0'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(bx + Math.cos(a - 1.15) * 11, by + Math.sin(a - 1.15) * 11); ctx.lineTo(bx + Math.cos(a + 1.15) * 11, by + Math.sin(a + 1.15) * 11); ctx.stroke();
-    } else {
+    } else if (p.cls === CLS_ARTIFICER) drawWrench(p, a, now);
+    else {
       ctx.strokeStyle = c.w[2]; ctx.lineWidth = c.w[1];
       ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * 8, p.y + Math.sin(a) * 8); ctx.lineTo(p.x + Math.cos(a) * (8 + c.w[0]), p.y + Math.sin(a) * (8 + c.w[0])); ctx.stroke();
     }
@@ -367,6 +383,7 @@ function frame(now) {
       ctx.fillStyle = oc; ctx.beginPath(); ctx.arc(tx, ty, 4.5 + Math.sin(now / 200), 0, 6.283); ctx.fill();
       ctx.save(); ctx.globalAlpha *= .28; ctx.beginPath(); ctx.arc(tx, ty, 9, 0, 6.283); ctx.fill(); ctx.restore();
     }
+    drawBuffAuras(p, now);
     ctx.fillStyle = c.col; ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, 6.283); ctx.fill();
     ctx.lineWidth = id === myId ? 2.5 : 1.5; ctx.strokeStyle = id === myId ? '#fff' : 'rgba(0,0,0,.6)'; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.fillText(nameOf.get(id) || '', p.x, p.y - 17);
@@ -375,6 +392,7 @@ function frame(now) {
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(p.x - 11, p.y + 12, 22, 3);
       ctx.fillStyle = hpCol(p.hp / p.mh); ctx.fillRect(p.x - 11, p.y + 12, 22 * p.hp / p.mh, 3);
     }
+    drawBardExtras(p, now);
     ctx.globalAlpha = 1;
   }
 
@@ -432,6 +450,7 @@ function frame(now) {
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.72)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, innerWidth, innerHeight);
   drawPinArrows(scale);
+  drawClassHud(me, now);
 
   drawMinimap(now);
   updateHud(me, dt);

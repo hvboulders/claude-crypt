@@ -159,6 +159,7 @@ function drawLights(now, nearT, x0, y0, x1, y1) {
   };
   for (const p of players.values()) if (p.state !== 2) glow(p.x, p.y, 78, '255,226,170', .17);
   if (shopPos && shopState !== 2) glow(shopPos[0], shopPos[1] - 4, 70, shopState ? '255,110,90' : '255,196,110', .26 + .03 * Math.sin(now / 200));
+  if (xroads) for (const [, , pal, , px, py] of xroads) { const c = PALS[pal].wl; glow(px, py, 96, `${Math.min(255, c[0] * 2.3 | 0)},${Math.min(255, c[1] * 2.3 | 0)},${Math.min(255, c[2] * 2.3 | 0)}`, .5 + .06 * Math.sin(now / 350)); }
   if (stairs && stairsSeen && stairs.open) glow(stairs.x, stairs.y, 56, '255,205,90', .38 + .08 * Math.sin(now / 300));
   for (const [sx, sy] of shrines) if (seen[Math.floor(sy / TILE) * W + Math.floor(sx / TILE)]) glow(sx, sy, 62, '120,220,255', .3 + .06 * Math.sin(now / 420 + sx));
   for (const z of puzDefs) { // puzzles glow while they are waiting for you, and brighter while someone is working them

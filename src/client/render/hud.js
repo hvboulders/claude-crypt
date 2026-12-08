@@ -6,18 +6,22 @@ const setCss = (id, prop, v) => { const e = _el(id), k = '_' + prop; if (e[k] !=
 let partySig = '';
 function updateHud(me, dt) {
   flash = Math.max(0, flash - dt * 2.5); setCss('flash', 'opacity', flash > .01 ? flash.toFixed(2) : '0');
-  setText('floor', `Floor ${depth}${biome ? ' · ' + biome[1] : ''}`); setText('lv', level); setCss('xpfill', 'width', Math.min(100, 100 * xp / xpn).toFixed(1) + '%');
+  setText('floor', xroads ? 'The Crossroads' : `Floor ${depth}${biome ? ' · ' + biome[1] : ''}`); setText('lv', level); setCss('xpfill', 'width', Math.min(100, 100 * xp / xpn).toFixed(1) + '%');
   if (me) {
     setCss('hpbar', 'width', (100 * me.hp / me.mh).toFixed(1) + '%'); setCss('hpbar', 'background', hpCol(me.hp / me.mh));
     setText('hptxt', `${me.hp} / ${me.mh}`);
-    const ready = 1 - me.abf;
+    const bardCd = me.cls === CLS_BARD && Array.isArray(me.ex) ? Math.min(me.ex[1], me.ex[2], me.ex[3], me.ex[4]) : 0; // the Bard's bar: how soon any song is ready
+    const ready = me.cls === CLS_BARD ? 1 - bardCd : 1 - me.abf;
     setCss('abbar', 'width', (100 * ready).toFixed(1) + '%'); setCss('abbar', 'background', ready >= 1 ? '#ffd34d' : '#6b6240');
     const MEL = [['Fireball', '#ff9a4a'], ['Chain Lightning', '#bcd0ff'], ['Frost Nova', '#9be9ff']], el = MEL[me.elem | 0] || MEL[0];
-    const abn = me.cls === 5 ? el[0] : ['Whirlwind', 'Shadowstep', 'Prayer', 'Volley', 'Lunge'][me.cls];
+    const abn = me.cls === 5 ? el[0] : ['Whirlwind', 'Shadowstep', 'Prayer', 'Volley', 'Lunge', '', 'Songs', 'Assemble'][me.cls];
     if (me.cls === 5 && ready >= 1) setCss('abbar', 'background', el[1]);
-    if (me.qT0 != null) setText('abtxt', 'Praying — press E / right-click when the ring meets the gold!');
+    const bagN = me.cls === CLS_ARTIFICER && Array.isArray(me.ex) ? me.ex[0] + me.ex[1] + me.ex[2] : 0;
+    if (me.cls === CLS_BARD) setText('abtxt', me.bf & 16 ? 'Playing — tap the arrow keys for a song' : TOUCH ? 'Songs: use the ♪ button' : 'Songs: hold E / right-click, tap ↑ → ↓ ←');
+    else if (me.cls === CLS_ARTIFICER) setText('abtxt', ready < 1 ? 'Assemble recharging' : bagN >= 3 ? `Assemble a gadget — E / right-click (${bagN} parts)` : `Assemble: need 3+ scrap (${bagN}/8)`);
+    else if (me.qT0 != null) setText('abtxt', 'Praying — press E / right-click when the ring meets the gold!');
     else setText('abtxt', ready >= 1 ? (me.cls === 5 ? `${abn} ready · next: ${MEL[((me.elem | 0) + 1) % 3][0]}` : `${abn} ready — E / right-click`) : `${abn} recharging`);
-    const SEC = [['Shield Bash'], ['Dagger Toss'], ['Holy Bolt'], ['Short Sword'], ['Molotov'], ['Flamethrower', 'Lightning Blast', 'Icicle Spray']];
+    const SEC = [['Shield Bash'], ['Dagger Toss'], ['Holy Bolt'], ['Short Sword'], ['Molotov'], ['Flamethrower', 'Lightning Blast', 'Icicle Spray'], ['Shriek'], ['Salvage']];
     const sn = SEC[me.cls][me.cls === 5 ? me.elem | 0 : 0], sr = 1 - (me.s2 || 0);
     setCss('sbbar', 'width', (100 * sr).toFixed(1) + '%'); setCss('sbbar', 'background', sr >= 1 ? '#8fd0ff' : '#4a5a70');
     setText('sbtxt', sr >= 1 ? `Q / middle-click: ${sn}` : `${sn} recharging`);

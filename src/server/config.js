@@ -49,7 +49,26 @@ export const CLASSES = [
   { id: 'ranger', name: 'Ranger', hp: 95, spd: 130, dmg: 18, range: 0, arc: 0, cd: 0.45, kb: 60, abcd: 6, cd2: 1.3, ranged: true }, // bow + volley
   { id: 'lancer', name: 'Lancer', hp: 120, spd: 122, dmg: 24, range: 58, arc: 0.5, cd: 0.55, kb: 90, abcd: 6, cd2: 5.5 },        // long spear + piercing lunge
   { id: 'mage', name: 'Mage', hp: 80, spd: 125, dmg: 22, range: 0, arc: 0, cd: 0.7, kb: 40, abcd: 6, cd2: 3.0, ranged: true, bolt: true }, // arcane bolt + fire / lightning / ice cycle
+  { id: 'bard', name: 'Bard', hp: 95, spd: 128, dmg: 15, range: 0, arc: 0, cd: 0.4, kb: 40, abcd: 0.8, cd2: 4.5, ranged: true, note: true }, // piercing notes + songs (hold the ability key and play a sequence of arrows) + shriek
+  { id: 'artificer', name: 'Artificer', hp: 105, spd: 124, dmg: 21, range: 32, arc: 1.5, cd: 0.45, kb: 90, abcd: 2.5, cd2: 2.5 },       // wrench + gadgets built from scrap + salvage
 ];
+export const CLS_BARD = 6, CLS_ARTIFICER = 7;
+// Bard: a song is a sequence of four arrow keys played while the ability key is held (0 up, 1 right, 2 down, 3 left). You cannot move while you play. A wrong key makes you stumble.
+// Each song buffs (or, for Discord, debuffs) everyone within BARD_R of the Bard for a while and has its own cooldown. The buff factors are mirrored in the client's songbook text.
+export const BARD_R = 170, NOTE_SPD = 330, NOTE_LIFE = 0.55, NOTE_PIERCE = 1, STUMBLE = 0.35;
+export const SONGS = [
+  { id: 'hymn', name: 'Battle Hymn', seq: [0, 0, 1, 2], cd: 12, dur: 10, col: '#ff7a5a', desc: '+30% damage' },
+  { id: 'step', name: 'Quickstep', seq: [1, 3, 1, 0], cd: 12, dur: 10, col: '#7dffa0', desc: '+25% move and attack speed' },
+  { id: 'aria', name: 'Aegis Aria', seq: [2, 2, 3, 1], cd: 14, dur: 8, col: '#8fd0ff', desc: '30% less damage taken' },
+  { id: 'discord', name: 'Discord', seq: [3, 2, 0, 0], cd: 12, dur: 6, col: '#c77dff', desc: 'enemies slowed 40% and take 25% more damage' },
+];
+export const SONG_DMG = 1.3, SONG_HASTE = 1.25, SONG_GUARD = 0.7, DISCORD_SLOW = 0.6, DISCORD_VULN = 1.25;
+export const SHRIEK_RANGE = 92, SHRIEK_ARC = 1.7, SHRIEK_DMG = 0.5, SHRIEK_KB = 220, SHRIEK_STUN = 0.5;
+// Artificer: kills drop scrap (only while an Artificer is in the party): Cogs, Coils and Crystals. Up to BAG_MAX are kept in the satchel, and E assembles everything in it
+// into a gadget; what it becomes depends on the mix. Its wrench repairs gadgets, and Q dismantles one for half the parts back.
+export const BAG_MAX = 8, BAG_MIN = 3, SCRAP_RATE = 0.25, GADGET_MAX = 3, REPAIR_SECS = 3;
+export const GADGETS = ['Sentry', 'Stun Coil', 'Ward Pylon', 'Mortar']; // by dominant part (Cog, Coil, Crystal); a balanced mix of all three makes a Mortar
+export const SENTRY_RANGE = 230, SENTRY_GAP = 0.75, SENTRY_DMG = 0.45, COIL_R = 85, COIL_GAP = 1.1, COIL_DMG = 0.4, COIL_STUN = 0.35, PYLON_R = 100, PYLON_WARD = 0.75, MORTAR_RANGE = 300, MORTAR_GAP = 2.4, MORTAR_FUSE = 0.7, MORTAR_R = 52, MORTAR_DMG = 1.1;
 export const CLS_LANCER = 4, CLS_MAGE = 5;
 // Lancer's lunge: a piercing charge that goes further for every enemy it hits
 export const LUNGE_BASE = 110, LUNGE_PER_HIT = 65, LUNGE_MAX = 520, LUNGE_SPD = 560;
@@ -82,6 +101,8 @@ export const CLASS_STATS = [
   { str: 0, dex: 3, con: 1, int: 1, wis: 2, cha: -1, prof: ['insight', 'stealth'] },      // ranger
   { str: 2, dex: 1, con: 2, int: 0, wis: 1, cha: 1, prof: ['intimidate', 'haggle'] },     // lancer
   { str: -1, dex: 1, con: 0, int: 3, wis: 2, cha: 1, prof: ['insight', 'intimidate'] },   // mage
+  { str: -1, dex: 1, con: 0, int: 1, wis: 1, cha: 3, prof: ['haggle', 'insight'] },        // bard
+  { str: 1, dex: 1, con: 1, int: 3, wis: 0, cha: -1, prof: ['insight', 'stealth'] },       // artificer
 ];
 export const ARROW_SPEED = 440;
 export const ARROW_LIFE = 0.7; // ~9.6 tiles of range: a little past what the party can see

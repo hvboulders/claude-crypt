@@ -41,7 +41,7 @@ function onMsg(m) {
     seen = new Uint8Array(W * H); vis = new Uint8Array(W * H);
     sizeMinimap();
     crack = new Set(); for (const [cx, cy] of m.cr || []) crack.add(cy * W + cx);
-    VIS_T = 8 * (m.vs || 1); modList = m.md || []; biome = m.bm || null; hazards = m.hz || []; hzState = new Map();
+    VIS_T = 8 * (m.vs || 1); modList = m.md || []; biome = m.bm || null; xroads = m.xr || null; xvotes = [0, 0, 0]; if (xroads) seen.fill(1); hazards = m.hz || []; hzState = new Map();
     buildTorches(); resetRender(); renderMods();
     shopPos = m.sh; closeShop(); closeShrine(); closeChecks(); shopState = 0;
     shrines = []; for (let i = 0; i < W * H; i++) if (grid[i] === 4) shrines.push([((i % W) + .5) * TILE, (((i / W) | 0) + .5) * TILE]);
@@ -51,6 +51,7 @@ function onMsg(m) {
     pins = []; pinBorn.clear(); pinsSynced = false;
     bannerText = `Floor ${depth}${biome ? ' · ' + biome[1] : ''}${modList.length ? ' · ' + modList.map((q) => q[1]).join(' + ') : ''}`; bannerUntil = performance.now() + (modList.length || (biome && (depth - 1) % 3 === 0) ? 4000 : 2500);
     if (biome && (depth - 1) % 3 === 0 && biome[3]) { const d = document.createElement('div'); d.className = 'fm'; d.style.borderLeft = '3px solid ' + rgb(PALS[biome[2]].wl, 1.6); d.textContent = `${biome[1]}: ${biome[3]}`; addFeed(d, 9000); } // the first floor of each biome explains it
+    if (xroads) { bannerText = 'The Crossroads · choose your path'; bannerUntil = performance.now() + 5000; const d = document.createElement('div'); d.className = 'fm'; d.style.borderLeft = '3px solid ' + rgb(PALS[3].wl, 1.8); d.textContent = biome[3]; addFeed(d, 12000); }
     for (const q of modList) { const d = document.createElement('div'); d.className = 'fm'; d.style.borderLeft = '3px solid ' + q[3]; d.textContent = `${q[1]}: ${q[2]}`; addFeed(d, 9000); }
   } else if (m.t === 'chat') {
     showChat(m);
@@ -89,11 +90,11 @@ function onMsg(m) {
     if (shopOpen) renderShop();
   } else if (m.t === 's') {
     const ids = new Set();
-    for (const [id, x, y, a, hp, mh, state, cls, abf, rev, nb, stl, qv, el, s2] of m.p) {
+    for (const [id, x, y, a, hp, mh, state, cls, abf, rev, nb, stl, qv, el, s2, bf, ex] of m.p) {
       ids.add(id);
       let p = players.get(id);
       if (!p) { p = { x, y, a }; players.set(id, p); }
-      Object.assign(p, { tx: x, ty: y, ta: a, hp, mh, state, cls, abf, rev, bombs: nb, st: stl, elem: el | 0, s2: s2 || 0 });
+      Object.assign(p, { tx: x, ty: y, ta: a, hp, mh, state, cls, abf, rev, bombs: nb, st: stl, elem: el | 0, s2: s2 || 0, bf: bf | 0, ex: ex || 0 }); // bf: song buffs (1 dmg, 2 haste, 4 guard), pylon ward (8), Bard playing (16); ex: the Bard's [notes so far, song cooldown fractions...] or the Artificer's satchel [cogs, coils, crystals]
       const nowT = performance.now();
       if (qv >= 0) { // praying: keep a local clock for the timing ring, set once and nudged by later snapshots
         const implied = nowT - qv * QTE_MS;
@@ -113,8 +114,8 @@ function onMsg(m) {
     for (const id of [...enemies.keys()]) if (!eids.has(id)) enemies.delete(id);
     pzSt = new Map(); for (const [id, st, pr, mk2] of m.pz || []) pzSt.set(id, [st, pr, mk2]);
     loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || []; hzState = new Map(); for (const [i, st, pr] of m.hs || []) hzState.set(i, [st, pr]);
-    stairs = { x: m.st[0], y: m.st[1], open: !!m.st[2] };
-    shopState = m.sk || 0;
+    stairs = m.st ? { x: m.st[0], y: m.st[1], open: !!m.st[2] } : null; xvotes = m.xv || [0, 0, 0];
+    shopState = m.sk || 0; gadgets = m.gd || []; gadgetsT = performance.now(); // gadgets: [id, type, x, y, life fraction, parts, owner, shell x, shell y, shell progress, aim]
     level = m.lv; xp = m.xp; xpn = m.xn; phase = m.ph; phaseMsg = m.pm;
     for (const e of m.ev) onEvent(e);
     const me = players.get(myId);
@@ -157,6 +158,21 @@ function onEvent(e) {
   else if (e.k === 'trail') fx.push({ type: 'swing', x: e.x - Math.cos(e.a) * 14, y: e.y - Math.sin(e.a) * 14, a: e.a, r: 30, arc: .3, col: '#ffcf9a', life: .28, max: .28 });
   else if (e.k === 'estrike') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#ff4d4d', life: .2, max: .2, fill: true });
   else if (e.k === 'ring') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: e.c, life: .4, max: .4 }); // summons, minions crumbling, a boar hitting a wall, slimes bursting out
+  else if (e.k === 'note') { // a Bard's note: a glyph floats up from the Bard, the colour and pitch following the arrow pressed
+    const NC = ['#7dffa0', '#6ec8ff', '#ffe27a', '#ff8fd0']; floaters.push({ x: e.x + (e.i - 1.5) * 9, y: e.y - 6, txt: ['♪', '♫', '♩', '♬'][e.n & 3], col: NC[e.n & 3], life: .8, big: 0 });
+  } else if (e.k === 'sour') { floaters.push({ x: e.x, y: e.y - 6, txt: '✗', col: '#ff6b6b', life: .7, big: 0 }); }
+  else if (e.k === 'song') { // a finished song: a wide ring in the song's colour, with notes drifting up from it
+    fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: e.c, life: .8, max: .8 }, { type: 'ring', x: e.x, y: e.y, r: e.r * .6, col: e.c, life: .6, max: .6, fill: true });
+    for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283, d = Math.random() * e.r * .8; particles.push({ x: e.x + Math.cos(a) * d, y: e.y + Math.sin(a) * d, vx: 0, vy: -30 - Math.random() * 30, life: .8, max: .8, col: e.c, sz: 2 }); }
+  } else if (e.k === 'shriek') { fx.push({ type: 'bash', x: e.x, y: e.y, a: e.a, r: e.r, life: .3, max: .3 }, { type: 'ring', x: e.x + Math.cos(e.a) * e.r * .5, y: e.y + Math.sin(e.a) * e.r * .5, r: e.r * .6, col: '#ff8fd0', life: .3, max: .3 }); }
+  else if (e.k === 'build') { // a gadget assembled: sparks and a puff
+    fx.push({ type: 'ring', x: e.x, y: e.y, r: 26, col: '#ffd34d', life: .45, max: .45 });
+    for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283, sp = 40 + Math.random() * 90; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, life: .5, max: .5, col: i % 2 ? '#ffd34d' : '#e8e8f2' }); }
+  } else if (e.k === 'gshot') { const g = e.a; for (let i = 0; i < 4; i++) particles.push({ x: e.x + Math.cos(g) * 12, y: e.y + Math.sin(g) * 12, vx: Math.cos(g) * 90 + (Math.random() - .5) * 40, vy: Math.sin(g) * 90 + (Math.random() - .5) * 40, life: .18, max: .18, col: '#ffe9a0' }); }
+  else if (e.k === 'coil') { // a Stun Coil pulse: a blue ring and a jagged arc to each enemy it zapped
+    fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#6ec8ff', life: .35, max: .35 });
+    for (const [tx, ty] of e.pts) { const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy) || 1, n = Math.max(2, Math.round(d / 12)), nx = -dy / d, ny = dx / d; for (let i = 0; i <= n; i++) { const t = i / n, j = i === 0 || i === n ? 0 : (Math.random() - .5) * 10; particles.push({ x: e.x + dx * t + nx * j, y: e.y + dy * t + ny * j, vx: 0, vy: 0, life: .2, max: .2, col: '#cfeeff', sz: 2 }); } }
+  }
   else if (e.k === 'blast') { // a Fuse Imp going off
     fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#ff8a2a', life: .35, max: .35, fill: true }, { type: 'ring', x: e.x, y: e.y, r: e.r * 1.1, col: '#ffe08a', life: .3, max: .3 });
     for (let i = 0; i < 18; i++) { const a = Math.random() * 6.283, sp = 40 + Math.random() * 130; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .45 + Math.random() * .25, max: .7, col: i % 3 ? '#ff7a2a' : '#ffe08a' }); }

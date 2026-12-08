@@ -1,4 +1,4 @@
-import { CLASSES, DT, LUNGE_MAX, LUNGE_PER_HIT, LUNGE_SPD, LUNGE_TURN, PLAYER_R, QTE_DUR } from '../config.js';
+import { CLASSES, CLS_BARD, DT, SONG_HASTE, LUNGE_MAX, LUNGE_PER_HIT, LUNGE_SPD, LUNGE_TURN, PLAYER_R, QTE_DUR } from '../config.js';
 import { adrenaline, angDiff, ev, game, maxHp, moveCircle, players } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { HZ } from '../data/biomes.js';
@@ -7,6 +7,7 @@ import { ETYPES } from '../data/enemies.js';
 import { M } from '../data/modifiers.js';
 import { hasRelic } from '../data/relics.js';
 import { finishPrayer, flameTick, secondaryAttack, useAbility } from './abilities.js';
+import { tickBard } from './songs.js';
 import { placeBomb } from './bombs.js';
 import { CHECK_RUN, rollCheck } from './checks.js';
 import { basicAttack, hurtEnemy } from './combat.js';
@@ -17,6 +18,7 @@ export function updatePlayers() {
     p.cd = Math.max(0, p.cd - DT); p.abcd = Math.max(0, p.abcd - DT); p.cd2 = Math.max(0, (p.cd2 || 0) - DT);
     p.hurt = Math.max(0, p.hurt - DT); p.invuln = Math.max(0, p.invuln - DT); p.bombCd = Math.max(0, p.bombCd - DT);
     p.stealth = Math.max(0, p.stealth - DT);
+    tickBard(p);
     p.calm = (p.calm || 0) + DT;
     if (hasRelic(p, 'ring') && p.state === 0 && p.calm >= 4 && p.hp < maxHp(p)) { // Ring of Regeneration
       p.regen = (p.regen || 0) + DT;
@@ -57,16 +59,17 @@ export function updatePlayers() {
       }
     } else {
       const { mx, my } = p.input, len = Math.hypot(mx, my);
-      const sp = c.spd * (1 + 0.06 * p.up.spd) * (hasRelic(p, 'mushroom') ? 1.08 : 1) * (hasRelic(p, 'boots') ? 1.18 : 1) * (adrenaline(p) ? 1.15 : 1) * (p.qte ? 0.55 : 1) * (p.flame ? 0.6 : 1) * (p.inMire ? HZ.mire.slow : 1); // praying and flame-throwing slow you
+      const sp = c.spd * (1 + 0.06 * p.up.spd) * (hasRelic(p, 'mushroom') ? 1.08 : 1) * (hasRelic(p, 'boots') ? 1.18 : 1) * (adrenaline(p) ? 1.15 : 1) * (p.qte ? 0.55 : 1) * (p.flame ? 0.6 : 1) * (p.inMire ? HZ.mire.slow : 1) * (p.buff.haste > 0 ? SONG_HASTE : 1) * (p.cls === CLS_BARD && p.input.ab ? 0 : 1); // praying and flame-throwing slow you
       if (len > 0) moveCircle(p, (mx / len) * sp * DT, (my / len) * sp * DT, PLAYER_R);
     }
     p.a = p.lunge ? p.lunge.a : p.input.a;
     if (p.qte) { p.qte.t += DT; if (p.qte.t >= QTE_DUR) finishPrayer(p, 'fizzle'); } // too late
     if (p.flame) { p.flame.t -= DT; p.flame.tk -= DT; if (p.flame.tk <= 0) { p.flame.tk += 0.1; flameTick(p); } if (p.flame.t <= 0) p.flame = null; }
-    if (p.input.f && p.cd <= 0 && !p.qte && !p.flame) basicAttack(p); // no swinging while you pray or breathe fire
-    if ((p.input.ab || p.abTap) && p.abcd <= 0) useAbility(p);
+    const playing = p.cls === CLS_BARD && p.input.ab; // a Bard who is playing a song does not fight
+    if (p.input.f && p.cd <= 0 && !p.qte && !p.flame && !playing) basicAttack(p); // no swinging while you pray or breathe fire
+    if ((p.input.ab || p.abTap) && p.abcd <= 0 && p.cls !== CLS_BARD) useAbility(p);
     p.abTap = 0;
-    if ((p.input.s || p.sTap) && p.cd2 <= 0 && !p.qte && !p.flame) secondaryAttack(p);
+    if ((p.input.s || p.sTap) && p.cd2 <= 0 && !p.qte && !p.flame && !playing) secondaryAttack(p);
     p.sTap = 0;
     if (wantBomb && p.bombCd <= 0) placeBomb(p);
   }

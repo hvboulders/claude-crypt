@@ -18,7 +18,7 @@ export function rescaleBosses(newNp) {
   }
 }
 export function resetRun() {
-  Object.assign(game, { level: 1, xp: 0, bossAt: {}, lastBoss: 0, kills: 0, bossesSlain: [], pins: [], events: [], phase: 'play', timer: 0, trans: '', msg: '', runT0: Date.now(), emptySince: 0, dirty: false, bank: 0 });
+  Object.assign(game, { level: 1, xp: 0, bossAt: {}, lastBoss: 0, actBiome: {}, cross: null, kills: 0, bossesSlain: [], pins: [], events: [], phase: 'play', timer: 0, trans: '', msg: '', runT0: Date.now(), emptySince: 0, dirty: false, bank: 0 });
   game.endVotes.clear(); game.endVoteT = 0; game.kick = null; game.kickCool = 0; game.fields.clear(); parked.clear();
   startFloor(1, true);
 }
@@ -28,6 +28,8 @@ export const AWARDS = [
   ['rev', '👼', 'Guardian Angel', (p) => p.revived | 0, (v) => `${v} revive${v === 1 ? '' : 's'}`],
   ['mark', '📣', 'Shot Caller', (p) => p.stat.marks, (v) => `${v} target${v === 1 ? '' : 's'} marked`],
   ['puz', '🧩', 'Puzzle Master', (p) => p.stat.puzzles, (v) => `${v} puzzle${v === 1 ? '' : 's'} solved`],
+  ['song', '🎵', 'Maestro', (p) => p.stat.buffed, (v) => `${v} buff${v === 1 ? '' : 's'} given to the party`],
+  ['built', '🔧', 'Master Tinkerer', (p) => p.stat.built, (v) => `${v} gadget${v === 1 ? '' : 's'} built`],
   ['heal', '💚', 'Field Medic', (p) => p.stat.healed, (v) => `${v} HP healed on allies`],
   ['bank', '🏦', 'Treasurer', (p) => p.stat.banked, (v) => `${v} gold banked`],
   ['boss', '👑', 'Boss Slayer', (p) => p.stat.bosses, (v) => `${v} killing blow${v === 1 ? '' : 's'} on bosses`],

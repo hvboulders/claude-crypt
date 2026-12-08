@@ -32,7 +32,7 @@ export function startFloor(depth, fullHeal, forceMods, forceBiome) {
   const lid = biome ? biome.id : 'crypt', d = genDungeon(depth, lid);
   Object.assign(game, { grid: d.g, W: d.W, H: d.H, rooms: d.rooms, depth, enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], secrets: [], hints: [], pings: [], pins: [], events: [], phase: 'play', timer: 0, msg: '' });
   game.mods = Array.isArray(forceMods) ? forceMods.filter((id) => MODS.some((m) => m.id === id)) : rollMods(depth); game.mod = modFx(game.mods); // this floor's twists
-  game.biome = biome; game.hazards = [];
+  game.biome = biome; game.hazards = []; game.cross = null; game.gadgets = [];
   game.fields.clear(); game.shrines = []; game.used = {}; game.bless = 0; // the bank carries over; shrines, once-per-floor boons and blessings do not
   const np = Math.max(1, players.size);
   const spawnRoom = d.rooms[0];
@@ -95,7 +95,7 @@ export function compassReveal(p) { // Compass: the stairs and the shop show up o
   send(p.client, { t: 'reveal', c });
 }
 
-export function placePlayer(p, fullHeal, spawnRoom) {
+export function placePlayer(p, fullHeal, spawnRoom, noHeal) {
   const room = spawnRoom || game.rooms[0];
   const a = Math.random() * 6.283, d = 6 + Math.random() * 28;
   p.x = (room.cx + 0.5) * TILE + Math.cos(a) * d;
@@ -103,6 +103,7 @@ export function placePlayer(p, fullHeal, spawnRoom) {
   const mh = maxHp(p);
   if (fullHeal) p.hp = mh;
   else if (p.state !== 0) p.hp = Math.round(mh * 0.5);
+  else if (noHeal) p.hp = Math.min(mh, p.hp); // the Crossroads is a breather, not a second top-up: the next floor heals as usual
   else p.hp = Math.min(mh, p.hp + Math.round(mh * 0.35));
   p.state = 0; p.dash = null; p.lunge = null; p.kbx = p.kby = 0; p.invuln = 2; p.cd = 0; p.cd2 = 0; p.rev = 0; p.qte = null; p.flame = null;
 }
@@ -113,6 +114,7 @@ export function floorMsg() {
   for (const s of game.secrets) if (!s.open) for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) g[y * W + x] = 1; // hidden from clients until bombed
   return { t: 'floor', w: game.W, h: game.H, g: Array.from(g).join(''), d: game.depth, cr: game.hints, pg: game.pings.filter((d) => game.grid[d[1] * game.W + d[0]] === 3), pz: puzzleDefs(), md: modNote().map((m) => [m.id, m.n, m.d, m.col]), vs: M().vis,
     bm: game.biome ? [game.biome.id, game.biome.n, game.biome.pal, game.biome.tag] : null, hz: (game.hazards || []).map((h) => [h.k === 'mire' ? 0 : 1, Math.round(h.x), Math.round(h.y), h.r]),
-    sh: game.shop ? [Math.round(game.shop.x), Math.round(game.shop.y)] : null };
+    sh: game.shop ? [Math.round(game.shop.x), Math.round(game.shop.y)] : null,
+    xr: game.cross ? game.cross.opts.map((o) => [o.id, o.n, o.pal, o.tag, Math.round(o.x), Math.round(o.y)]) : undefined };
 }
 

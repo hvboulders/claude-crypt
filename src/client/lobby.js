@@ -1,8 +1,8 @@
 // Lobby, room picker, party polling, leaderboard, connection lifecycle and reconnects.
 // ---------- lobby ----------
 const clsBox = $('classes');
-// Autoselect: the class with the fewest players in the party; ties go to the first of Cleric, Warrior, Lancer, Ranger, Rogue, Mage (the server decides on joining; this is the preview)
-const AUTO_ORDER = [2, 0, 4, 3, 1, 5];
+// Autoselect: the class with the fewest players in the party; ties go to the first of Cleric, Warrior, Lancer, Ranger, Rogue, Mage, Bard, Artificer (the server decides on joining; this is the preview)
+const AUTO_ORDER = [2, 0, 4, 3, 1, 5, 6, 7];
 let partyCnt = CLS.map(() => 0), partyN = 0, partyMax = 8;
 function autoPick(cnt) { let best = AUTO_ORDER[0]; for (const k of AUTO_ORDER) if (cnt[k] < cnt[best]) best = k; return best; }
 const clsCards = [], pipEls = [];
@@ -11,7 +11,7 @@ function selectCls(i) { selCls = i; renderLobby(); }
 {
   autoCard = document.createElement('div'); autoCard.className = 'cls auto';
   const b = document.createElement('b'); b.textContent = 'Autoselect';
-  const s = document.createElement('small'); s.textContent = 'Picks the class your party needs most: the one with the fewest players, then by priority Cleric, Warrior, Lancer, Ranger, Rogue, Mage.';
+  const s = document.createElement('small'); s.textContent = 'Picks the class your party needs most: the one with the fewest players, then by priority Cleric, Warrior, Lancer, Ranger, Rogue, Mage, Bard, Artificer.';
   autoPickEl = document.createElement('small'); autoPickEl.className = 'pick';
   autoCard.append(b, s, autoPickEl); autoCard.onclick = () => selectCls(-1); clsBox.appendChild(autoCard);
 }

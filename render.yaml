@@ -23,6 +23,8 @@ services:
         value: "on"
       - key: BIOMES             # on = every 3 floors the dungeon changes (Crypt, Mire, Forge, Ossuary) with its own monsters and hazards. off = plain floors
         value: "on"
+      - key: CROSSROADS         # on = after each biome's last floor the party reaches a Crossroads and picks one of two random biomes by walking into a portal. off = the fixed order. Needs BIOMES on
+        value: "on"
       - key: UPSTASH_REDIS_REST_URL     # the all-time leaderboard (see LEADERBOARD.md). Paste the value in the Render dashboard, never here.
         sync: false
       - key: UPSTASH_REDIS_REST_TOKEN   # secret: dashboard only

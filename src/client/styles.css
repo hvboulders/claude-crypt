@@ -294,3 +294,9 @@
   #lb .empty { padding: 24px 8px; opacity: .75; font-size: 14px; }
   #lb #lbClose { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #ffd34d; color: #111; font-weight: 800; font-size: 16px; cursor: pointer; }
   body.touch #lbClose, body.touch #lbBtn, body.touch #lb .tabs button { min-height: 46px; }
+
+/* the Bard's touch notepad */
+#tnotes { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(272px + env(safe-area-inset-bottom)); z-index: 30; display: none; gap: 8px; }
+@media (orientation: landscape) { #tnotes { bottom: calc(18px + env(safe-area-inset-bottom)); } #tnotes button { width: 52px; height: 52px; } }
+#tnotes button { width: 58px; height: 58px; border-radius: 14px; border: 2px solid rgba(255,143,208,.6); background: rgba(12,13,24,.85); font: 800 28px system-ui; touch-action: manipulation; }
+#tnotes button:active { background: rgba(255,143,208,.35); }

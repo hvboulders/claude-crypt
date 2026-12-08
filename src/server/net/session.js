@@ -1,4 +1,4 @@
-import { BOMB_START, CHAT_MAX, CLASSES, EMOTE_COUNT, FRIENDLY_FIRE, KICK_IDLE_SECS, MAX_PLAYERS, PARK_MS, PASSWORD, PIN_MAX, PLAYER_R, TILE, VIS, VIS2, allocPinId, kickBans } from '../config.js';
+import { BOMB_START, CHAT_MAX, CLASSES, SONGS, EMOTE_COUNT, FRIENDLY_FIRE, KICK_IDLE_SECS, MAX_PLAYERS, PARK_MS, PASSWORD, PIN_MAX, PLAYER_R, TILE, VIS, VIS2, allocPinId, kickBans } from '../config.js';
 import { CENSOR_ON, isBad, maskBad } from '../core/censor.js';
 import { MAX_ROOMS, allocPid, circleHitsWall, cleanRoomName, curLob, enter, ev, game, lobbies, los, makeLobby, maxHp, parked, players, roomSlug } from '../core/state.js';
 import { CHECKS } from '../data/checks.js';
@@ -8,6 +8,7 @@ import { RELICS } from '../data/relics.js';
 import { POTION_MAX, SHOP_ITEMS, SHRINE_ITEMS, newSh, newUps } from '../data/shop.js';
 import { MARK_BONUS, MARK_GAP, MARK_SECS, newStat } from '../data/teamwork.js';
 import { qtePress } from '../game/abilities.js';
+import { bardNote } from '../game/songs.js';
 import { angerShopkeeper, doCheck, nearShop, sendChecks } from '../game/checks.js';
 import { handleGive } from '../game/give.js';
 import { usePotion } from '../game/potions.js';
@@ -28,7 +29,7 @@ export function cleanName(n) {
 }
 
 // Class distribution of the current party, and the Autoselect rule: the class with the fewest players wins; ties go to the first in AUTO_ORDER.
-export const AUTO_ORDER = [2, 0, 4, 3, 1, 5]; // Cleric, Warrior, Lancer, Ranger, Rogue, Mage
+export const AUTO_ORDER = [2, 0, 4, 3, 1, 5, 6, 7]; // Cleric, Warrior, Lancer, Ranger, Rogue, Mage, Bard, Artificer
 export function classCounts() { const n = CLASSES.map(() => 0); for (const p of players.values()) n[p.cls]++; return n; }
 export function autoClass() {
   const n = classCounts(); let best = AUTO_ORDER[0];
@@ -64,7 +65,7 @@ export function onMessage(client, text) {
     const p = {
       id: allocPid(), client, name: cleanName(m.name), cls,
       x: 0, y: 0, a: 0, hp: 1, state: 0, cd: 0, abcd: 0, hurt: 0, invuln: 0, downT: 0, rev: 0,
-      up: newUps(), sh: newSh(), potions: 0, potT: 0, stat: newStat(), markAt: 0, giveAt: 0, relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, cd2: 0, cd2max: 1, flame: null, sTap: 0, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
+      up: newUps(), sh: newSh(), potions: 0, potT: 0, stat: newStat(), markAt: 0, giveAt: 0, relics: [], bombs: BOMB_START, bombCd: 0, wantBomb: false, ckCd: {}, ckUsed: {}, disc: 0, stealth: 0, sneakMul: 1, elem: 0, qte: null, buff: { dmg: 0, haste: 0, guard: 0 }, ward: 0, notes: [], noteLock: 0, songCd: SONGS.map(() => 0), bag: [0, 0, 0], cd2: 0, cd2max: 1, flame: null, sTap: 0, kills: 0, gold: 0, revived: 0, downs: 0, dmgDone: 0, ffHits: 0, kbx: 0, kby: 0, dash: null,
       input: { mx: 0, my: 0, a: 0, f: 0, ab: 0, s: 0 },
     };
     let renamed = false; if (CENSOR_ON && isBad(p.name)) { p.name = 'Hero' + (10 + (p.id % 90)); renamed = true; }
@@ -175,6 +176,7 @@ export function onMessage(client, text) {
     if (m.s) p.sTap = 1;
     if (m.ab) p.abTap = 1; // latched until the next tick, so a quick tap is not lost between two input packets
   } else if (m.t === 'qte') qtePress(p, Number(m.q));
+  else if (m.t === 'note') bardNote(p, Number(m.n) | 0);
 }
 
 // Ping an enemy to call it out: it takes MARK_BONUS more damage from everyone for MARK_SECS. One mark per player (a new one moves it).

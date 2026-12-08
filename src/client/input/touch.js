@@ -50,6 +50,7 @@ if (TOUCH) {
       const r = el.getBoundingClientRect(); rec = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2, dragged: false, used: false };
       el.classList.add('on'); T.down++; T.aim = null; T.aimEnd = 0;
       if (kind === 'atk') T.atk = true;
+      else if (kind === 'ab' && (players.get(myId) || {}).cls === CLS_BARD) { bardHold = bardHold > performance.now() ? 0 : performance.now() + 8000; rec.used = true; } // the Bard: the button opens and closes the notepad
       else if (kind === 'ab') { const me = players.get(myId); if (me && qteNow(me) >= 0) { abLatch = true; sendQte(); rec.used = true; } } // the Cleric's prayer: the second press is the timing press
     });
     el.addEventListener('pointermove', (e) => {
@@ -152,11 +153,12 @@ $('tmodeA').textContent = TOUCH ? '📱 Touch controls are on. Use keyboard & mo
 $('tmodeA').addEventListener('click', (e) => { e.preventDefault(); try { localStorage.setItem('crypt_touch', TOUCH ? '0' : '1'); } catch { /* */ } const u = new URL(location.href); u.searchParams.delete('touch'); location.href = u.toString(); });
 if (TOUCH) { $('mmcap').textContent = 'Tap the map to close it. Gold dot: stairs · $: shop'; $('name').removeAttribute('autofocus'); $('shopHint').innerHTML = '<b>Tap here</b> to <span id="shopHintTxt">open the shop</span>'; $('shopHint').addEventListener('click', (e) => { e.preventDefault(); toggleShop(); }); }
 function touchHud(me, abn, sn, ready, sr, praying) { // the three buttons: icon, name and a dark sweep while recharging
-  const ICON_A = ['🌀', '🌫️', '🙏', '🏹', '⚡', ['🔥', '⚡', '❄️'][me.elem | 0] || '🔮'], ICON_S = ['🛡️', '🗡️', '✨', '⚔️', '🍾', ['🔥', '⚡', '❄️'][me.elem | 0] || '🔮'];
+  const ICON_A = ['🌀', '🌫️', '🙏', '🏹', '⚡', ['🔥', '⚡', '❄️'][me.elem | 0] || '🔮', '🎵', '🔧'], ICON_S = ['🛡️', '🗡️', '✨', '⚔️', '🍾', ['🔥', '⚡', '❄️'][me.elem | 0] || '🔮', '📢', '♻️'];
   const a = $('tab'), s = $('tsec');
   setText('tabl', praying ? 'NOW!' : abn); setText('tsecl', sn);
   if (a._i !== ICON_A[me.cls]) { a._i = ICON_A[me.cls]; a.firstChild.textContent = ICON_A[me.cls]; }
   if (s._i !== ICON_S[me.cls]) { s._i = ICON_S[me.cls]; s.firstChild.textContent = ICON_S[me.cls]; }
+  noteSyncPad(me);
   const ra = praying ? 1 : ready, rs = sr;
   if (a._r !== ra) { a._r = ra; a.style.setProperty('--cd', ra.toFixed(2)); a.classList.toggle('ready', ra >= 1); }
   if (s._r !== rs) { s._r = rs; s.style.setProperty('--cd', rs.toFixed(2)); s.classList.toggle('ready', rs >= 1); }
@@ -172,3 +174,19 @@ function drawTouchAim() { // a dashed guide while a button is held, and a ring o
 }
 
 
+
+// The Bard on a touch screen: the ♪ button opens a notepad of four arrow pads for a few seconds; every tap plays a note and keeps it open
+let notePad = null;
+function noteSyncPad(me) {
+  const on = TOUCH && me && me.cls === CLS_BARD && me.state === 0 && bardHold > performance.now();
+  if (!notePad && on) {
+    notePad = document.createElement('div'); notePad.id = 'tnotes';
+    NOTE_GLYPH.forEach((g, n) => {
+      const b = document.createElement('button'); b.textContent = g; b.style.color = NOTE_COL[n];
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); bardHold = performance.now() + 8000; sendNote(n); sendInput(); });
+      notePad.appendChild(b);
+    });
+    document.body.appendChild(notePad);
+  }
+  if (notePad) notePad.style.display = on ? 'flex' : 'none';
+}

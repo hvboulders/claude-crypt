@@ -2,12 +2,15 @@ import { DT, PIN_LIFE, STAIR_R, TICK } from '../config.js';
 import { game, players } from '../core/state.js';
 import { updateArrows, updateFlasks } from './abilities.js';
 import { updateBombs } from './bombs.js';
+import { updateGadgets } from './gadgets.js';
 import { updateEShots, updateEnemies, updateTele } from './enemies.js';
 import { updateLoot } from './loot.js';
 import { updatePlayers } from './players.js';
 import { broadcastAll, broadcastState } from '../net/broadcast.js';
 import { pinsMsg } from '../net/session.js';
 import { housekeeping } from '../social/housekeeping.js';
+import { crossroadsDue } from '../data/biomes.js';
+import { startCrossroads, updateCrossroads } from '../world/crossroads.js';
 import { computeField } from '../world/dungeon.js';
 import { startFloor } from '../world/floor.js';
 import { updateHazards } from '../world/hazards.js';
@@ -23,7 +26,7 @@ export function tick() {
   if (game.phase === 'trans') {
     game.timer -= DT;
     if (game.timer <= 0) {
-      if (game.trans === 'next') startFloor(game.depth + 1, false);
+      if (game.trans === 'next') { if (!game.cross && crossroadsDue(game.depth)) startCrossroads(game.depth); else startFloor(game.depth + 1, false); }
       else startFloor(game.depth, true);
     }
   } else if (players.size) {
@@ -36,17 +39,19 @@ export function tick() {
     updateEShots();
     updateBombs();
     updateFlasks();
+    updateGadgets();
     updateEnemies();
     for (const e of game.enemies) if (e.mark && (e.mark.t -= DT) <= 0) e.mark = null;
     updateTele();
     updateLoot();
     updatePuzzles();
+    updateCrossroads();
     const alive = [...players.values()].filter((p) => p.state === 0);
     const st = game.stairs;
     if (alive.length === 0) {
       game.phase = 'trans'; game.trans = 'retry'; game.timer = 3.5; game.msg = 'The party has fallen... trying the floor again';
-    } else if (st.open && alive.every((p) => Math.hypot(p.x - st.x, p.y - st.y) < STAIR_R)) {
-      game.phase = 'trans'; game.trans = 'next'; game.timer = 2; game.msg = `Descending to floor ${game.depth + 1}...`;
+    } else if (st && st.open && alive.every((p) => Math.hypot(p.x - st.x, p.y - st.y) < STAIR_R)) {
+      game.phase = 'trans'; game.trans = 'next'; game.timer = 2; game.msg = crossroadsDue(game.depth) ? 'Descending to the Crossroads...' : `Descending to floor ${game.depth + 1}...`;
     }
   }
   broadcastState();

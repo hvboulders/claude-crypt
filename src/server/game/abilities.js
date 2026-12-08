@@ -1,9 +1,10 @@
-import { ARROW_LIFE, ARROW_SPEED, BASH_ARC, BASH_DMG, BASH_KB, BASH_RANGE, BLAST_DMG, BLAST_RANGE, BLAST_STUN, BOLT_SPLASH, BURN_TICK, BURN_TIME, CHILL_HITS, CLASSES, CLS_LANCER, CLS_MAGE, DAGGER_DMG, DAGGER_LIFE, DAGGER_SPD, DT, FF_MULT, FIRE_LIFE, FIRE_R, FIRE_SPD, FLAME_ARC, FLAME_DMG, FLAME_RANGE, FLAME_TIME, FLASK_DMG, FLASK_RANGE, FLASK_TIME, FRIENDLY_FIRE, HOLY_DMG, HOLY_HEAL, HOLY_HEAL_LVL, HOLY_LIFE, HOLY_SPD, ICICLE_DMG, ICICLE_LIFE, ICICLE_SPD, LODGE_DMG, LODGE_MAX, LODGE_TIME, LUNGE_BASE, MAGE_CD2, NOVA_FREEZE, NOVA_R, PLAYER_R, POOL_BURN, POOL_DMG, POOL_R, POOL_TICK, POOL_TIME, QTE_AT, QTE_DUR, QTE_GOOD, QTE_PERFECT, SLASH_ARC, SLASH_DMG, SLASH_RANGE, ZAP_CONE, ZAP_JUMP, ZAP_JUMPS, ZAP_RANGE, ZAP_STUN } from '../config.js';
-import { abMax, angDiff, ev, game, los, maxHp, pdm, players, wallAt } from '../core/state.js';
+import { CLS_ARTIFICER, CLS_BARD, SHRIEK_ARC, SHRIEK_DMG, SHRIEK_KB, SHRIEK_RANGE, SHRIEK_STUN, ARROW_LIFE, ARROW_SPEED, BASH_ARC, BASH_DMG, BASH_KB, BASH_RANGE, BLAST_DMG, BLAST_RANGE, BLAST_STUN, BOLT_SPLASH, BURN_TICK, BURN_TIME, CHILL_HITS, CLASSES, CLS_LANCER, CLS_MAGE, DAGGER_DMG, DAGGER_LIFE, DAGGER_SPD, DT, FF_MULT, FIRE_LIFE, FIRE_R, FIRE_SPD, FLAME_ARC, FLAME_DMG, FLAME_RANGE, FLAME_TIME, FLASK_DMG, FLASK_RANGE, FLASK_TIME, FRIENDLY_FIRE, HOLY_DMG, HOLY_HEAL, HOLY_HEAL_LVL, HOLY_LIFE, HOLY_SPD, ICICLE_DMG, ICICLE_LIFE, ICICLE_SPD, LODGE_DMG, LODGE_MAX, LODGE_TIME, LUNGE_BASE, MAGE_CD2, NOVA_FREEZE, NOVA_R, PLAYER_R, POOL_BURN, POOL_DMG, POOL_R, POOL_TICK, POOL_TIME, QTE_AT, QTE_DUR, QTE_GOOD, QTE_PERFECT, SLASH_ARC, SLASH_DMG, SLASH_RANGE, ZAP_CONE, ZAP_JUMP, ZAP_JUMPS, ZAP_RANGE, ZAP_STUN } from '../config.js';
+import { abMax, angDiff, ev, game, hasteMul, los, maxHp, pdm, players, wallAt } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { ETYPES, resists } from '../data/enemies.js';
 import { hasRelic } from '../data/relics.js';
 import { takeSneak } from './checks.js';
+import { craftGadget, salvage } from './gadgets.js';
 import { damagePlayer, hurtEnemy, meleeHit } from './combat.js';
 
 // ---------- secondary attacks ----------
@@ -16,8 +17,12 @@ export function lodge(e, p) { if (!e.lodged) e.lodged = {}; e.lodged[p.id] = Mat
 export const lodgedOf = (e, p) => (e.lodged && e.lodged[p.id]) || 0;
 export function secondaryAttack(p) {
   const c = CLASSES[p.cls], cs = Math.cos(p.a), sn = Math.sin(p.a), el = p.elem || 0;
-  p.cd2max = (p.cls === CLS_MAGE ? MAGE_CD2[el] : c.cd2) * Math.pow(0.92, p.up.atk) * (hasRelic(p, 'hanger') ? 0.85 : 1);
+  p.cd2max = (p.cls === CLS_MAGE ? MAGE_CD2[el] : c.cd2) * Math.pow(0.92, p.up.atk) * (hasRelic(p, 'hanger') ? 0.85 : 1) * hasteMul(p);
   p.cd2 = p.cd2max; p.cd = Math.max(p.cd, 0.3); // a short recovery for the primary attack too
+  if (p.cls === CLS_ARTIFICER) { // salvage a gadget: no cooldown if there was nothing to take apart
+    if (!salvage(p)) { p.cd2 = 0.5; p.cd2max = 0.5; }
+    return;
+  }
   let sm = 1; if (p.cls === 2) { p.stealth = 0; p.sneakMul = 1; } else sm = takeSneak(p); // the holy bolt is loud but is not a sneak attack
   const dm = pdm(p) * sm, X = r1(p.x), Y = r1(p.y);
   if (p.cls === 0) { // shield bash
@@ -35,6 +40,15 @@ export function secondaryAttack(p) {
       return n * c.dmg * LODGE_DMG * dm;
     });
     ev({ k: 'swing', x: X, y: Y, a: r2(p.a), r: SLASH_RANGE, arc: SLASH_ARC, c: 3 });
+  } else if (p.cls === CLS_BARD) { // shriek: a short cone that shoves enemies back and interrupts whatever they were winding up
+    meleeHit(p, SHRIEK_RANGE, SHRIEK_ARC, c.dmg * SHRIEK_DMG * dm, SHRIEK_KB, false, false);
+    for (const e of game.enemies) {
+      if (!e.alive || resists(e)) continue;
+      const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy);
+      if (d > SHRIEK_RANGE + ETYPES[e.type].r || (d > ETYPES[e.type].r + 6 && Math.abs(angDiff(Math.atan2(dy, dx), p.a)) > SHRIEK_ARC / 2)) continue;
+      e.stun = Math.max(e.stun || 0, SHRIEK_STUN); e.wind = 0; e.charge = null;
+    }
+    ev({ k: 'shriek', x: X, y: Y, a: r2(p.a), r: SHRIEK_RANGE, arc: SHRIEK_ARC });
   } else if (p.cls === CLS_LANCER) { // molotov: lobbed ahead, shatters into a pool of fire
     let tx = p.x, ty = p.y;
     for (let d = 6; d <= FLASK_RANGE; d += 6) { const nx = p.x + cs * d, ny = p.y + sn * d; if (wallAt(nx, ny)) break; tx = nx; ty = ny; }
@@ -106,6 +120,8 @@ export function updateFlasks() {
 
 export function useAbility(p) {
   const c = CLASSES[p.cls];
+  if (p.cls === CLS_BARD) return; // the Bard plays songs instead (see songs.js)
+  if (p.cls === CLS_ARTIFICER) { p.abcd = craftGadget(p) ? abMax(p) : 0.5; return; } // assemble the satchel into a gadget
   p.abcd = abMax(p);
   const stl0 = p.stealth, mul0 = p.sneakMul;
   const sm = p.cls === 1 || p.cls === 2 ? 1 : takeSneak(p); // only the damaging abilities break stealth
@@ -244,7 +260,7 @@ export function updateArrows() {
       b.y += Math.sin(b.a) * stepLen;
       if (wallAt(b.x, b.y)) { if (b.fire) explodeFire(b, px, py); dead = true; break; }
       for (const e of game.enemies) {
-        if (!e.alive || Math.hypot(e.x - b.x, e.y - b.y) > ETYPES[e.type].r + (b.fire ? 6 : 3)) continue;
+        if (!e.alive || Math.hypot(e.x - b.x, e.y - b.y) > ETYPES[e.type].r + (b.fire ? 6 : 3) || (b.hit && b.hit.has(e.id))) continue;
         if (b.fire) { explodeFire(b, b.x, b.y); dead = true; break; }
         hurtEnemy(e, b.dmg, b.owner, 60, b.a, !!b.crit);
         if (e.alive && b.owner.cls === 3 && !b.bolt && !b.kind) lodge(e, b.owner); // a Ranger's arrow stays stuck in what it hit
@@ -256,6 +272,7 @@ export function updateArrows() {
           for (const o of game.enemies) if (o !== e && o.alive && Math.hypot(o.x - e.x, o.y - e.y) <= BOLT_SPLASH + ETYPES[o.type].r) hurtEnemy(o, b.dmg * 0.55, b.owner, 40, Math.atan2(o.y - e.y, o.x - e.x), false);
           ev({ k: 'burst', x: r1(b.x), y: r1(b.y), r: BOLT_SPLASH });
         }
+        if (b.pierce > 0) { (b.hit || (b.hit = new Set())).add(e.id); b.pierce--; continue; } // a note passes through its first target
         dead = true;
         break;
       }

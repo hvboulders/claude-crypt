@@ -502,3 +502,33 @@ function drawWraith(e, r, now, f) { // the Wraith: a pale hooded spirit; it fade
 const ENEMY_DRAW = [drawSlime, drawSkeleton, drawBat, drawOrc, drawWarden, drawShopkeeper, drawArcher, drawCultist, drawBoar, drawImp, drawBlob, drawNecro, drawKing, drawBull, drawLich, drawHag, drawSmith, drawColossus, drawMimic, drawLily, drawToad, drawSentinel, drawCrawler, drawRevenant, drawWraith];
 const ENEMY_TOP = [1.1, 1.4, 1.9, 1.25, 1.75, 1.6, 1.4, 1.5, 1.0, 1.7, 1.1, 2.0, 1.15, 1.9, 2.4, 2.1, 1.9, 2.3, 1.5, 1.9, 1.5, 1.9, 1.2, 1.9, 1.9]; // sprite height above centre, in radii (for bars/labels)
 
+
+// The Crossroads portals: a swirling disc in the palette of the biome behind it, a dashed ring marking where counts as inside, its name, and one pip per
+// player standing in it. The tagline appears when you are close; a gold ring fills while everyone holds still.
+function drawPortals(now) {
+  if (!xroads) return;
+  const me = players.get(myId), t = now / 1000, hold = xvotes[2] || 0;
+  ctx.save(); ctx.lineCap = 'round'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  xroads.forEach(([, name, pal, tag, x, y], i) => {
+    const c = (PALS[pal] || PALS[0]).wl, n = xvotes[i] | 0;
+    ctx.save(); ctx.translate(x, y);
+    ctx.strokeStyle = rgb(c, 2, .4 + .15 * Math.sin(t * 2 + i)); ctx.lineWidth = 2; ctx.setLineDash([7, 7]); ctx.lineDashOffset = -now / 60;
+    ctx.beginPath(); ctx.arc(0, 0, 52, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+    const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 32); g.addColorStop(0, rgb(c, 3.4, .95)); g.addColorStop(.55, rgb(c, 2, .7)); g.addColorStop(1, rgb(c, 1, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 32, 0, 6.283); ctx.fill();
+    ctx.lineWidth = 3;
+    for (let k = 0; k < 3; k++) { const a = t * (1.3 + .35 * k) * (k & 1 ? -1 : 1) + k * 2.09; ctx.strokeStyle = rgb(c, 2.8, .85 - .15 * k); ctx.beginPath(); ctx.arc(0, 0, 9 + k * 7, a, a + 1.6); ctx.stroke(); }
+    if (n && hold > 0) { ctx.strokeStyle = '#ffe08a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 58, -1.5708, -1.5708 + 6.283 * Math.min(1, hold)); ctx.stroke(); }
+    ctx.font = '800 14px system-ui'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(8,8,16,.9)'; ctx.fillStyle = '#fff';
+    ctx.strokeText(name, 0, -44); ctx.fillText(name, 0, -44);
+    for (let k = 0; k < n; k++) { ctx.fillStyle = '#ffe08a'; ctx.strokeStyle = 'rgba(8,8,16,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc((k - (n - 1) / 2) * 12, 44, 4.5, 0, 6.283); ctx.fill(); ctx.stroke(); }
+    if (me && Math.hypot(me.x - x, me.y - y) < 170 && tag) {
+      ctx.font = '600 11px system-ui'; const words = tag.split(' '), lines = []; let cur = '';
+      for (const w of words) { if (ctx.measureText(cur + ' ' + w).width > 210 && cur) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
+      if (cur) lines.push(cur);
+      lines.forEach((ln, k) => { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,8,16,.9)'; ctx.fillStyle = '#d8d8ea'; ctx.strokeText(ln, 0, 66 + k * 13); ctx.fillText(ln, 0, 66 + k * 13); });
+    }
+    ctx.restore();
+  });
+  ctx.restore();
+}

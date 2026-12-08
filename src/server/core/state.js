@@ -1,4 +1,4 @@
-import { CLASSES, TICK, TILE, envNum } from '../config.js';
+import { CLASSES, SONG_DMG, SONG_HASTE, TICK, TILE, envNum } from '../config.js';
 import { hasRelic } from '../data/relics.js';
 import { SHRINE_BOON } from '../data/teamwork.js';
 import { tick } from '../game/tick.js';
@@ -11,7 +11,7 @@ let nextPid = 1;
 export const allocPid = () => nextPid++;
 export const newGame = () => ({
   grid: null, W: 0, H: 0, depth: 0, rooms: [], stairs: null,
-  enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], bossAt: {}, lastBoss: 0, secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
+  enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], bossAt: {}, lastBoss: 0, actBiome: {}, cross: null, gadgets: [], secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
   phase: 'play', timer: 0, trans: '', msg: '',
   level: 1, xp: 0, events: [], tickN: 0,
   runT0: Date.now(), kills: 0, bossesSlain: [], endVotes: new Set(), endVoteT: 0, kick: null, kickCool: 0, idleSent: false, emptySince: 0, dirty: false, bank: 0, shrines: [], used: {}, bless: 0, puzzles: [],
@@ -50,7 +50,8 @@ export function tickLobbies() {
 export const maxHp = (p) => Math.max(30, CLASSES[p.cls].hp + 12 * (game.level - 1) + 20 * p.up.hp + (hasRelic(p, 'mushroom') ? 20 : 0) - (hasRelic(p, 'cannon') ? 30 : 0));
 export const dmgMult = () => 1 + 0.1 * (game.level - 1);
 export const adrenaline = (p) => hasRelic(p, 'adren') && p.state === 0 && p.hp < maxHp(p) * 0.35; // Adrenaline is live while you are nearly dead
-export const pdm = (p) => dmgMult() * (1 + 0.1 * p.up.dmg) * (hasRelic(p, 'mushroom') ? 1.15 : 1) * (hasRelic(p, 'cannon') ? 1.45 : 1) * (adrenaline(p) ? 1.4 : 1) * (game.bless && game.bless === game.depth ? SHRINE_BOON : 1);
+export const pdm = (p) => (p.buff && p.buff.dmg > 0 ? SONG_DMG : 1) * dmgMult() * (1 + 0.1 * p.up.dmg) * (hasRelic(p, 'mushroom') ? 1.15 : 1) * (hasRelic(p, 'cannon') ? 1.45 : 1) * (adrenaline(p) ? 1.4 : 1) * (game.bless && game.bless === game.depth ? SHRINE_BOON : 1);
+export const hasteMul = (p) => (p.buff && p.buff.haste > 0 ? 1 / SONG_HASTE : 1); // the Bard's Quickstep: attacks come faster
 export const abMax = (p) => CLASSES[p.cls].abcd * Math.pow(0.88, p.up.ab) * (hasRelic(p, 'hourglass') ? 0.7 : 1);
 export const xpNext = () => Math.round(30 * Math.pow(game.level, 1.4) + 20);
 

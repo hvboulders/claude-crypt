@@ -38,6 +38,7 @@ function drawMinimap(now) {
   mctx.drawImage(mmT, 0, 0, W * 3, H * 3, 0, 0, mm.width, mm.height);
   const nm = big ? new Map(roster.map((r) => [r[0], r[1]])) : null;
   if (stairs && stairsSeen) { const q = big ? s * .55 : 3; mctx.fillStyle = stairs.open ? '#ffd34d' : '#ff6b6b'; mctx.fillRect((stairs.x / TILE) * s - q, (stairs.y / TILE) * s - q, q * 2, q * 2); if (big) { mctx.fillStyle = '#fff'; mctx.font = '700 12px system-ui'; mctx.fillText('Stairs', (stairs.x / TILE) * s + q + 3, (stairs.y / TILE) * s + 4); } }
+  if (xroads) for (const [, nm2, pal, , px, py] of xroads) { const q = big ? s * .6 : 3.5; mctx.fillStyle = rgb(PALS[pal].wl, 2.4); mctx.fillRect((px / TILE) * s - q, (py / TILE) * s - q, q * 2, q * 2); if (big) { mctx.fillStyle = '#fff'; mctx.font = '700 12px system-ui'; mctx.fillText(nm2, (px / TILE) * s + q + 3, (py / TILE) * s + 4); } }
   if (shopPos) { // the shop: a "$" badge once its tile has been seen (gold = open, red = hostile, grey = ransacked)
     const si = Math.floor(shopPos[1] / TILE) * W + Math.floor(shopPos[0] / TILE);
     if (seen[si]) {

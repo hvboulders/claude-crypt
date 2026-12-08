@@ -15,6 +15,7 @@ let abLatch = false, sLatch = false; const keys = {}; const mouse = { x: innerWi
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   keys[e.code] = true;
+  if (joined && !e.repeat && bardPlaying() && NOTE_KEY[e.code] !== undefined) { e.preventDefault(); sendNote(NOTE_KEY[e.code]); } // a Bard holding the ability key: the arrow/WASD keys are notes
   if (joined && e.code === 'KeyQ' && !e.repeat) sLatch = true; // secondary attack
   if (joined && e.code === 'KeyE' && !e.repeat) { abLatch = true; sendQte(); } // the latch makes sure even a very quick tap reaches the next input packet
   if (joined && wheelOpen && /^(Digit|Numpad)[1-8]$/.test(e.code)) { wheelSel = +e.code.slice(-1) - 1; closeWheel(true); return; }
@@ -47,6 +48,10 @@ cv.addEventListener('mousedown', (e) => {
   } if (e.button === 0) mouse.down = true; if (e.button === 1) { e.preventDefault(); mouse.mid = true; sLatch = true; } if (e.button === 2) { mouse.right = true; abLatch = true; sendQte(); } });
 addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; if (e.button === 1) mouse.mid = false; if (e.button === 2) mouse.right = false; });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
+// The Bard: hold the ability key (E or right-click) and tap a direction for each note of a song: up 0, right 1, down 2, left 3 (arrows or WASD)
+const NOTE_KEY = { KeyW: 0, ArrowUp: 0, KeyD: 1, ArrowRight: 1, KeyS: 2, ArrowDown: 2, KeyA: 3, ArrowLeft: 3 };
+function bardPlaying() { const me = players.get(myId); return !!me && me.cls === CLS_BARD && me.state === 0 && !wheelOpen && (keys.KeyE || mouse.right || bardHold > performance.now()); }
+function sendNote(n) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'note', n })); }
 const QTE_MS = 1200, QTE_AT = .75; // the Cleric's prayer ring (mirrors the server)
 const qteNow = (p) => p && p.qT0 != null ? Math.max(0, Math.min(1.05, (performance.now() - p.qT0) / QTE_MS)) : -1;
 function sendQte() { // pressing the ability key again while praying: report how far the ring had closed
@@ -59,9 +64,9 @@ const aimAngle = () => wheelOpen ? lastAim : TOUCH ? (lastAim = touchAim()) : (l
 
 function sendInput() {
   if (!joined || !ws || ws.readyState !== 1) return;
-  const mx = TOUCH ? T.mx : (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-  const my = TOUCH ? T.my : (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-  ws.send(JSON.stringify({ t: 'in', mx: +mx.toFixed(2), my: +my.toFixed(2), a: +aimAngle().toFixed(3), f: !wheelOpen && (mouse.down || keys.Space || T.atk) ? 1 : 0, ab: !wheelOpen && (mouse.right || keys.KeyE || abLatch) ? 1 : 0, s: !wheelOpen && (mouse.mid || keys.KeyQ || sLatch) ? 1 : 0 })); abLatch = sLatch = false;
+  const playing = bardPlaying(), mx = playing ? 0 : TOUCH ? T.mx : (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const my = playing ? 0 : TOUCH ? T.my : (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  ws.send(JSON.stringify({ t: 'in', mx: +mx.toFixed(2), my: +my.toFixed(2), a: +aimAngle().toFixed(3), f: !wheelOpen && (mouse.down || keys.Space || T.atk) ? 1 : 0, ab: !wheelOpen && (mouse.right || keys.KeyE || abLatch || bardPlaying()) ? 1 : 0, s: !wheelOpen && (mouse.mid || keys.KeyQ || sLatch) ? 1 : 0 })); abLatch = sLatch = false;
 }
 
 
