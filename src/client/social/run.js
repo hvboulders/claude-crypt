@@ -8,7 +8,7 @@ function renderKick() { // a small button under the party panel: appears when a 
   if (kickV) {
     if (kickV.to === myId) { el.style.display = 'none'; return; }
     const mine = kickV.v.includes(myId); to = kickV.to; cls = mine ? 'mine' : 'vote';
-    txt = mine ? `✔ You voted to remove ${kickV.name} (${kickV.v.length}/${kickV.need})` : `🗳 Remove ${kickV.name} for being idle? (${kickV.v.length}/${kickV.need}) Click to vote yes`;
+    txt = mine ? `✔ You voted to remove ${kickV.name} (${kickV.v.length}/${kickV.need})` : `🗳 Remove ${kickV.name}${kickV.idle ? ' for being idle' : ''}? (${kickV.v.length}/${kickV.need}) Click to vote yes`;
   } else {
     const c = idleL.filter((x) => x[0] !== myId && players.has(x[0])).sort((a, b) => b[1] - a[1])[0];
     if (!c || players.size < 2) { el.style.display = 'none'; return; }
@@ -21,12 +21,35 @@ $('kick').onclick = () => {
   const to = +$('kick').dataset.to; if (!to || !ws || ws.readyState !== 1 || (kickV && kickV.v.includes(myId))) return;
   ws.send(JSON.stringify({ t: 'kick', to }));
 };
+// Click a name in the party panel (top left) to put that player to a vote
+let pmenu = null, pmenuFor = 0;
+function closePartyMenu() { if (pmenu) pmenu.style.display = 'none'; pmenuFor = 0; }
+function openPartyMenu(id, row) {
+  if (pmenuFor === id && pmenu && pmenu.style.display === 'block') { closePartyMenu(); return; }
+  const r = roster.find((x) => x[0] === id), name = r ? r[1] : 'this player';
+  if (!pmenu) { pmenu = document.createElement('div'); pmenu.id = 'pmenu'; document.body.appendChild(pmenu); }
+  pmenu.innerHTML = ''; pmenuFor = id;
+  const h = document.createElement('div'); h.className = 'ph'; h.textContent = name; pmenu.appendChild(h);
+  const b = document.createElement('button'), note = document.createElement('div'); note.className = 'pn';
+  let off = false, txt = `🗳 Vote to remove ${name}`;
+  if (!kickD) { off = true; txt = 'Vote kick is switched off here'; }
+  else if (kickV && kickV.to === id) { off = kickV.v.includes(myId); txt = off ? `✔ You voted (${kickV.v.length}/${kickV.need})` : `🗳 Vote yes (${kickV.v.length}/${kickV.need})`; }
+  else if (kickV) { off = true; txt = 'A vote is already running'; }
+  else if (players.size < 3 && !idleL.some((x) => x[0] === id)) note.textContent = 'With two players you can only vote out someone idle. Drag them with V instead if they are down or away.';
+  b.textContent = txt; b.disabled = off;
+  b.onclick = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'kick', to: id })); closePartyMenu(); };
+  pmenu.append(b, note);
+  const c = document.createElement('button'); c.className = 'pc'; c.textContent = 'Cancel'; c.onclick = closePartyMenu; pmenu.appendChild(c);
+  const rc = row.getBoundingClientRect(); pmenu.style.top = Math.max(8, rc.top - 4) + 'px'; pmenu.style.display = 'block';
+}
+addEventListener('pointerdown', (e) => { if (pmenu && pmenu.style.display === 'block' && !pmenu.contains(e.target) && !(e.target.closest && e.target.closest('#party .row'))) closePartyMenu(); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape') closePartyMenu(); });
 function showKicked(m) { // voted out for being idle: back to the lobby, and no automatic reconnect
   joined = false; reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; }
   sockGen++; try { if (ws) ws.close(); } catch { /* the server lets go anyway */ } ws = null;
   closeShop(); closeShrine(); closeChecks(); closeGive(); closeWheel();
   players.clear(); enemies.clear(); voteV = []; voteNeed = 0; kickV = null; idleL = []; bannerUntil = 0;
-  for (const id of ['invite', 'endrun', 'reconn', 'ctlBtn', 'kick']) $(id).style.display = 'none'; setControls(false);
+  for (const id of ['invite', 'endrun', 'reconn', 'ctlBtn', 'kick']) $(id).style.display = 'none'; setControls(false); closePartyMenu();
   const mins = Math.max(1, Math.ceil((m.secs || 300) / 60));
   $('lobby').style.display = ''; lastAct = Date.now();
   $('err').textContent = `You were voted out of the party for being idle. You can rejoin in about ${mins} minute${mins > 1 ? 's' : ''}.`;

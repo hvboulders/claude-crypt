@@ -47,7 +47,8 @@ function updateHud(me, dt) {
     const info = new Map(roster.map((r) => [r[0], r]));
     for (const [id, p] of [...players].sort((a, b) => a[0] - b[0])) {
       const r = info.get(id), c = CLS[p.cls];
-      const row = document.createElement('div'); row.className = 'row' + (id === myId ? ' me' : '');
+      const row = document.createElement('div'); row.className = 'row' + (id === myId ? ' me' : ' pick');
+      if (id !== myId) { row.title = 'Click for options: vote to remove this player'; row.onclick = () => openPartyMenu(id, row); }
       const nm = document.createElement('div'); nm.className = 'nm';
       const a = document.createElement('span'); a.textContent = (r ? r[1] : '?') + ' · ' + c.n; a.style.color = c.col;
       const b = document.createElement('span'); b.className = 'st';

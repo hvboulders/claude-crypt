@@ -1,4 +1,4 @@
-import { CLASSES, CLS_BARD, DT, SONG_HASTE, LUNGE_MAX, LUNGE_PER_HIT, LUNGE_SPD, LUNGE_TURN, PLAYER_R, QTE_DUR } from '../config.js';
+import { CLASSES, CLS_BARD, DRAG_SLOW, DT, SONG_HASTE, LUNGE_MAX, LUNGE_PER_HIT, LUNGE_SPD, LUNGE_TURN, PLAYER_R, QTE_DUR } from '../config.js';
 import { adrenaline, angDiff, ev, game, maxHp, moveCircle, players } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { HZ } from '../data/biomes.js';
@@ -59,15 +59,15 @@ export function updatePlayers() {
       }
     } else {
       const { mx, my } = p.input, len = Math.hypot(mx, my);
-      const sp = c.spd * (1 + 0.06 * p.up.spd) * (hasRelic(p, 'mushroom') ? 1.08 : 1) * (hasRelic(p, 'boots') ? 1.18 : 1) * (adrenaline(p) ? 1.15 : 1) * (p.qte ? 0.55 : 1) * (p.flame ? 0.6 : 1) * (p.inMire ? HZ.mire.slow : 1) * (p.buff.haste > 0 ? SONG_HASTE : 1) * (p.cls === CLS_BARD && p.input.ab ? 0 : 1); // praying and flame-throwing slow you
+      const sp = c.spd * (1 + 0.06 * p.up.spd) * (hasRelic(p, 'mushroom') ? 1.08 : 1) * (hasRelic(p, 'boots') ? 1.18 : 1) * (adrenaline(p) ? 1.15 : 1) * (p.qte ? 0.55 : 1) * (p.flame ? 0.6 : 1) * (p.drag ? DRAG_SLOW : 1) * (p.inMire ? HZ.mire.slow : 1) * (p.buff.haste > 0 ? SONG_HASTE : 1) * (p.cls === CLS_BARD && p.input.ab ? 0 : 1); // praying and flame-throwing slow you
       if (len > 0) moveCircle(p, (mx / len) * sp * DT, (my / len) * sp * DT, PLAYER_R);
     }
     p.a = p.lunge ? p.lunge.a : p.input.a;
     if (p.qte) { p.qte.t += DT; if (p.qte.t >= QTE_DUR) finishPrayer(p, 'fizzle'); } // too late
     if (p.flame) { p.flame.t -= DT; p.flame.tk -= DT; if (p.flame.tk <= 0) { p.flame.tk += 0.1; flameTick(p); } if (p.flame.t <= 0) p.flame = null; }
-    const playing = p.cls === CLS_BARD && p.input.ab; // a Bard who is playing a song does not fight
+    const playing = (p.cls === CLS_BARD && p.input.ab) || p.drag; // a Bard who is playing a song, or anyone dragging a teammate, does not fight
     if (p.input.f && p.cd <= 0 && !p.qte && !p.flame && !playing) basicAttack(p); // no swinging while you pray or breathe fire
-    if ((p.input.ab || p.abTap) && p.abcd <= 0 && p.cls !== CLS_BARD) useAbility(p);
+    if ((p.input.ab || p.abTap) && p.abcd <= 0 && p.cls !== CLS_BARD && !p.drag) useAbility(p);
     p.abTap = 0;
     if ((p.input.s || p.sTap) && p.cd2 <= 0 && !p.qte && !p.flame && !playing) secondaryAttack(p);
     p.sTap = 0;

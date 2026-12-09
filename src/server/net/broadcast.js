@@ -1,4 +1,5 @@
 import { CLS_ARTIFICER, CLS_BARD, MORTAR_FUSE, QTE_DUR, VIS2 } from '../config.js';
+import { draggable } from '../game/drag.js';
 import { abMax, game, los, maxHp, players, xpNext } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { ETYPES } from '../data/enemies.js';
@@ -32,6 +33,8 @@ export function broadcastState() {
   }
   const eb = [];
   for (const s of game.eshots) if (visible(s.x, s.y)) eb.push([r1(s.x), r1(s.y), r2(s.a), s.kind]);
+  const drags = [], ddl = [], nowT = Date.now(); // who is dragging whom, and who could be dragged (downed, dead or idle teammates)
+  for (const q of players.values()) { if (q.drag) drags.push([q.id, q.drag]); if (draggable(q, nowT)) ddl.push(q.id); }
   const ls = [];
   for (const l of game.loot) if (visible(l.x, l.y)) ls.push(l.kind === 3 || l.kind === 5 ? [l.kind, r1(l.x), r1(l.y), l.v] : [l.kind, r1(l.x), r1(l.y)]);
   const ar = [];
@@ -47,7 +50,7 @@ export function broadcastState() {
   for (const q of game.tele) if (visible(q.x, q.y)) tg.push(q.line ? [r1(q.x0), r1(q.y0), 0, r2(1 - q.t / q.max), q.col, r2(q.a), q.len, q.w] : [r1(q.x), r1(q.y), q.r, r2(1 - q.t / q.max), q.col]);
   const st = game.stairs;
   const msg = {
-    t: 's', p: ps, e: es, l: ls, ar, eb, bm, fk, pl, hs, tg, sk: game.shop ? game.shop.state : 0, st: st ? [st.x, st.y, st.open ? 1 : 0] : null,
+    t: 's', dr: drags.length ? drags : undefined, dd: ddl.length ? ddl : undefined, p: ps, e: es, l: ls, ar, eb, bm, fk, pl, hs, tg, sk: game.shop ? game.shop.state : 0, st: st ? [st.x, st.y, st.open ? 1 : 0] : null,
     gd: game.gadgets.length ? game.gadgets.map((g) => [g.id, g.type, r1(g.x), r1(g.y), r2(g.t / g.max), g.n, g.owner.id, g.shell ? r1(g.shell.x) : 0, g.shell ? r1(g.shell.y) : 0, g.shell ? r2(1 - g.shell.t / MORTAR_FUSE) : 0, r2(g.aim || 0)]) : undefined,
     xv: game.cross ? [...game.cross.votes, r2(game.cross.hold / XR_HOLD)] : undefined,
     d: game.depth, lv: game.level, xp: game.xp, xn: xpNext(),

@@ -311,3 +311,19 @@
 @media (orientation: landscape) { #tnotes { bottom: calc(18px + env(safe-area-inset-bottom)); } #tnotes button { width: 52px; height: 52px; } }
 #tnotes button { width: 58px; height: 58px; border-radius: 14px; border: 2px solid rgba(255,143,208,.6); background: rgba(12,13,24,.85); font: 800 28px system-ui; touch-action: manipulation; }
 #tnotes button:active { background: rgba(255,143,208,.35); }
+
+/* the touch drag button */
+#tdrag { position: fixed; right: calc(130px + env(safe-area-inset-right)); bottom: calc(170px + env(safe-area-inset-bottom)); z-index: 30; display: none; padding: 12px 16px; border-radius: 14px; border: 2px solid #ffd34d; background: rgba(12,13,24,.88); color: #ffd34d; font: 800 15px system-ui; touch-action: none; }
+#tdrag:active { background: rgba(255,211,77,.3); }
+
+/* clicking a teammate in the party panel */
+#party .row.pick { cursor: pointer; border-radius: 6px; padding: 1px 4px; margin-left: -4px; margin-right: -4px; }
+#party .row.pick:hover { background: rgba(255,255,255,.09); }
+#pmenu { position: fixed; left: 258px; display: none; z-index: 20; background: rgba(14,16,28,.96); border: 1px solid #5a4a20; border-radius: 10px; padding: 10px; width: 230px; font-size: 13px; }
+#pmenu .ph { font-weight: 800; margin-bottom: 8px; }
+#pmenu button { display: block; width: 100%; padding: 8px 10px; margin-top: 6px; border-radius: 8px; border: 1px solid #ff9f43; background: rgba(40,24,8,.9); color: #ffe3a8; font: 700 13px system-ui; cursor: pointer; text-align: left; }
+#pmenu button:hover:not(:disabled) { color: #fff; border-color: #ffd34d; }
+#pmenu button:disabled { opacity: .55; cursor: default; border-color: #3a4160; }
+#pmenu button.pc { border-color: #3a4160; background: transparent; color: #cfd3e6; }
+#pmenu .pn { font-size: 11px; opacity: .75; margin-top: 6px; line-height: 1.35; }
+body.touch #pmenu { left: 12px; top: auto !important; bottom: 40%; }

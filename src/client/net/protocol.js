@@ -16,8 +16,8 @@ function onMsg(m) {
   }
   if (m.t === 'idle') { idleL = m.l || []; renderKick(); return; }
   if (m.t === 'kickvote') {
-    const had = kickV; kickV = m.to ? { to: m.to, name: m.name, v: m.v || [], need: m.need | 0 } : null;
-    if (kickV && kickV.to === myId && (!had || had.to !== myId)) { bannerText = 'Your party is voting to remove you for being idle. Move to stay!'; bannerUntil = performance.now() + 6000; }
+    const had = kickV; kickV = m.to ? { to: m.to, name: m.name, v: m.v || [], need: m.need | 0, idle: !!m.idle } : null;
+    if (kickV && kickV.to === myId && (!had || had.to !== myId)) { bannerText = kickV.idle ? 'Your party is voting to remove you for being idle. Move to stay!' : 'Your party has started a vote to remove you.'; bannerUntil = performance.now() + 6000; }
     renderKick(); return;
   }
   if (m.t === 'kicked') { showKicked(m); return; }
@@ -115,7 +115,7 @@ function onMsg(m) {
     pzSt = new Map(); for (const [id, st, pr, mk2] of m.pz || []) pzSt.set(id, [st, pr, mk2]);
     loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || []; hzState = new Map(); for (const [i, st, pr] of m.hs || []) hzState.set(i, [st, pr]);
     stairs = m.st ? { x: m.st[0], y: m.st[1], open: !!m.st[2] } : null; xvotes = m.xv || [0, 0, 0];
-    shopState = m.sk || 0; gadgets = m.gd || []; gadgetsT = performance.now(); // gadgets: [id, type, x, y, life fraction, parts, owner, shell x, shell y, shell progress, aim]
+    shopState = m.sk || 0; drags = m.dr || []; draggable = new Set(m.dd || []); gadgets = m.gd || []; gadgetsT = performance.now(); // gadgets: [id, type, x, y, life fraction, parts, owner, shell x, shell y, shell progress, aim]
     level = m.lv; xp = m.xp; xpn = m.xn; phase = m.ph; phaseMsg = m.pm;
     for (const e of m.ev) onEvent(e);
     const me = players.get(myId);

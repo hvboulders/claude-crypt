@@ -1,4 +1,5 @@
 import { DEBUG, TILE } from '../config.js';
+import { clearDrags } from '../game/drag.js';
 import { game, maxHp, players } from '../core/state.js';
 import { rnd } from '../core/util.js';
 import { BIOMES, biomeFor } from '../data/biomes.js';
@@ -32,7 +33,7 @@ export function startFloor(depth, fullHeal, forceMods, forceBiome) {
   const lid = biome ? biome.id : 'crypt', d = genDungeon(depth, lid);
   Object.assign(game, { grid: d.g, W: d.W, H: d.H, rooms: d.rooms, depth, enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], secrets: [], hints: [], pings: [], pins: [], events: [], phase: 'play', timer: 0, msg: '' });
   game.mods = Array.isArray(forceMods) ? forceMods.filter((id) => MODS.some((m) => m.id === id)) : rollMods(depth); game.mod = modFx(game.mods); // this floor's twists
-  game.biome = biome; game.hazards = []; game.cross = null; game.gadgets = [];
+  game.biome = biome; game.hazards = []; game.cross = null; game.gadgets = []; clearDrags();
   game.fields.clear(); game.shrines = []; game.used = {}; game.bless = 0; // the bank carries over; shrines, once-per-floor boons and blessings do not
   const np = Math.max(1, players.size);
   const spawnRoom = d.rooms[0];

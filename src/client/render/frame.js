@@ -339,6 +339,7 @@ function frame(now) {
   }
 
   drawGadgets(now);
+  drawDrags(now);
 
   // players
   const nameOf = new Map(roster.map((r) => [r[0], r[1]]));

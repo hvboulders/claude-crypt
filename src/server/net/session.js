@@ -173,6 +173,8 @@ export function onMessage(client, text) {
     if (p.input.mx || p.input.my || m.f || m.ab || m.s) p.activeT = Date.now();
     p.input.ab = m.ab ? 1 : 0;
     p.input.s = m.s ? 1 : 0;
+    p.input.dg = m.dg ? 1 : 0; // the drag key (holding it counts as being here)
+    if (m.dg) p.activeT = Date.now();
     if (m.s) p.sTap = 1;
     if (m.ab) p.abTap = 1; // latched until the next tick, so a quick tap is not lost between two input packets
   } else if (m.t === 'qte') qtePress(p, Number(m.q));

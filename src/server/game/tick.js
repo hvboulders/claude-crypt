@@ -5,6 +5,7 @@ import { updateBombs } from './bombs.js';
 import { updateGadgets } from './gadgets.js';
 import { updateEShots, updateEnemies, updateTele } from './enemies.js';
 import { updateLoot } from './loot.js';
+import { updateDrag } from './drag.js';
 import { updatePlayers } from './players.js';
 import { broadcastAll, broadcastState } from '../net/broadcast.js';
 import { pinsMsg } from '../net/session.js';
@@ -35,6 +36,7 @@ export function tick() {
     }
     updateHazards();
     updatePlayers();
+    updateDrag();
     updateArrows();
     updateEShots();
     updateBombs();

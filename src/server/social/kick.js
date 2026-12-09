@@ -4,23 +4,23 @@ import { broadcastAll } from '../net/broadcast.js';
 import { onClose } from '../net/session.js';
 import { frame, send } from '../net/websocket.js';
 
-// ---------- vote kick: only for players who have genuinely done nothing for KICK_IDLE_SECS ----------
+// ---------- vote kick: any teammate can be put to a vote (with three or more players); someone idle for KICK_IDLE_SECS can be voted out in a pair too, and moving cancels that vote ----------
 export const idleSecs = (p, now = Date.now()) => Math.max(0, Math.floor((now - (p.activeT || now)) / 1000));
 export const kickNeed = () => Math.floor((players.size - 1) / 2) + 1; // a majority of everyone except the player in question
 export function kickMsg() {
   const k = game.kick, t = k && players.get(k.to);
   if (!k || !t) return { t: 'kickvote', to: 0 };
-  return { t: 'kickvote', to: k.to, name: t.name, v: [...k.v], need: kickNeed(), secs: Math.max(0, Math.ceil((KICK_VOTE_MS - (Date.now() - k.t0)) / 1000)) };
+  return { t: 'kickvote', to: k.to, name: t.name, idle: k.idle ? 1 : 0, v: [...k.v], need: kickNeed(), secs: Math.max(0, Math.ceil((KICK_VOTE_MS - (Date.now() - k.t0)) / 1000)) };
 }
 export function doKick(t) {
-  game.kick = null;
+  const k0 = game.kick; game.kick = null;
   const c = t.client;
   if (t.tok) kickBans.set(curLob.id + '|' + t.tok, Date.now() + KICK_BAN_MS);
-  ev({ k: 'msg', text: `${t.name} was voted out of the party for being idle` });
+  ev({ k: 'msg', text: `${t.name} was voted out of the party${k0 && k0.idle ? ' for being idle' : ''}` });
   send(c, { t: 'kicked', secs: Math.round(KICK_BAN_MS / 1000) });
   c.kicked = true; onClose(c); c.player = null; c.ended = true;
   setTimeout(() => { try { c.socket.end(frame(8, Buffer.alloc(0))); } catch { /* already gone */ } }, 500);
-  console.log(`vote kick: ${t.name} removed for being idle`);
+  console.log(`vote kick: ${t.name} removed${k0 && k0.idle ? ' for being idle' : ''}`);
   broadcastAll(kickMsg());
 }
 export function checkKick() { // true when the vote is over (kicked, or the target left on their own)
@@ -48,10 +48,10 @@ export function handleKick(p, m) {
     return;
   }
   if (now < game.kickCool) return note('Give it a moment before calling another vote.');
-  if (t.state !== 0) return note(`${t.name} is down, not away.`);
-  if (idleSecs(t, now) < KICK_IDLE_SECS) return note(`${t.name} has been active in the last ${KICK_IDLE_SECS} seconds, so they cannot be voted out.`);
-  game.kick = { to: t.id, v: new Set([p.id]), t0: now };
-  ev({ k: 'msg', text: `${p.name} started a vote to remove ${t.name} for being idle (1/${kickNeed()})` });
+  const idle = t.state === 0 && idleSecs(t, now) >= KICK_IDLE_SECS; // an idle player can be voted out by a lone teammate; anyone else needs a party of three or more, so two players cannot just boot each other
+  if (!idle && players.size < 3) return note('With only two of you a vote can only remove someone who has been idle. Use End run, or drag a teammate who is down or away.');
+  game.kick = { to: t.id, v: new Set([p.id]), t0: now, idle };
+  ev({ k: 'msg', text: `${p.name} started a vote to remove ${t.name}${idle ? ' for being idle' : ''} (1/${kickNeed()})` });
   if (!checkKick()) broadcastAll(kickMsg());
 }
 export function kickHousekeeping(now) {
@@ -60,8 +60,8 @@ export function kickHousekeeping(now) {
   if (k) {
     const t = players.get(k.to);
     if (!t) checkKick();
-    else if (t.activeT > k.t0) cancelKick(`${t.name} is back: the vote was called off`, true);
-    else if (t.state !== 0) cancelKick(`${t.name} is down: the vote was called off`, false);
+    else if (k.idle && t.activeT > k.t0) cancelKick(`${t.name} is back: the vote was called off`, true);
+    else if (k.idle && t.state !== 0) cancelKick(`${t.name} is down: the vote was called off`, false);
     else if (now - k.t0 > KICK_VOTE_MS) cancelKick(`The vote to remove ${t.name} expired`, true);
     else checkKick();
   }

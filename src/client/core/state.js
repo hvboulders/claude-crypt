@@ -16,6 +16,7 @@ let W = 0, H = 0, grid = null, seen = null, vis = null;
 const players = new Map(), enemies = new Map();
 let xroads = null, xvotes = [0, 0, 0]; // the Crossroads: [id, name, palette, tagline, x, y] per portal; votes for each and the hold-still progress 0-1
 let gadgets = [], gadgetsT = 0, bardFx = 0;
+let drags = [], draggable = new Set(), touchDrag = false; // dragging: [dragger, dragged] pairs, who could be dragged, and the touch drag button state
 let loot = [], stairs = null, stairsSeen = false, arrows = [], arrowsT = 0, eshots = [], eshotsT = 0;
 let biome = null, hazards = [], hzState = new Map(); // biome: [id, name, palette, tagline]; hazards: [kind 0 mire / 1 vent, x, y, r]; hzState: vent index -> [stage, progress]
 let flasks = [], pools = [], bombs = [], bombsT = 0, crack = new Set(), shake = 0, mmSec = null;

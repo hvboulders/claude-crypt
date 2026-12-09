@@ -66,6 +66,8 @@ export const SONG_DMG = 1.3, SONG_HASTE = 1.25, SONG_GUARD = 0.7, DISCORD_SLOW =
 export const SHRIEK_RANGE = 92, SHRIEK_ARC = 1.7, SHRIEK_DMG = 0.5, SHRIEK_KB = 220, SHRIEK_STUN = 0.5;
 // Artificer: kills drop scrap (only while an Artificer is in the party): Cogs, Coils and Crystals. Up to BAG_MAX are kept in the satchel, and E assembles everything in it
 // into a gadget; what it becomes depends on the mix. Its wrench repairs gadgets, and Q dismantles one for half the parts back.
+// Dragging: hold the drag key next to a downed or dead teammate, or one who has been idle for DRAG_IDLE_SECS, to pull them along
+export const DRAG_REACH = 40, DRAG_GAP = 34, DRAG_BREAK = 72, DRAG_IDLE_SECS = 15, DRAG_SLOW = 0.65, DRAG_SPEED = 190;
 export const GATHER_R = 70; // how far Q reaches to gather scrap
 export const BAG_MAX = 8, BAG_MIN = 3, SCRAP_RATE = 0.25, GADGET_MAX = 3, REPAIR_SECS = 3;
 export const GADGETS = ['Sentry', 'Stun Coil', 'Ward Pylon', 'Mortar']; // by dominant part (Cog, Coil, Crystal); a balanced mix of all three makes a Mortar
