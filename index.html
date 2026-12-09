@@ -55,7 +55,37 @@
 <div id="relics"></div>
 <div id="relicpop"></div>
 <div id="shopHint">Press <b>F</b> to <span id="shopHintTxt">open the shop</span></div>
-<div id="help">WASD / arrows: move<br>Mouse: aim · Click / Space: attack<br>E / Right-click: class ability (Cleric: press again to time the prayer)<br>Q / Middle-click: secondary attack<br>B: drop a bomb (rocks, cracked walls)<br>R: drink a potion (you can carry 2)<br>C: skill checks (roll a d20: Insight, Stealth)<br>Relics: dropped by Wardens, hidden in secret rooms and guarded vaults<br>Stand next to a downed ally to revive them<br>F: shop (a new room each floor) or a Stone Shrine<br>Enter: chat · hold G: emotes · G + right-click: pin the map, or mark an enemy (+25% dmg)<br>T: give a friend a potion, bomb, gold or relic (a potion revives)<br>Plates, barred vaults, rune circles: teamwork puzzles that pay a relic<br>M / click the minimap: big map · I: invite link</div>
+<button id="ctlBtn" type="button" title="Show the controls (K)">⌨ Controls</button>
+<div id="controls"><div class="box">
+  <h2>CONTROLS</h2>
+  <div class="cols">
+    <div><h3>Move &amp; fight</h3><dl>
+      <dt>WASD / arrows</dt><dd>move</dd>
+      <dt>Mouse</dt><dd>aim</dd>
+      <dt>Click / Space</dt><dd>attack</dd>
+      <dt>E / right-click</dt><dd>class ability (Cleric: press again to time the prayer)</dd>
+      <dt>Q / middle-click</dt><dd>secondary attack</dd>
+      <dt>B</dt><dd>drop a bomb (rocks, cracked walls)</dd>
+      <dt>R</dt><dd>drink a potion (you can carry 2)</dd>
+    </dl></div>
+    <div><h3>Party &amp; world</h3><dl>
+      <dt>Stand by a downed ally</dt><dd>revive them</dd>
+      <dt>F</dt><dd>shop (a new room each floor) or a Stone Shrine</dd>
+      <dt>C</dt><dd>skill checks (roll a d20: Insight, Stealth)</dd>
+      <dt>Enter</dt><dd>chat</dd>
+      <dt>Hold G</dt><dd>emotes; G + right-click pins the map, or marks an enemy (+25% dmg)</dd>
+      <dt>T</dt><dd>give a friend a potion, bomb, gold or relic (a potion revives)</dd>
+      <dt>M / click the minimap</dt><dd>big map</dd>
+      <dt>I</dt><dd>copy the invite link</dd>
+      <dt>K</dt><dd>this menu</dd>
+    </dl></div>
+  </div>
+  <h3>Good to know</h3>
+  <p class="tip">Relics drop from Wardens and hide in secret rooms and guarded vaults. Pressure plates, barred vaults and rune circles are teamwork puzzles that pay a relic.</p>
+  <h3 id="ctlCls">Your class</h3>
+  <p class="tip" id="ctlClsTxt"></p>
+  <button id="ctlClose" type="button">Close</button>
+</div></div>
 
 <div id="runend"><div class="box">
   <h1>RUN OVER</h1>
@@ -121,6 +151,7 @@
 <script src="/src/client/render/frame.js"></script>
 <script src="/src/client/render/minimap.js"></script>
 <script src="/src/client/render/hud.js"></script>
+<script src="/src/client/controls.js"></script>
 <script src="/src/client/boot.js"></script>
 </body>
 </html>

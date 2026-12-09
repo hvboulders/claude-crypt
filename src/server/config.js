@@ -66,6 +66,7 @@ export const SONG_DMG = 1.3, SONG_HASTE = 1.25, SONG_GUARD = 0.7, DISCORD_SLOW =
 export const SHRIEK_RANGE = 92, SHRIEK_ARC = 1.7, SHRIEK_DMG = 0.5, SHRIEK_KB = 220, SHRIEK_STUN = 0.5;
 // Artificer: kills drop scrap (only while an Artificer is in the party): Cogs, Coils and Crystals. Up to BAG_MAX are kept in the satchel, and E assembles everything in it
 // into a gadget; what it becomes depends on the mix. Its wrench repairs gadgets, and Q dismantles one for half the parts back.
+export const GATHER_R = 70; // how far Q reaches to gather scrap
 export const BAG_MAX = 8, BAG_MIN = 3, SCRAP_RATE = 0.25, GADGET_MAX = 3, REPAIR_SECS = 3;
 export const GADGETS = ['Sentry', 'Stun Coil', 'Ward Pylon', 'Mortar']; // by dominant part (Cog, Coil, Crystal); a balanced mix of all three makes a Mortar
 export const SENTRY_RANGE = 230, SENTRY_GAP = 0.75, SENTRY_DMG = 0.45, COIL_R = 85, COIL_GAP = 1.1, COIL_DMG = 0.4, COIL_STUN = 0.35, PYLON_R = 100, PYLON_WARD = 0.75, MORTAR_RANGE = 300, MORTAR_GAP = 2.4, MORTAR_FUSE = 0.7, MORTAR_R = 52, MORTAR_DMG = 1.1;

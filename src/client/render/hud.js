@@ -18,10 +18,10 @@ function updateHud(me, dt) {
     if (me.cls === 5 && ready >= 1) setCss('abbar', 'background', el[1]);
     const bagN = me.cls === CLS_ARTIFICER && Array.isArray(me.ex) ? me.ex[0] + me.ex[1] + me.ex[2] : 0;
     if (me.cls === CLS_BARD) setText('abtxt', me.bf & 16 ? 'Playing — tap the arrow keys for a song' : TOUCH ? 'Songs: use the ♪ button' : 'Songs: hold E / right-click, tap ↑ → ↓ ←');
-    else if (me.cls === CLS_ARTIFICER) setText('abtxt', ready < 1 ? 'Assemble recharging' : bagN >= 3 ? `Assemble a gadget — E / right-click (${bagN} parts)` : `Assemble: need 3+ scrap (${bagN}/8)`);
+    else if (me.cls === CLS_ARTIFICER) setText('abtxt', ready < 1 ? 'Assemble recharging' : bagN >= 3 ? `Assemble a gadget — E / right-click (${bagN} parts)` : `Assemble: need 3+ scrap — gather it with Q (${bagN}/8)`);
     else if (me.qT0 != null) setText('abtxt', 'Praying — press E / right-click when the ring meets the gold!');
     else setText('abtxt', ready >= 1 ? (me.cls === 5 ? `${abn} ready · next: ${MEL[((me.elem | 0) + 1) % 3][0]}` : `${abn} ready — E / right-click`) : `${abn} recharging`);
-    const SEC = [['Shield Bash'], ['Dagger Toss'], ['Holy Bolt'], ['Short Sword'], ['Molotov'], ['Flamethrower', 'Lightning Blast', 'Icicle Spray'], ['Shriek'], ['Salvage']];
+    const SEC = [['Shield Bash'], ['Dagger Toss'], ['Holy Bolt'], ['Short Sword'], ['Molotov'], ['Flamethrower', 'Lightning Blast', 'Icicle Spray'], ['Shriek'], ['Gather scrap · Salvage']];
     const sn = SEC[me.cls][me.cls === 5 ? me.elem | 0 : 0], sr = 1 - (me.s2 || 0);
     setCss('sbbar', 'width', (100 * sr).toFixed(1) + '%'); setCss('sbbar', 'background', sr >= 1 ? '#8fd0ff' : '#4a5a70');
     setText('sbtxt', sr >= 1 ? `Q / middle-click: ${sn}` : `${sn} recharging`);

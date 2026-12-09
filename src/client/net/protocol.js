@@ -34,7 +34,7 @@ function onMsg(m) {
     INVITE = (/^(localhost|127\.|\[?::1)/.test(location.hostname) ? ((m.urls && m.urls[0]) || location.origin) : location.origin) + (myRid === 'main' ? '' : '/?room=' + encodeURIComponent(myRid));
     $('invite').textContent = '🔗 Copy invite link' + (myRid === 'main' ? '' : ' · ' + joinRoom);
     $('invite').style.display = 'block'; joined = true; $('lobby').style.display = 'none'; renderEndRun();
-    $('help').style.display = '';
+    $('ctlBtn').style.display = '';
   } else if (m.t === 'floor') {
     W = m.w; H = m.h; depth = m.d; grid = new Uint8Array(W * H);
     for (let i = 0; i < W * H; i++) grid[i] = m.g.charCodeAt(i) - 48;

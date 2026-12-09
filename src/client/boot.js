@@ -2,4 +2,4 @@
 // the render loop here guarantees every module has loaded before the first frame.
 setInterval(sendInput, 33);
 requestAnimationFrame(frame);
-$('help').style.display = 'none';
+$('ctlBtn').style.display = 'none';

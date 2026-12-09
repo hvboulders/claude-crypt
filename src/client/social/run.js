@@ -26,7 +26,7 @@ function showKicked(m) { // voted out for being idle: back to the lobby, and no 
   sockGen++; try { if (ws) ws.close(); } catch { /* the server lets go anyway */ } ws = null;
   closeShop(); closeShrine(); closeChecks(); closeGive(); closeWheel();
   players.clear(); enemies.clear(); voteV = []; voteNeed = 0; kickV = null; idleL = []; bannerUntil = 0;
-  for (const id of ['invite', 'endrun', 'reconn', 'help', 'kick']) $(id).style.display = 'none';
+  for (const id of ['invite', 'endrun', 'reconn', 'ctlBtn', 'kick']) $(id).style.display = 'none'; setControls(false);
   const mins = Math.max(1, Math.ceil((m.secs || 300) / 60));
   $('lobby').style.display = ''; lastAct = Date.now();
   $('err').textContent = `You were voted out of the party for being idle. You can rejoin in about ${mins} minute${mins > 1 ? 's' : ''}.`;
@@ -53,7 +53,7 @@ function showRunEnd(m) {
   sockGen++; try { if (ws) ws.close(); } catch { /* the server closes it anyway */ } ws = null; // the server lets go after the summary: do not treat that as a dropped connection
   closeShop(); closeShrine(); closeChecks(); closeGive(); closeWheel();
   players.clear(); enemies.clear(); voteV = []; voteNeed = 0; bannerUntil = 0;
-  for (const id of ['invite', 'endrun', 'reconn', 'help']) $(id).style.display = 'none';
+  for (const id of ['invite', 'endrun', 'reconn', 'ctlBtn']) $(id).style.display = 'none';
   $('reWhy').textContent = m.reason === 'idle' ? 'Nobody did anything for a while, so the run was ended and the server is free to sleep.' : 'The party voted to end the run.';
   const st = $('reStats'); st.textContent = '';
   for (const [v, l] of [[m.depth, 'Floor reached'], [fmtDur(m.secs), 'Time'], [m.kills, 'Kills'], [m.lvl, 'Party level']]) {

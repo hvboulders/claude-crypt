@@ -1,4 +1,4 @@
-import { BAG_MAX, BAG_MIN, CLASSES, CLS_ARTIFICER, COIL_DMG, COIL_GAP, COIL_R, COIL_STUN, DT, GADGETS, GADGET_MAX, MORTAR_DMG, MORTAR_FUSE, MORTAR_GAP, MORTAR_R, MORTAR_RANGE, PYLON_R, PYLON_WARD, REPAIR_SECS, SENTRY_DMG, SENTRY_GAP, SENTRY_RANGE } from '../config.js';
+import { BAG_MAX, BAG_MIN, GATHER_R, CLASSES, CLS_ARTIFICER, COIL_DMG, COIL_GAP, COIL_R, COIL_STUN, DT, GADGETS, GADGET_MAX, MORTAR_DMG, MORTAR_FUSE, MORTAR_GAP, MORTAR_R, MORTAR_RANGE, PYLON_R, PYLON_WARD, REPAIR_SECS, SENTRY_DMG, SENTRY_GAP, SENTRY_RANGE } from '../config.js';
 import { ev, game, los, pdm, players, wallAt } from '../core/state.js';
 import { r1 } from '../core/util.js';
 import { ETYPES, resists } from '../data/enemies.js';
@@ -29,10 +29,20 @@ export function craftGadget(p) {
   note(p, `${GADGETS[type]} built (${n} parts)`, '#ffd34d');
   return true;
 }
+export function gather(p) { // Q: sweep up the scrap lying within reach (nearest first) into the satchel; returns how many parts were taken
+  const near = game.loot.filter((l) => l.kind === 5 && Math.hypot(l.x - p.x, l.y - p.y) <= GATHER_R).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+  if (!near.length) return 0;
+  if (bagN(p) >= BAG_MAX) { note(p, `Satchel full (${BAG_MAX}/${BAG_MAX}): E to assemble first`); return -1; }
+  let n = 0;
+  for (const l of near) { if (bagN(p) >= BAG_MAX) break; p.bag[l.v]++; n++; game.loot.splice(game.loot.indexOf(l), 1); ev({ k: 'pick', x: r1(l.x), y: r1(l.y - 8), txt: `+1 ${['Cog', 'Coil', 'Crystal'][l.v]}`, col: ['#d9a441', '#6ec8ff', '#b88cff'][l.v] }); }
+  note(p, `Gathered ${n} scrap (${bagN(p)}/${BAG_MAX} parts)`, '#ffd34d');
+  return n;
+}
 export function salvage(p) { // Q: take the nearest of your own gadgets apart and get half the parts back
   let best = null, bd = 90;
   for (const g of game.gadgets) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (g.owner === p && d < bd) { best = g; bd = d; } }
-  if (!best) { note(p, 'No gadget of yours within reach'); return false; }
+  if (!best) { note(p, 'Nothing to gather or salvage within reach'); return false; }
+  if (bagN(p) >= BAG_MAX) { note(p, `Satchel full (${BAG_MAX}/${BAG_MAX}): E to assemble first`); return false; } // don't throw a gadget away for nothing
   game.gadgets = game.gadgets.filter((g) => g !== best);
   for (let i = 0; i < 3; i++) { const add = Math.min(Math.ceil(best.parts[i] / 2), BAG_MAX - bagN(p)); p.bag[i] += add; }
   ev({ k: 'ring', x: r1(best.x), y: r1(best.y), r: 22, c: '#ffd34d' });

@@ -8,7 +8,7 @@ const SONGS_UI = [ // mirrors SONGS on the server: the notes (0 up, 1 right, 2 d
 const NOTE_GLYPH = ['↑', '→', '↓', '←'], NOTE_COL = ['#7dffa0', '#6ec8ff', '#ffe27a', '#ff8fd0'];
 const GADGET_UI = [{ n: 'Sentry', col: '#ffd34d' }, { n: 'Stun Coil', col: '#6ec8ff' }, { n: 'Ward Pylon', col: '#b88cff' }, { n: 'Mortar', col: '#ff9a4a' }];
 const SCRAP_UI = [{ n: 'Cog', col: '#d9a441' }, { n: 'Coil', col: '#6ec8ff' }, { n: 'Crystal', col: '#b88cff' }];
-const BARD_RANGE = 170, COIL_RANGE = 85, PYLON_RANGE = 100, MORTAR_RADIUS = 52;
+const GATHER_REACH = 70, BARD_RANGE = 170, COIL_RANGE = 85, PYLON_RANGE = 100, MORTAR_RADIUS = 52;
 const gadgetKind = (bag) => (bag[0] >= 2 && bag[1] >= 2 && bag[2] >= 2) ? 3 : bag.indexOf(Math.max(...bag)); // mirrors gadgetType on the server
 
 function drawScrap(x, y, v, now) { // loot kind 5: one scrap part
@@ -79,7 +79,18 @@ function drawBardExtras(p, now) { // while playing: the song's reach and the not
   ctx.restore();
 }
 
+function drawScrapHints(now) { // scrap is never picked up by walking: ring the scrap Q would gather
+  const me = players.get(myId); if (!me || me.cls !== CLS_ARTIFICER || me.state !== 0) return;
+  let any = false;
+  for (const l of loot) {
+    if (l[0] !== 5 || Math.hypot(l[1] - me.x, l[2] - me.y) > GATHER_REACH) continue; any = true;
+    ctx.save(); ctx.strokeStyle = (SCRAP_UI[l[3]] || SCRAP_UI[0]).col; ctx.globalAlpha = .85; ctx.lineWidth = 1.6; ctx.setLineDash([3, 3]); ctx.lineDashOffset = -now / 60; ctx.beginPath(); ctx.arc(l[1], l[2], 11, 0, 6.283); ctx.stroke(); ctx.restore();
+  }
+  if (any) { ctx.save(); ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.fillStyle = '#ffd34d'; ctx.strokeText('Q: gather', me.x, me.y - 32); ctx.fillText('Q: gather', me.x, me.y - 32); ctx.restore(); }
+}
+
 function drawGadgets(now) {
+  drawScrapHints(now);
   if (!gadgets.length) return;
   const age = Math.min(.1, (now - gadgetsT) / 1000), me = players.get(myId);
   for (const [id, type, x, y, life, n, owner, sx, sy, sp, aim] of gadgets) {
@@ -164,7 +175,7 @@ function drawClassHud(me, now) {
       if (t != null) { ctx.save(); ctx.translate(x + sz / 2, y0 + sz / 2); ctx.scale(sz / 20, sz / 20); drawScrapIcon(t); ctx.restore(); }
     }
     ctx.font = '600 11px system-ui'; ctx.fillStyle = n >= 3 ? GADGET_UI[gadgetKind(bag)].col : '#8a90a8';
-    ctx.fillText(n >= 3 ? `E: assemble a ${GADGET_UI[gadgetKind(bag)].n} (${n} parts)` : `Satchel ${n}/8 — collect 3+ scrap to build  ·  the Cog, Coil and Crystal drops are yours`, innerWidth / 2, y0 - 14);
+    ctx.fillText(n >= 3 ? `E: assemble a ${GADGET_UI[gadgetKind(bag)].n} (${n} parts)` : `Satchel ${n}/8 — stand by scrap and press Q to gather it (3+ to build)`, innerWidth / 2, y0 - 14);
   }
   ctx.restore();
 }

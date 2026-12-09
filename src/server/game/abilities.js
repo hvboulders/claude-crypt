@@ -4,7 +4,7 @@ import { r1, r2 } from '../core/util.js';
 import { ETYPES, resists } from '../data/enemies.js';
 import { hasRelic } from '../data/relics.js';
 import { takeSneak } from './checks.js';
-import { craftGadget, salvage } from './gadgets.js';
+import { craftGadget, gather, salvage } from './gadgets.js';
 import { damagePlayer, hurtEnemy, meleeHit } from './combat.js';
 
 // ---------- secondary attacks ----------
@@ -19,8 +19,9 @@ export function secondaryAttack(p) {
   const c = CLASSES[p.cls], cs = Math.cos(p.a), sn = Math.sin(p.a), el = p.elem || 0;
   p.cd2max = (p.cls === CLS_MAGE ? MAGE_CD2[el] : c.cd2) * Math.pow(0.92, p.up.atk) * (hasRelic(p, 'hanger') ? 0.85 : 1) * hasteMul(p);
   p.cd2 = p.cd2max; p.cd = Math.max(p.cd, 0.3); // a short recovery for the primary attack too
-  if (p.cls === CLS_ARTIFICER) { // salvage a gadget: no cooldown if there was nothing to take apart
-    if (!salvage(p)) { p.cd2 = 0.5; p.cd2max = 0.5; }
+  if (p.cls === CLS_ARTIFICER) { // gather the scrap around you; with none in reach, salvage a gadget. Short cooldown if nothing happened (or after a gather)
+    const got = gather(p);
+    if (got > 0) { p.cd2 = 0.35; p.cd2max = 0.35; } else if (got < 0 || !salvage(p)) { p.cd2 = 0.5; p.cd2max = 0.5; }
     return;
   }
   let sm = 1; if (p.cls === 2) { p.stealth = 0; p.sneakMul = 1; } else sm = takeSneak(p); // the holy bolt is loud but is not a sneak attack
