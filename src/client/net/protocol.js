@@ -159,6 +159,7 @@ function onEvent(e) {
   else if (e.k === 'burst') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#c9a6ff', life: .22, max: .22, fill: true });
   else if (e.k === 'trail') fx.push({ type: 'swing', x: e.x - Math.cos(e.a) * 14, y: e.y - Math.sin(e.a) * 14, a: e.a, r: 30, arc: .3, col: '#ffcf9a', life: .28, max: .28 });
   else if (e.k === 'estrike') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#ff4d4d', life: .2, max: .2, fill: true });
+  else if (e.k === 'gcone') fx.push({ type: 'swing', x: e.x, y: e.y, a: e.a, r: e.r, arc: e.arc, col: '#ffd34d', life: .22, max: .22 }); // the Artificer's Q: the cone it just swept
   else if (e.k === 'ring') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: e.c, life: .4, max: .4 }); // summons, minions crumbling, a boar hitting a wall, slimes bursting out
   else if (e.k === 'note') { // a Bard's note: a glyph floats up from the Bard, the colour and pitch following the arrow pressed
     const NC = ['#7dffa0', '#6ec8ff', '#ffe27a', '#ff8fd0']; floaters.push({ x: e.x + (e.i - 1.5) * 9, y: e.y - 6, txt: ['♪', '♫', '♩', '♬'][e.n & 3], col: NC[e.n & 3], life: .8, big: 0 });

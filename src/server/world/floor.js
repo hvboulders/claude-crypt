@@ -8,6 +8,7 @@ import { M, MODS, modFx, modNote, rollMods } from '../data/modifiers.js';
 import { hasRelic } from '../data/relics.js';
 import { sendChecks } from '../game/checks.js';
 import { makeEnemy, pickType, roomPoint } from '../game/enemies.js';
+import { giveStarter } from '../game/gadgets.js';
 import { dropRelic } from '../game/relics.js';
 import { shopMsg } from '../game/shop.js';
 import { shrineMsg } from '../game/shrine.js';
@@ -82,6 +83,7 @@ export function startFloor(depth, fullHeal, forceMods, forceBiome) {
     p.bombs = Math.max(p.bombs, 2); placePlayer(p, fullHeal, spawnRoom);
     p.ckCd = {}; p.ckUsed = {}; p.disc = 0; p.stealth = 0; p.sneakMul = 1; // every floor is a fresh set of checks
     p.mantle = true; // Holy Mantle recharges every floor
+    giveStarter(p); // an Artificer starts every floor with a free Sentry
   }
   if (DEBUG) console.log(`floor ${depth}: ${d.W}x${d.H}, ${d.rooms.length} rooms, ${game.enemies.length} enemies`);
   broadcastAll(floorMsg());

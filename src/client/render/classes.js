@@ -7,8 +7,13 @@ const SONGS_UI = [ // mirrors SONGS on the server: the notes (0 up, 1 right, 2 d
 ];
 const NOTE_GLYPH = ['↑', '→', '↓', '←'], NOTE_COL = ['#7dffa0', '#6ec8ff', '#ffe27a', '#ff8fd0'];
 const GADGET_UI = [{ n: 'Sentry', col: '#ffd34d' }, { n: 'Stun Coil', col: '#6ec8ff' }, { n: 'Ward Pylon', col: '#b88cff' }, { n: 'Mortar', col: '#ff9a4a' }];
+const GADGET_GUIDE = [ // what the guide cards say: how to make each gadget and what it does
+  { make: 'mostly Cogs', does: 'Shoots · twin barrel at 6+', short: 'Shoots' },
+  { make: 'mostly Coils', does: 'Zaps and stuns up close', short: 'Zaps, stuns' },
+  { make: 'mostly Crystals', does: 'Ward + blocks shots', short: 'Ward, shields' },
+  { make: '2+ of each', does: 'Lobs shells at foes', short: 'Lobs shells' }];
 const SCRAP_UI = [{ n: 'Cog', col: '#d9a441' }, { n: 'Coil', col: '#6ec8ff' }, { n: 'Crystal', col: '#b88cff' }];
-const GATHER_REACH = 70, BARD_RANGE = 170, COIL_RANGE = 85, PYLON_RANGE = 100, MORTAR_RADIUS = 52;
+const GATHER_REACH = 90, GATHER_ARC = 1.5, GATHER_NEAR = 24, CARRY_REACH = 48, BARD_RANGE = 170, COIL_RANGE = 85, PYLON_RANGE = 100, MORTAR_RADIUS = 52;
 const gadgetKind = (bag) => (bag[0] >= 2 && bag[1] >= 2 && bag[2] >= 2) ? 3 : bag.indexOf(Math.max(...bag)); // mirrors gadgetType on the server
 
 function drawScrap(x, y, v, now) { // loot kind 5: one scrap part
@@ -79,23 +84,30 @@ function drawBardExtras(p, now) { // while playing: the song's reach and the not
   ctx.restore();
 }
 
-function drawScrapHints(now) { // scrap is never picked up by walking: ring the scrap Q would gather
+const inGatherCone = (me, a, x, y) => { const dx = x - me.x, dy = y - me.y, d = Math.hypot(dx, dy); return d <= GATHER_NEAR || (d <= GATHER_REACH && Math.abs(((Math.atan2(dy, dx) - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) <= GATHER_ARC / 2); }; // mirrors inGatherCone on the server
+function drawScrapHints(now) { // scrap is never picked up by walking: Q sweeps a cone in front of you. Show the cone when scrap is close, ring what it would take
   const me = players.get(myId); if (!me || me.cls !== CLS_ARTIFICER || me.state !== 0) return;
-  let any = false;
-  for (const l of loot) {
-    if (l[0] !== 5 || Math.hypot(l[1] - me.x, l[2] - me.y) > GATHER_REACH) continue; any = true;
-    ctx.save(); ctx.strokeStyle = (SCRAP_UI[l[3]] || SCRAP_UI[0]).col; ctx.globalAlpha = .85; ctx.lineWidth = 1.6; ctx.setLineDash([3, 3]); ctx.lineDashOffset = -now / 60; ctx.beginPath(); ctx.arc(l[1], l[2], 11, 0, 6.283); ctx.stroke(); ctx.restore();
+  const a = aimAngle(), nearby = loot.filter((l) => l[0] === 5 && Math.hypot(l[1] - me.x, l[2] - me.y) <= GATHER_REACH + 70);
+  if (!nearby.length) return;
+  ctx.save(); ctx.translate(me.x, me.y); ctx.rotate(a);
+  ctx.fillStyle = 'rgba(255,211,77,.07)'; ctx.strokeStyle = 'rgba(255,211,77,.35)'; ctx.lineWidth = 1.2; ctx.setLineDash([5, 5]); ctx.lineDashOffset = -now / 70;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, GATHER_REACH, -GATHER_ARC / 2, GATHER_ARC / 2); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  let inside = 0;
+  for (const l of nearby) {
+    const hit = inGatherCone(me, a, l[1], l[2]); if (hit) inside++;
+    ctx.save(); ctx.strokeStyle = (SCRAP_UI[l[3]] || SCRAP_UI[0]).col; ctx.globalAlpha = hit ? .95 : .35; ctx.lineWidth = hit ? 1.8 : 1.2; ctx.setLineDash([3, 3]); ctx.lineDashOffset = -now / 60; ctx.beginPath(); ctx.arc(l[1], l[2], hit ? 12 : 10, 0, 6.283); ctx.stroke(); ctx.restore();
   }
-  if (any) { ctx.save(); ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.fillStyle = '#ffd34d'; ctx.strokeText('Q: gather', me.x, me.y - 32); ctx.fillText('Q: gather', me.x, me.y - 32); ctx.restore(); }
+  const t = inside ? 'Q: gather' : 'Aim at the scrap, then Q';
+  ctx.save(); ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.fillStyle = '#ffd34d'; ctx.strokeText(t, me.x, me.y - 32); ctx.fillText(t, me.x, me.y - 32); ctx.restore();
 }
 
 function drawGadgets(now) {
   drawScrapHints(now);
   if (!gadgets.length) return;
   const age = Math.min(.1, (now - gadgetsT) / 1000), me = players.get(myId);
-  for (const [id, type, x, y, life, n, owner, sx, sy, sp, aim] of gadgets) {
-    const mine = owner === myId, pulse = .5 + .5 * Math.sin(now / 200 + id);
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x, y + 8, 10, 4, 0, 0, 6.283); ctx.fill();
+  for (const [id, type, x, gy, life, n, owner, sx, sy, sp, aim, carried, free] of gadgets) {
+    const mine = owner === myId, pulse = .5 + .5 * Math.sin(now / 200 + id), y = carried ? gy - 26 + Math.sin(now / 220 + id) * 1.5 : gy; // a carried gadget is held up over its builder's head
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x, gy + 8, carried ? 7 : 10, carried ? 3 : 4, 0, 0, 6.283); ctx.fill();
     ctx.save(); ctx.translate(x, y);
     if (type === 1 || type === 2) { // the reach of a Coil / Pylon, faint
       ctx.strokeStyle = type === 1 ? 'rgba(110,200,255,.22)' : 'rgba(184,140,255,.25)'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 7]); ctx.lineDashOffset = -now / 80;
@@ -132,8 +144,9 @@ function drawGadgets(now) {
       ctx.strokeStyle = `rgba(255,120,40,${.5 + .4 * sp})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, MORTAR_RADIUS, 0, 6.283); ctx.stroke();
       ctx.fillStyle = `rgba(255,120,40,${.1 + .3 * sp})`; ctx.beginPath(); ctx.arc(sx, sy, MORTAR_RADIUS * sp, 0, 6.283); ctx.fill();
     }
-    if (mine && me && Math.hypot(me.x - x, me.y - y) < 48) { // in reach of your wrench: a hint
-      ctx.font = '700 9px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd34d'; ctx.fillText('swing: repair · Q: salvage', x, y - 22);
+    if (free && !carried) { ctx.font = '800 8px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,211,77,.75)'; ctx.fillText('FREE', x, y - 18); }
+    if (mine && me && !carried && Math.hypot(me.x - x, me.y - gy) < CARRY_REACH) { // in reach of your wrench: a hint
+      ctx.font = '700 9px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd34d'; ctx.fillText('swing: repair · Q: salvage', x, y - 30);
     }
   }
 }
@@ -166,16 +179,38 @@ function drawClassHud(me, now) {
     ctx.globalAlpha = 1; ctx.font = '600 11px system-ui'; ctx.fillStyle = playing ? '#ff8fd0' : '#8a90a8';
     ctx.fillText(playing ? 'Playing — tap ↑ → ↓ ← (W D S A)  ·  let go of E to stop' : TOUCH ? 'Tap ♪ to open the notepad' : 'Hold E / right-click, then tap the arrow keys', innerWidth / 2, y0 - 6);
   } else if (me.cls === CLS_ARTIFICER && Array.isArray(ex)) {
-    const bag = ex, n = bag[0] + bag[1] + bag[2], sz = small ? 20 : 24, gap = 5, tot = 8 * sz + 7 * gap, x0 = (innerWidth - tot) / 2, y0 = panelY(sz) + 6;
-    ctx.fillStyle = 'rgba(12,13,24,.82)'; ctx.beginPath(); ctx.roundRect(x0 - 8, y0 - 8, tot + 16, sz + 16, 8); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1; ctx.stroke();
-    const slots = []; for (let t = 0; t < 3; t++) for (let k = 0; k < bag[t]; k++) slots.push(t);
-    for (let i = 0; i < 8; i++) {
-      const x = x0 + i * (sz + gap), t = slots[i];
-      ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.beginPath(); ctx.roundRect(x, y0, sz, sz, 5); ctx.fill();
-      if (t != null) { ctx.save(); ctx.translate(x + sz / 2, y0 + sz / 2); ctx.scale(sz / 20, sz / 20); drawScrapIcon(t); ctx.restore(); }
+    const bag = ex.slice(0, 3), n = bag[0] + bag[1] + bag[2], sel = ex[3] | 0, pick = ex.slice(4, 7), holding = !!ex[7];
+    const sz = small ? 20 : 24, gap = 5, tot = 8 * sz + 7 * gap, x0 = (innerWidth - tot) / 2, y0 = panelY(sz) + 6;
+    const kind = n >= 3 ? gadgetKind(pick) : -1;
+    // the gadget guide: four cards, the one your next build would make lit up
+    const cw = small ? 74 : 112, ch = small ? 44 : 56, cg = 6, ct = 4 * cw + 3 * cg, cx0 = (innerWidth - ct) / 2, up = !(TOUCH && innerWidth > innerHeight);
+    const cy0 = up ? y0 - 14 - 8 - ch - 4 : y0 + sz + 20;
+    for (let k = 0; k < 4; k++) {
+      const G = GADGET_GUIDE[k], x = cx0 + k * (cw + cg), on = kind === k;
+      ctx.globalAlpha = on || kind < 0 ? .95 : .6; ctx.fillStyle = 'rgba(12,13,24,.82)'; ctx.beginPath(); ctx.roundRect(x, cy0, cw, ch, 7); ctx.fill();
+      ctx.strokeStyle = on ? GADGET_UI[k].col : 'rgba(255,255,255,.18)'; ctx.lineWidth = on ? 2 : 1; ctx.stroke();
+      ctx.save(); ctx.translate(x + (small ? 14 : 18), cy0 + (small ? 17 : 21)); ctx.scale(small ? .8 : 1, small ? .8 : 1); drawGadgetIcon(k, now); ctx.restore();
+      ctx.textAlign = 'left'; ctx.font = `800 ${small ? 9.5 : 11}px system-ui`; ctx.fillStyle = on ? GADGET_UI[k].col : '#e8e8f2'; ctx.fillText(GADGET_UI[k].n, x + (small ? 28 : 36), cy0 + (small ? 14 : 16));
+      ctx.font = `600 ${small ? 8.5 : 9.5}px system-ui`; ctx.fillStyle = '#c8ccd8'; ctx.fillText(G.make, x + (small ? 28 : 36), cy0 + (small ? 25 : 29));
+      ctx.textAlign = 'center'; ctx.font = `500 ${small ? 8 : 9}px system-ui`; ctx.fillStyle = '#8a90a8'; ctx.fillText(small ? G.short : G.does, x + cw / 2, cy0 + ch - (small ? 5 : 8));
+      ctx.globalAlpha = 1;
     }
-    ctx.font = '600 11px system-ui'; ctx.fillStyle = n >= 3 ? GADGET_UI[gadgetKind(bag)].col : '#8a90a8';
-    ctx.fillText(n >= 3 ? `E: assemble a ${GADGET_UI[gadgetKind(bag)].n} (${n} parts)` : `Satchel ${n}/8 — stand by scrap and press Q to gather it (3+ to build)`, innerWidth / 2, y0 - 14);
+    // the satchel: the parts your next build would use are outlined in gold
+    ctx.fillStyle = 'rgba(12,13,24,.82)'; ctx.beginPath(); ctx.roundRect(x0 - 8, y0 - 8, tot + 16, sz + 16, 8); ctx.fill(); ctx.strokeStyle = holding ? '#ffd34d' : 'rgba(255,255,255,.18)'; ctx.lineWidth = holding ? 2 : 1; ctx.stroke();
+    const slots = []; for (let t = 0; t < 3; t++) for (let k = 0; k < bag[t]; k++) slots.push({ t, used: k < pick[t] });
+    for (let i = 0; i < 8; i++) {
+      const x = x0 + i * (sz + gap), S = slots[i];
+      ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.beginPath(); ctx.roundRect(x, y0, sz, sz, 5); ctx.fill();
+      if (S) {
+        ctx.save(); ctx.globalAlpha = S.used || sel >= n ? 1 : .35; ctx.translate(x + sz / 2, y0 + sz / 2); ctx.scale(sz / 20, sz / 20); drawScrapIcon(S.t); ctx.restore();
+        if (S.used && sel < n) { ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x, y0, sz, sz, 5); ctx.stroke(); }
+      }
+    }
+    ctx.font = '600 11px system-ui'; ctx.fillStyle = kind >= 0 ? GADGET_UI[kind].col : '#8a90a8';
+    ctx.fillText(n < 3 ? `Satchel ${n}/8 — aim at scrap and press Q to gather it (3+ to build)`
+      : holding ? `Using ${sel} of ${n} parts — ◀ ▶ to change · let go of E to build a ${GADGET_UI[kind].n}`
+      : TOUCH ? `Using ${sel} of ${n} parts → ${GADGET_UI[kind].n} · − / + to change, then Assemble`
+      : `E: build a ${GADGET_UI[kind].n} from ${sel} of ${n} parts · hold E and tap ◀ ▶ to use fewer`, innerWidth / 2, y0 - 14);
   }
   ctx.restore();
 }
@@ -184,4 +219,12 @@ function drawScrapIcon(t) { // a flat version of the scrap sprite for the satche
   if (t === 1) { ctx.strokeStyle = SCRAP_UI[1].col; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-6, 6); for (let i = 0; i < 5; i++) ctx.lineTo(-5 + i * 2.6 + (i % 2 ? 2.6 : 0), 5 - i * 2.6); ctx.stroke(); }
   else if (t === 2) { ctx.fillStyle = SCRAP_UI[2].col; ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, -1); ctx.lineTo(0, 8); ctx.lineTo(-6, -1); ctx.closePath(); ctx.fill(); ctx.stroke(); }
   else { ctx.fillStyle = SCRAP_UI[0].col; for (let i = 0; i < 6; i++) { ctx.rotate(1.0472); ctx.fillRect(-1.8, -8.5, 3.6, 4.5); } ctx.beginPath(); ctx.arc(0, 0, 6, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#2a2b36'; ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, 6.283); ctx.fill(); }
+}
+
+function drawGadgetIcon(type, now) { // a small version of each gadget for the guide cards (centred on 0,0)
+  ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(0,0,0,.7)';
+  if (type === 0) { ctx.fillStyle = '#6d6f80'; ctx.beginPath(); ctx.roundRect(-8, 0, 16, 9, 3); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#d9a441'; ctx.beginPath(); ctx.arc(0, -1, 6, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#3a3d52'; ctx.fillRect(2, -2.6, 11, 3.2); }
+  else if (type === 1) { ctx.fillStyle = '#4a4e66'; ctx.fillRect(-6, 4, 12, 5); ctx.fillStyle = '#b87333'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(0, 2 - i * 4, 5.5 - i * .7, 2.2, 0, 0, 6.283); ctx.fill(); ctx.stroke(); } ctx.fillStyle = 'rgba(160,225,255,.9)'; ctx.beginPath(); ctx.arc(0, -11, 2.6, 0, 6.283); ctx.fill(); }
+  else if (type === 2) { ctx.fillStyle = '#4a4e66'; ctx.fillRect(-6, 5, 12, 4); ctx.fillStyle = '#b88cff'; ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(6, -1); ctx.lineTo(0, 9); ctx.lineTo(-6, -1); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  else { ctx.fillStyle = '#5b5e72'; ctx.beginPath(); ctx.roundRect(-8, 3, 16, 6, 2); ctx.fill(); ctx.stroke(); ctx.save(); ctx.rotate(-.35); ctx.fillStyle = '#d98a3a'; ctx.beginPath(); ctx.roundRect(-4, -10, 8, 14, 2); ctx.fill(); ctx.stroke(); ctx.restore(); }
 }

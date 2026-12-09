@@ -1,4 +1,5 @@
 import { CLS_ARTIFICER, CLS_BARD, MORTAR_FUSE, QTE_DUR, VIS2 } from '../config.js';
+import { buildCount, pickParts } from '../game/gadgets.js';
 import { draggable } from '../game/drag.js';
 import { abMax, game, los, maxHp, players, xpNext } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
@@ -24,7 +25,7 @@ export function broadcastState() {
   const ps = [...players.values()].map((p) => [p.id, r1(p.x), r1(p.y), r2(p.a), p.hp, maxHp(p), p.state, p.cls,
     r2(p.abcd / abMax(p)), r2(p.rev), p.bombs, p.stealth > 0 ? 1 : 0, p.qte ? r2(p.qte.t / QTE_DUR) : -1, p.elem || 0, r2(p.cd2 / (p.cd2max || 1)),
     (p.buff.dmg > 0 ? 1 : 0) | (p.buff.haste > 0 ? 2 : 0) | (p.buff.guard > 0 ? 4 : 0) | (p.ward > 0 ? 8 : 0) | (p.cls === CLS_BARD && p.input.ab ? 16 : 0), // buffs on you, and whether you are playing
-    p.cls === CLS_BARD ? [p.notes.join(''), ...p.songCd.map((c, i) => r2(c / songCdMax(p, i)))] : p.cls === CLS_ARTIFICER ? p.bag : 0]);
+    p.cls === CLS_BARD ? [p.notes.join(''), ...p.songCd.map((c, i) => r2(c / songCdMax(p, i)))] : p.cls === CLS_ARTIFICER ? [...p.bag, buildCount(p), ...pickParts(p.bag, buildCount(p)), p.bld ? 1 : 0] : 0]);
   const es = [];
   for (const e of game.enemies) {
     if (!visible(e.x, e.y)) continue;
@@ -51,7 +52,7 @@ export function broadcastState() {
   const st = game.stairs;
   const msg = {
     t: 's', dr: drags.length ? drags : undefined, dd: ddl.length ? ddl : undefined, p: ps, e: es, l: ls, ar, eb, bm, fk, pl, hs, tg, sk: game.shop ? game.shop.state : 0, st: st ? [st.x, st.y, st.open ? 1 : 0] : null,
-    gd: game.gadgets.length ? game.gadgets.map((g) => [g.id, g.type, r1(g.x), r1(g.y), r2(g.t / g.max), g.n, g.owner.id, g.shell ? r1(g.shell.x) : 0, g.shell ? r1(g.shell.y) : 0, g.shell ? r2(1 - g.shell.t / MORTAR_FUSE) : 0, r2(g.aim || 0)]) : undefined,
+    gd: game.gadgets.length ? game.gadgets.map((g) => [g.id, g.type, r1(g.x), r1(g.y), r2(g.t / g.max), g.n, g.owner.id, g.shell ? r1(g.shell.x) : 0, g.shell ? r1(g.shell.y) : 0, g.shell ? r2(1 - g.shell.t / MORTAR_FUSE) : 0, r2(g.aim || 0), g.carried ? 1 : 0, g.free ? 1 : 0]) : undefined,
     xv: game.cross ? [...game.cross.votes, r2(game.cross.hold / XR_HOLD)] : undefined,
     d: game.depth, lv: game.level, xp: game.xp, xn: xpNext(),
     ph: game.phase === 'trans' ? 1 : 0, pm: game.msg, ev: game.events,

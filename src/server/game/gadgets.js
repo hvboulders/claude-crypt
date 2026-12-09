@@ -1,5 +1,5 @@
-import { BAG_MAX, BAG_MIN, GATHER_R, CLASSES, CLS_ARTIFICER, COIL_DMG, COIL_GAP, COIL_R, COIL_STUN, DT, GADGETS, GADGET_MAX, MORTAR_DMG, MORTAR_FUSE, MORTAR_GAP, MORTAR_R, MORTAR_RANGE, PYLON_R, PYLON_WARD, REPAIR_SECS, SENTRY_DMG, SENTRY_GAP, SENTRY_RANGE } from '../config.js';
-import { ev, game, los, pdm, players, wallAt } from '../core/state.js';
+import { BAG_MAX, BAG_MIN, CARRY_REACH, FOLLOW_COMBAT_R, FOLLOW_GAP, FOLLOW_SPEED, FOLLOW_TELE, GATHER_ARC, GATHER_NEAR, GATHER_R, STARTER_LIFE, CLASSES, CLS_ARTIFICER, COIL_DMG, COIL_GAP, COIL_R, COIL_STUN, DT, GADGETS, GADGET_MAX, MORTAR_DMG, MORTAR_FUSE, MORTAR_GAP, MORTAR_R, MORTAR_RANGE, PYLON_R, PYLON_WARD, REPAIR_SECS, SENTRY_DMG, SENTRY_GAP, SENTRY_RANGE } from '../config.js';
+import { abMax, angDiff, ev, game, los, moveCircle, pdm, players, wallAt } from '../core/state.js';
 import { r1 } from '../core/util.js';
 import { ETYPES, resists } from '../data/enemies.js';
 import { hurtEnemy } from './combat.js';
@@ -15,22 +15,52 @@ export function gadgetType(bag) {
   return bag.indexOf(Math.max(...bag));
 }
 const note = (p, txt, col) => ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 24), txt, col: col || '#c8ccd8' });
+// How many parts the next build uses: everything by default, or what you picked while holding E (left / right arrows), never below BAG_MIN or above what you carry
+export function buildCount(p) { const t = bagN(p); return p.buildN == null ? t : Math.max(Math.min(BAG_MIN, t), Math.min(p.buildN, t)); }
+export function buildAdjust(p, d) { // left / right while E is held (or the touch - / + buttons)
+  const t = bagN(p); if (p.cls !== CLS_ARTIFICER || p.state !== 0 || t < 1) return;
+  const v = Math.max(Math.min(BAG_MIN, t), Math.min(t, buildCount(p) + (d > 0 ? 1 : -1)));
+  p.buildN = v >= t ? null : v;
+}
+// The n parts a build takes, spread over the three kinds in proportion to what the satchel holds (so a balanced satchel stays balanced). The client shows this exact pick.
+export function pickParts(bag, n) {
+  const t = bag[0] + bag[1] + bag[2];
+  if (n >= t) return bag.slice(); if (n <= 0) return [0, 0, 0];
+  const raw = bag.map((b) => (b * n) / t), out = raw.map(Math.floor); let left = n - out[0] - out[1] - out[2];
+  for (const i of [0, 1, 2].sort((a, b) => (raw[b] - out[b]) - (raw[a] - out[a]) || bag[b] - bag[a] || a - b)) if (left > 0 && out[i] < bag[i]) { out[i]++; left--; }
+  return out;
+}
+function addGadget(p, type, parts, n, life, x, y, free) {
+  const mine = game.gadgets.filter((g) => g.owner === p);
+  if (mine.length >= GADGET_MAX) { const old = mine[0]; if (old.carried) p.carry = 0; game.gadgets = game.gadgets.filter((g) => g !== old); ev({ k: 'ring', x: r1(old.x), y: r1(old.y), r: 18, c: '#9aa3b8' }); }
+  game.gadgets.push({ id: game.nextGid = (game.nextGid || 0) + 1, type, x, y, t: life, max: life, n, parts, owner: p, cdT: 0.6, shell: null, free: !!free });
+  ev({ k: 'build', x: r1(x), y: r1(y), t: type });
+}
 export function craftGadget(p) {
-  const n = bagN(p);
-  if (n < BAG_MIN) { note(p, `Need ${BAG_MIN}+ scrap (${n}/${BAG_MAX})`); return false; }
-  const type = gadgetType(p.bag), parts = p.bag.slice(), life = 14 + 3 * n;
+  const total = bagN(p);
+  if (total < BAG_MIN) { note(p, `Need ${BAG_MIN}+ scrap (${total}/${BAG_MAX})`); return false; }
+  const n = buildCount(p), parts = pickParts(p.bag, n), type = gadgetType(parts), life = 14 + 3 * n;
   let x = p.x + Math.cos(p.a) * 26, y = p.y + Math.sin(p.a) * 26;
   if (wallAt(x, y)) { x = p.x; y = p.y; }
-  const mine = game.gadgets.filter((g) => g.owner === p);
-  if (mine.length >= GADGET_MAX) { const old = mine[0]; game.gadgets = game.gadgets.filter((g) => g !== old); ev({ k: 'ring', x: r1(old.x), y: r1(old.y), r: 18, c: '#9aa3b8' }); }
-  game.gadgets.push({ id: game.nextGid = (game.nextGid || 0) + 1, type, x, y, t: life, max: life, n, parts, owner: p, cdT: 0.6, shell: null });
-  p.bag = [0, 0, 0]; p.stat.built++;
-  ev({ k: 'build', x: r1(x), y: r1(y), t: type });
+  for (let i = 0; i < 3; i++) p.bag[i] -= parts[i];
+  p.buildN = null; p.stat.built++;
+  addGadget(p, type, parts, n, life, x, y, false);
   note(p, `${GADGETS[type]} built (${n} parts)`, '#ffd34d');
   return true;
 }
-export function gather(p) { // Q: sweep up the scrap lying within reach (nearest first) into the satchel; returns how many parts were taken
-  const near = game.loot.filter((l) => l.kind === 5 && Math.hypot(l.x - p.x, l.y - p.y) <= GATHER_R).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+export function giveStarter(p) { // a free Sentry at the start of every floor (and when you join one that is under way)
+  if (p.cls !== CLS_ARTIFICER) return;
+  game.gadgets = game.gadgets.filter((g) => !(g.owner === p && g.free));
+  p.starterD = game.depth;
+  addGadget(p, 0, [0, 0, 0], 3, STARTER_LIFE, p.x + 24, p.y, true);
+}
+// Q's cone: everything within GATHER_R of you and inside GATHER_ARC of where you aim, plus anything within GATHER_NEAR of your feet
+export function inGatherCone(p, x, y) {
+  const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy);
+  return d <= GATHER_NEAR || (d <= GATHER_R && Math.abs(angDiff(Math.atan2(dy, dx), p.a)) <= GATHER_ARC / 2);
+}
+export function gather(p) { // Q: sweep up the scrap inside the cone (nearest first) into the satchel; returns how many parts were taken
+  const near = game.loot.filter((l) => l.kind === 5 && inGatherCone(p, l.x, l.y) && los(p.x, p.y, l.x, l.y)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
   if (!near.length) return 0;
   if (bagN(p) >= BAG_MAX) { note(p, `Satchel full (${BAG_MAX}/${BAG_MAX}): E to assemble first`); return -1; }
   let n = 0;
@@ -38,16 +68,40 @@ export function gather(p) { // Q: sweep up the scrap lying within reach (nearest
   note(p, `Gathered ${n} scrap (${bagN(p)}/${BAG_MAX} parts)`, '#ffd34d');
   return n;
 }
-export function salvage(p) { // Q: take the nearest of your own gadgets apart and get half the parts back
-  let best = null, bd = 90;
-  for (const g of game.gadgets) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (g.owner === p && d < bd) { best = g; bd = d; } }
-  if (!best) { note(p, 'Nothing to gather or salvage within reach'); return false; }
+export function salvage(p) { // Q with no scrap in the cone: take the nearest of your own gadgets in it apart and get half the parts back
+  let best = null, bd = 1e9;
+  for (const g of game.gadgets) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (g.owner === p && !g.carried && inGatherCone(p, g.x, g.y) && d < bd) { best = g; bd = d; } }
+  if (!best) { note(p, 'Nothing to gather or salvage in front of you'); return false; }
   if (bagN(p) >= BAG_MAX) { note(p, `Satchel full (${BAG_MAX}/${BAG_MAX}): E to assemble first`); return false; } // don't throw a gadget away for nothing
   game.gadgets = game.gadgets.filter((g) => g !== best);
   for (let i = 0; i < 3; i++) { const add = Math.min(Math.ceil(best.parts[i] / 2), BAG_MAX - bagN(p)); p.bag[i] += add; }
   ev({ k: 'ring', x: r1(best.x), y: r1(best.y), r: 22, c: '#ffd34d' });
-  note(p, `Salvaged the ${GADGETS[best.type]} (${bagN(p)}/${BAG_MAX} parts)`, '#ffd34d');
+  note(p, `${best.free ? 'Dismantled' : 'Salvaged'} the ${GADGETS[best.type]} (${bagN(p)}/${BAG_MAX} parts)`, '#ffd34d');
   return true;
+}
+export function updateBuild(p) { // E: hold it to choose how many parts to use (left / right), let go to assemble; a quick tap builds with everything
+  const held = !!p.input.ab, tapped = !!p.abTap;
+  if (p.state !== 0 || p.drag) { p.bld = 0; return; }
+  if (!p.bld && (held || tapped) && p.abcd <= 0) p.bld = 1;
+  if (p.bld && !held) { p.bld = 0; p.abcd = craftGadget(p) ? abMax(p) : 0.5; }
+}
+// ---------- carrying ----------
+const gadgetDist = (p) => { let bd = 1e9; for (const g of game.gadgets) if (g.owner === p && !g.carried) bd = Math.min(bd, Math.hypot(g.x - p.x, g.y - p.y)); return bd; };
+export const gadgetInReach = (p, r = CARRY_REACH) => gadgetDist(p) <= r;
+export const gadgetNearest = gadgetDist;
+export function updateCarry() { // hold the drag key (V) beside one of your gadgets to pick it up; let go to put it down
+  for (const p of players.values()) {
+    if (p.cls !== CLS_ARTIFICER) { p.carry = 0; continue; }
+    if (p.carry) {
+      const g = game.gadgets.find((x) => x.id === p.carry);
+      if (!g || p.state !== 0 || !p.input.dg) { if (g) g.carried = false; p.carry = 0; }
+      continue;
+    }
+    if (!p.input.dg || p.state !== 0 || p.drag || p.qte || p.flame) continue;
+    let best = null, bd = CARRY_REACH;
+    for (const g of game.gadgets) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (g.owner === p && !g.carried && d < bd) { best = g; bd = d; } }
+    if (best) { best.carried = true; p.carry = best.id; }
+  }
 }
 export function tinker(p) { // a wrench swing also repairs your gadgets within reach: more time on the clock, and it fires again at once
   for (const g of game.gadgets) {
@@ -64,14 +118,26 @@ export function dropScrap(x, y, count) {
 }
 export const partyHasArtificer = () => { for (const q of players.values()) if (q.cls === CLS_ARTIFICER) return true; return false; };
 
+const awakeNear = (x, y) => { for (const e of game.enemies) if (e.alive && e.awake && Math.hypot(e.x - x, e.y - y) <= FOLLOW_COMBAT_R) return true; return false; };
+function follow(g, o, slot) { // out of combat a gadget trails its builder; once something wakes up nearby it stays where it is and fights
+  if (o.state !== 0) return;
+  if (awakeNear(o.x, o.y) || awakeNear(g.x, g.y)) { g.lost = 0; return; }
+  const d = Math.hypot(o.x - g.x, o.y - g.y), blocked = d > 120 && !los(o.x, o.y, g.x, g.y);
+  g.lost = blocked ? (g.lost || 0) + DT : 0;
+  if (d > FOLLOW_TELE || g.lost > 2) { g.x = o.x; g.y = o.y; g.lost = 0; ev({ k: 'ring', x: r1(g.x), y: r1(g.y), r: 16, c: '#ffd34d' }); return; } // left behind: it catches up in a blink
+  const a = 2.4 + slot * 2.1, tx = o.x + Math.cos(a) * FOLLOW_GAP, ty = o.y + Math.sin(a) * FOLLOW_GAP, dx = tx - g.x, dy = ty - g.y, dt = Math.hypot(dx, dy);
+  if (dt > (g.mv ? 4 : 16)) { const st = Math.min(dt, FOLLOW_SPEED * DT); moveCircle(g, (dx / dt) * st, (dy / dt) * st, 8); g.mv = 1; } else g.mv = 0;
+}
 export function updateGadgets() {
   if (!game.gadgets.length) return;
-  const keep = [];
+  const keep = [], slots = new Map();
   for (const g of game.gadgets) {
     const o = g.owner;
     if (!players.has(o.id)) continue; // its builder left
     g.t -= DT; g.cdT -= DT;
-    if (g.t <= 0) { ev({ k: 'ring', x: r1(g.x), y: r1(g.y), r: 18, c: '#9aa3b8' }); continue; }
+    if (g.t <= 0) { if (g.carried) o.carry = 0; ev({ k: 'ring', x: r1(g.x), y: r1(g.y), r: 18, c: '#9aa3b8' }); continue; }
+    const slot = slots.get(o) || 0; slots.set(o, slot + 1);
+    if (g.carried) { g.x = o.x; g.y = o.y; g.mv = 0; } else follow(g, o, slot); // a carried gadget rides with you and keeps working
     const c = CLASSES[CLS_ARTIFICER], pw = gadgetPower(g.n), dmg = c.dmg * pdm(o) * pw;
     if (g.type === 0) { // Sentry
       if (g.cdT <= 0) {

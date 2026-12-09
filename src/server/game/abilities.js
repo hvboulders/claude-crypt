@@ -1,4 +1,4 @@
-import { CLS_ARTIFICER, CLS_BARD, SHRIEK_ARC, SHRIEK_DMG, SHRIEK_KB, SHRIEK_RANGE, SHRIEK_STUN, ARROW_LIFE, ARROW_SPEED, BASH_ARC, BASH_DMG, BASH_KB, BASH_RANGE, BLAST_DMG, BLAST_RANGE, BLAST_STUN, BOLT_SPLASH, BURN_TICK, BURN_TIME, CHILL_HITS, CLASSES, CLS_LANCER, CLS_MAGE, DAGGER_DMG, DAGGER_LIFE, DAGGER_SPD, DT, FF_MULT, FIRE_LIFE, FIRE_R, FIRE_SPD, FLAME_ARC, FLAME_DMG, FLAME_RANGE, FLAME_TIME, FLASK_DMG, FLASK_RANGE, FLASK_TIME, FRIENDLY_FIRE, HOLY_DMG, HOLY_HEAL, HOLY_HEAL_LVL, HOLY_LIFE, HOLY_SPD, ICICLE_DMG, ICICLE_LIFE, ICICLE_SPD, LODGE_DMG, LODGE_MAX, LODGE_TIME, LUNGE_BASE, MAGE_CD2, NOVA_FREEZE, NOVA_R, PLAYER_R, POOL_BURN, POOL_DMG, POOL_R, POOL_TICK, POOL_TIME, QTE_AT, QTE_DUR, QTE_GOOD, QTE_PERFECT, SLASH_ARC, SLASH_DMG, SLASH_RANGE, ZAP_CONE, ZAP_JUMP, ZAP_JUMPS, ZAP_RANGE, ZAP_STUN } from '../config.js';
+import { CLS_ARTIFICER, CLS_BARD, GATHER_ARC, GATHER_R, SHRIEK_ARC, SHRIEK_DMG, SHRIEK_KB, SHRIEK_RANGE, SHRIEK_STUN, ARROW_LIFE, ARROW_SPEED, BASH_ARC, BASH_DMG, BASH_KB, BASH_RANGE, BLAST_DMG, BLAST_RANGE, BLAST_STUN, BOLT_SPLASH, BURN_TICK, BURN_TIME, CHILL_HITS, CLASSES, CLS_LANCER, CLS_MAGE, DAGGER_DMG, DAGGER_LIFE, DAGGER_SPD, DT, FF_MULT, FIRE_LIFE, FIRE_R, FIRE_SPD, FLAME_ARC, FLAME_DMG, FLAME_RANGE, FLAME_TIME, FLASK_DMG, FLASK_RANGE, FLASK_TIME, FRIENDLY_FIRE, HOLY_DMG, HOLY_HEAL, HOLY_HEAL_LVL, HOLY_LIFE, HOLY_SPD, ICICLE_DMG, ICICLE_LIFE, ICICLE_SPD, LODGE_DMG, LODGE_MAX, LODGE_TIME, LUNGE_BASE, MAGE_CD2, NOVA_FREEZE, NOVA_R, PLAYER_R, POOL_BURN, POOL_DMG, POOL_R, POOL_TICK, POOL_TIME, QTE_AT, QTE_DUR, QTE_GOOD, QTE_PERFECT, SLASH_ARC, SLASH_DMG, SLASH_RANGE, ZAP_CONE, ZAP_JUMP, ZAP_JUMPS, ZAP_RANGE, ZAP_STUN } from '../config.js';
 import { abMax, angDiff, ev, game, hasteMul, los, maxHp, pdm, players, wallAt } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { CENSOR_ON, maskBad } from '../core/censor.js';
@@ -6,7 +6,7 @@ import { send } from '../net/websocket.js';
 import { ETYPES, resists } from '../data/enemies.js';
 import { hasRelic } from '../data/relics.js';
 import { takeSneak } from './checks.js';
-import { craftGadget, gather, salvage } from './gadgets.js';
+import { gather, salvage } from './gadgets.js';
 import { damagePlayer, hurtEnemy, meleeHit } from './combat.js';
 
 // ---------- secondary attacks ----------
@@ -22,6 +22,7 @@ export function secondaryAttack(p) {
   p.cd2max = (p.cls === CLS_MAGE ? MAGE_CD2[el] : c.cd2) * Math.pow(0.92, p.up.atk) * (hasRelic(p, 'hanger') ? 0.85 : 1) * hasteMul(p);
   p.cd2 = p.cd2max; p.cd = Math.max(p.cd, 0.3); // a short recovery for the primary attack too
   if (p.cls === CLS_ARTIFICER) { // gather the scrap around you; with none in reach, salvage a gadget. Short cooldown if nothing happened (or after a gather)
+    ev({ k: 'gcone', x: r1(p.x), y: r1(p.y), a: r2(p.a), r: GATHER_R, arc: GATHER_ARC });
     const got = gather(p);
     if (got > 0) { p.cd2 = 0.35; p.cd2max = 0.35; } else if (got < 0 || !salvage(p)) { p.cd2 = 0.5; p.cd2max = 0.5; }
     return;
@@ -128,7 +129,7 @@ export function updateFlasks() {
 export function useAbility(p) {
   const c = CLASSES[p.cls];
   if (p.cls === CLS_BARD) return; // the Bard plays songs instead (see songs.js)
-  if (p.cls === CLS_ARTIFICER) { p.abcd = craftGadget(p) ? abMax(p) : 0.5; return; } // assemble the satchel into a gadget
+  if (p.cls === CLS_ARTIFICER) return; // the Artificer builds on release (see updateBuild in gadgets.js)
   p.abcd = abMax(p);
   const stl0 = p.stealth, mul0 = p.sneakMul;
   const sm = p.cls === 1 || p.cls === 2 ? 1 : takeSneak(p); // only the damaging abilities break stealth

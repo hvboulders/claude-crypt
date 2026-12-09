@@ -158,7 +158,7 @@ function touchHud(me, abn, sn, ready, sr, praying) { // the three buttons: icon,
   setText('tabl', praying ? 'NOW!' : abn); setText('tsecl', sn);
   if (a._i !== ICON_A[me.cls]) { a._i = ICON_A[me.cls]; a.firstChild.textContent = ICON_A[me.cls]; }
   if (s._i !== ICON_S[me.cls]) { s._i = ICON_S[me.cls]; s.firstChild.textContent = ICON_S[me.cls]; }
-  noteSyncPad(me);
+  noteSyncPad(me); buildSyncPad(me);
   const ra = praying ? 1 : ready, rs = sr;
   if (a._r !== ra) { a._r = ra; a.style.setProperty('--cd', ra.toFixed(2)); a.classList.toggle('ready', ra >= 1); }
   if (s._r !== rs) { s._r = rs; s.style.setProperty('--cd', rs.toFixed(2)); s.classList.toggle('ready', rs >= 1); }
@@ -189,4 +189,21 @@ function noteSyncPad(me) {
     document.body.appendChild(notePad);
   }
   if (notePad) notePad.style.display = on ? 'flex' : 'none';
+}
+
+// The Artificer on a touch screen: - / + beside the Assemble button choose how many parts the next gadget uses (what you picked stays until you build)
+let buildPad = null;
+function buildSyncPad(me) {
+  const bag = me && me.cls === CLS_ARTIFICER && Array.isArray(me.ex) ? me.ex[0] + me.ex[1] + me.ex[2] : 0;
+  const on = TOUCH && me && me.cls === CLS_ARTIFICER && me.state === 0 && bag >= 4;
+  if (!buildPad && on) {
+    buildPad = document.createElement('div'); buildPad.id = 'tbuild';
+    [['−', -1], ['+', 1]].forEach(([g, d]) => {
+      const b = document.createElement('button'); b.textContent = g;
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sendBuildAdj(d); });
+      buildPad.appendChild(b);
+    });
+    document.body.appendChild(buildPad);
+  }
+  if (buildPad) buildPad.style.display = on ? 'flex' : 'none';
 }

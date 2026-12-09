@@ -1,4 +1,4 @@
-import { CLASSES, CLS_BARD, DRAG_SLOW, DT, SONG_HASTE, LUNGE_MAX, LUNGE_PER_HIT, LUNGE_SPD, LUNGE_TURN, PLAYER_R, QTE_DUR } from '../config.js';
+import { CLASSES, CLS_ARTIFICER, CLS_BARD, DRAG_SLOW, DT, SONG_HASTE, LUNGE_MAX, LUNGE_PER_HIT, LUNGE_SPD, LUNGE_TURN, PLAYER_R, QTE_DUR } from '../config.js';
 import { adrenaline, angDiff, ev, game, maxHp, moveCircle, players } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { HZ } from '../data/biomes.js';
@@ -6,6 +6,7 @@ import { CHECKS } from '../data/checks.js';
 import { ETYPES } from '../data/enemies.js';
 import { M } from '../data/modifiers.js';
 import { hasRelic } from '../data/relics.js';
+import { updateBuild } from './gadgets.js';
 import { finishPrayer, flameTick, secondaryAttack, useAbility } from './abilities.js';
 import { tickBard } from './songs.js';
 import { placeBomb } from './bombs.js';
@@ -30,7 +31,7 @@ export function updatePlayers() {
     }
     for (const k in p.ckCd) if (p.ckCd[k] > 0) p.ckCd[k] -= DT;
     const wantBomb = p.wantBomb; p.wantBomb = false;
-    if (p.state !== 0) { p.dash = null; p.lunge = null; p.qte = null; p.flame = null; continue; }
+    if (p.state !== 0) { p.dash = null; p.lunge = null; p.qte = null; p.flame = null; p.bld = 0; p.abTap = 0; p.sTap = 0; continue; } // (a press made while downed must not fire on the revive)
     const c = CLASSES[p.cls];
     if (Math.abs(p.kbx) > 1 || Math.abs(p.kby) > 1) { moveCircle(p, p.kbx * DT, p.kby * DT, PLAYER_R); p.kbx *= 0.8; p.kby *= 0.8; }
     if (p.lunge) {
@@ -66,8 +67,9 @@ export function updatePlayers() {
     if (p.qte) { p.qte.t += DT; if (p.qte.t >= QTE_DUR) finishPrayer(p, 'fizzle'); } // too late
     if (p.flame) { p.flame.t -= DT; p.flame.tk -= DT; if (p.flame.tk <= 0) { p.flame.tk += 0.1; flameTick(p); } if (p.flame.t <= 0) p.flame = null; }
     const playing = (p.cls === CLS_BARD && p.input.ab) || p.drag; // a Bard who is playing a song, or anyone dragging a teammate, does not fight
-    if (p.input.f && p.cd <= 0 && !p.qte && !p.flame && !playing) basicAttack(p); // no swinging while you pray or breathe fire
-    if ((p.input.ab || p.abTap) && p.abcd <= 0 && p.cls !== CLS_BARD && !p.drag) useAbility(p);
+    if (p.cls === CLS_ARTIFICER) updateBuild(p);
+    if (p.input.f && p.cd <= 0 && !p.qte && !p.flame && !playing && !p.carry) basicAttack(p); // (an Artificer carrying a gadget keeps the wrench down) // no swinging while you pray or breathe fire
+    if ((p.input.ab || p.abTap) && p.abcd <= 0 && p.cls !== CLS_BARD && p.cls !== CLS_ARTIFICER && !p.drag) useAbility(p);
     p.abTap = 0;
     if ((p.input.s || p.sTap) && p.cd2 <= 0 && !p.qte && !p.flame && !playing) secondaryAttack(p);
     p.sTap = 0;

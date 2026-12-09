@@ -9,6 +9,7 @@ import { POTION_MAX, SHOP_ITEMS, SHRINE_ITEMS, newSh, newUps } from '../data/sho
 import { MARK_BONUS, MARK_GAP, MARK_SECS, newStat } from '../data/teamwork.js';
 import { qtePress } from '../game/abilities.js';
 import { bardNote } from '../game/songs.js';
+import { buildAdjust, giveStarter } from '../game/gadgets.js';
 import { angerShopkeeper, doCheck, nearShop, sendChecks } from '../game/checks.js';
 import { handleGive } from '../game/give.js';
 import { usePotion } from '../game/potions.js';
@@ -79,6 +80,7 @@ export function onMessage(client, text) {
     // join next to a living party member if there is one
     const buddy = [...players.values()].find((q) => q.state === 0);
     placePlayer(p, !resume);
+    if (!resume && !game.cross && game.phase === 'play') giveStarter(p); // joining a floor under way: the free Sentry too
     if (resume) p.hp = Math.max(Math.ceil(maxHp(p) * 0.25), Math.round(maxHp(p) * resume.hpf)); // placePlayer adds a top-up of its own; a rejoin gets none
     if (buddy) { p.x = buddy.x + 12; p.y = buddy.y; if (circleHitsWall(p.x, p.y, PLAYER_R)) { p.x = buddy.x; p.y = buddy.y; } }
     client.player = p;
@@ -183,6 +185,7 @@ export function onMessage(client, text) {
     if (m.ab) p.abTap = 1; // latched until the next tick, so a quick tap is not lost between two input packets
   } else if (m.t === 'qte') qtePress(p, Number(m.q));
   else if (m.t === 'note') bardNote(p, Number(m.n) | 0);
+  else if (m.t === 'bn') buildAdjust(p, Number(m.d) | 0); // the Artificer's left / right while holding E: use fewer or more parts
 }
 
 // Ping an enemy to call it out: it takes MARK_BONUS more damage from everyone for MARK_SECS. One mark per player (a new one moves it).

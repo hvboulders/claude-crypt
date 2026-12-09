@@ -69,7 +69,10 @@ export const SHRIEK_RANGE = 92, SHRIEK_ARC = 1.7, SHRIEK_DMG = 0.5, SHRIEK_KB = 
 // into a gadget; what it becomes depends on the mix. Its wrench repairs gadgets, and Q dismantles one for half the parts back.
 // Dragging: hold the drag key next to a downed or dead teammate, or one who has been idle for DRAG_IDLE_SECS, to pull them along
 export const DRAG_REACH = 40, DRAG_GAP = 34, DRAG_BREAK = 72, DRAG_IDLE_SECS = 15, DRAG_SLOW = 0.65, DRAG_SPEED = 190;
-export const GATHER_R = 70; // how far Q reaches to gather scrap
+export const GATHER_R = 90, GATHER_ARC = 1.5, GATHER_NEAR = 24; // Q gathers scrap (and salvages a gadget) in a cone in front of you, plus anything right at your feet
+export const STARTER_LIFE = 45; // every Artificer starts each floor with a free Sentry (3 parts' worth) that lasts this long
+// Gadgets follow their builder when nothing is awake nearby, and can be carried (hold the drag key next to one): they keep working, but the wrench stays down
+export const FOLLOW_SPEED = 150, FOLLOW_GAP = 40, FOLLOW_COMBAT_R = 240, FOLLOW_TELE = 420, CARRY_REACH = 48;
 export const BAG_MAX = 8, BAG_MIN = 3, SCRAP_RATE = 0.25, GADGET_MAX = 3, REPAIR_SECS = 3;
 export const GADGETS = ['Sentry', 'Stun Coil', 'Ward Pylon', 'Mortar']; // by dominant part (Cog, Coil, Crystal); a balanced mix of all three makes a Mortar
 export const SENTRY_RANGE = 230, SENTRY_GAP = 0.75, SENTRY_DMG = 0.45, COIL_R = 85, COIL_GAP = 1.1, COIL_DMG = 0.4, COIL_STUN = 0.35, PYLON_R = 100, PYLON_WARD = 0.75, MORTAR_RANGE = 300, MORTAR_GAP = 2.4, MORTAR_FUSE = 0.7, MORTAR_R = 52, MORTAR_DMG = 1.1;

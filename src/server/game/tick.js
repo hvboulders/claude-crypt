@@ -2,7 +2,7 @@ import { DT, PIN_LIFE, STAIR_R, TICK } from '../config.js';
 import { game, players } from '../core/state.js';
 import { updateArrows, updateFlasks } from './abilities.js';
 import { updateBombs } from './bombs.js';
-import { updateGadgets } from './gadgets.js';
+import { updateCarry, updateGadgets } from './gadgets.js';
 import { updateEShots, updateEnemies, updateTele } from './enemies.js';
 import { updateLoot } from './loot.js';
 import { updateDrag } from './drag.js';
@@ -37,6 +37,7 @@ export function tick() {
     updateHazards();
     updatePlayers();
     updateDrag();
+    updateCarry();
     updateArrows();
     updateEShots();
     updateBombs();

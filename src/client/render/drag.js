@@ -24,10 +24,21 @@ function drawDrags(now) {
     const t = dragging ? 'Dragging: let go of V to drop' : (TOUCH ? 'Hold ✋ to drag' : 'Hold V: drag'), at = dragging ? me : near.q, ty = at.y - (dragging ? 46 : 28);
     ctx.strokeText(t, at.x, ty); ctx.fillText(t, at.x, ty); ctx.restore();
   }
-  dragTouchSync(me, !!dragging || !!near);
+  // the Artificer's own gadgets: hold the same key to carry one
+  let carrying = false, gnear = null;
+  if (me.cls === CLS_ARTIFICER && me.state === 0) {
+    carrying = gadgets.some((g) => g[6] === myId && g[11]);
+    if (!carrying) for (const g of gadgets) { const d = Math.hypot(g[2] - me.x, g[3] - me.y); if (g[6] === myId && d < 48 && (!gnear || d < gnear.d)) gnear = { g, d }; }
+    if (carrying || gnear) {
+      ctx.save(); ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.fillStyle = '#ffd34d';
+      const t = carrying ? (TOUCH ? 'Carrying: let go of ✋ to put down' : 'Carrying: let go of V to put down') : (TOUCH ? 'Hold ✋ to carry' : 'Hold V: carry'), tx = carrying ? me.x : gnear.g[2], ty = carrying ? me.y - 56 : gnear.g[3] - 42;
+      ctx.strokeText(t, tx, ty); ctx.fillText(t, tx, ty); ctx.restore();
+    }
+  }
+  dragTouchSync(me, !!dragging || !!near || carrying || !!gnear, carrying || (!dragging && !near && !!gnear));
 }
 let dragBtn = null;
-function dragTouchSync(me, show) { // on a touch screen: a hold-to-drag button that appears when there is someone to drag
+function dragTouchSync(me, show, carry) { // on a touch screen: a hold-to-drag button that appears when there is someone to drag
   if (!TOUCH) return;
   if (!dragBtn) {
     dragBtn = document.createElement('button'); dragBtn.id = 'tdrag'; dragBtn.textContent = '✋ Drag';
@@ -35,5 +46,6 @@ function dragTouchSync(me, show) { // on a touch screen: a hold-to-drag button t
     dragBtn.addEventListener('pointerdown', on(true)); dragBtn.addEventListener('pointerup', on(false)); dragBtn.addEventListener('pointercancel', on(false)); dragBtn.addEventListener('pointerleave', on(false));
     document.body.appendChild(dragBtn);
   }
+  dragBtn.textContent = carry ? '✋ Carry' : '✋ Drag';
   const vis = show && me && me.state === 0; dragBtn.style.display = vis ? 'block' : 'none'; if (!vis) touchDrag = false;
 }

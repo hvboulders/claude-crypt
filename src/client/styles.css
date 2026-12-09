@@ -327,3 +327,8 @@
 #pmenu button.pc { border-color: #3a4160; background: transparent; color: #cfd3e6; }
 #pmenu .pn { font-size: 11px; opacity: .75; margin-top: 6px; line-height: 1.35; }
 body.touch #pmenu { left: 12px; top: auto !important; bottom: 40%; }
+
+#tbuild { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(272px + env(safe-area-inset-bottom)); z-index: 30; display: none; gap: 12px; }
+@media (orientation: landscape) { #tbuild { bottom: calc(18px + env(safe-area-inset-bottom)); } #tbuild button { width: 52px; height: 52px; } }
+#tbuild button { width: 58px; height: 58px; border-radius: 14px; border: 2px solid rgba(255,211,77,.6); background: rgba(12,13,24,.85); color: #ffd34d; font: 800 30px system-ui; touch-action: manipulation; }
+#tbuild button:active { background: rgba(255,211,77,.3); }
