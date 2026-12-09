@@ -1,4 +1,4 @@
-import { BOMB_START, CHAT_MAX, CLASSES, SONGS, EMOTE_COUNT, FRIENDLY_FIRE, KICK_IDLE_SECS, MAX_PLAYERS, PARK_MS, PASSWORD, PIN_MAX, PLAYER_R, TILE, VIS, VIS2, allocPinId, kickBans } from '../config.js';
+import { BOMB_START, CHAT_MAX, SHRIEK_MSG_MAX, CLASSES, SONGS, EMOTE_COUNT, FRIENDLY_FIRE, KICK_IDLE_SECS, MAX_PLAYERS, PARK_MS, PASSWORD, PIN_MAX, PLAYER_R, TILE, VIS, VIS2, allocPinId, kickBans } from '../config.js';
 import { CENSOR_ON, isBad, maskBad } from '../core/censor.js';
 import { MAX_ROOMS, allocPid, circleHitsWall, cleanRoomName, curLob, enter, ev, game, lobbies, los, makeLobby, maxHp, parked, players, roomSlug } from '../core/state.js';
 import { CHECKS } from '../data/checks.js';
@@ -152,6 +152,10 @@ export function onMessage(client, text) {
     return;
   }
   if (m.t === 'cf') { client.cf = m.on ? 1 : 0; return; } // hide bad language in my chat (see CENSOR)
+  if (m.t === 'shout') { // the line this player's Shriek will show above their head (the Bard's /shriek command); stored only, nothing is broadcast until they shriek
+    p.shout = String(m.text == null ? '' : m.text).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, SHRIEK_MSG_MAX);
+    return;
+  }
   if (m.t === 'chat') { // typed chat, shown in everyone's notification feed and above the speaker's head
     const text = String(m.text == null ? '' : m.text).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
     if (!text) return;

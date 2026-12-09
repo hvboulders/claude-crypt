@@ -53,6 +53,7 @@ export const CLASSES = [
   { id: 'artificer', name: 'Artificer', hp: 105, spd: 124, dmg: 21, range: 32, arc: 1.5, cd: 0.45, kb: 90, abcd: 2.5, cd2: 2.5 },       // wrench + gadgets built from scrap + salvage
 ];
 export const CLS_BARD = 6, CLS_ARTIFICER = 7;
+export const SHRIEK_MSG_MAX = 28; // the line a Bard's Shriek shows above their head (visual only)
 // Bard: a song is a sequence of four arrow keys played while the ability key is held (0 up, 1 right, 2 down, 3 left). You cannot move while you play. A wrong key makes you stumble.
 // Each song buffs (or, for Discord, debuffs) everyone within BARD_R of the Bard for a while and has its own cooldown. The buff factors are mirrored in the client's songbook text.
 export const BARD_R = 170, NOTE_SPD = 330, NOTE_LIFE = 0.55, NOTE_PIERCE = 1, STUMBLE = 0.35;

@@ -1,6 +1,8 @@
 import { CLS_ARTIFICER, CLS_BARD, SHRIEK_ARC, SHRIEK_DMG, SHRIEK_KB, SHRIEK_RANGE, SHRIEK_STUN, ARROW_LIFE, ARROW_SPEED, BASH_ARC, BASH_DMG, BASH_KB, BASH_RANGE, BLAST_DMG, BLAST_RANGE, BLAST_STUN, BOLT_SPLASH, BURN_TICK, BURN_TIME, CHILL_HITS, CLASSES, CLS_LANCER, CLS_MAGE, DAGGER_DMG, DAGGER_LIFE, DAGGER_SPD, DT, FF_MULT, FIRE_LIFE, FIRE_R, FIRE_SPD, FLAME_ARC, FLAME_DMG, FLAME_RANGE, FLAME_TIME, FLASK_DMG, FLASK_RANGE, FLASK_TIME, FRIENDLY_FIRE, HOLY_DMG, HOLY_HEAL, HOLY_HEAL_LVL, HOLY_LIFE, HOLY_SPD, ICICLE_DMG, ICICLE_LIFE, ICICLE_SPD, LODGE_DMG, LODGE_MAX, LODGE_TIME, LUNGE_BASE, MAGE_CD2, NOVA_FREEZE, NOVA_R, PLAYER_R, POOL_BURN, POOL_DMG, POOL_R, POOL_TICK, POOL_TIME, QTE_AT, QTE_DUR, QTE_GOOD, QTE_PERFECT, SLASH_ARC, SLASH_DMG, SLASH_RANGE, ZAP_CONE, ZAP_JUMP, ZAP_JUMPS, ZAP_RANGE, ZAP_STUN } from '../config.js';
 import { abMax, angDiff, ev, game, hasteMul, los, maxHp, pdm, players, wallAt } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
+import { CENSOR_ON, maskBad } from '../core/censor.js';
+import { send } from '../net/websocket.js';
 import { ETYPES, resists } from '../data/enemies.js';
 import { hasRelic } from '../data/relics.js';
 import { takeSneak } from './checks.js';
@@ -50,6 +52,10 @@ export function secondaryAttack(p) {
       e.stun = Math.max(e.stun || 0, SHRIEK_STUN); e.wind = 0; e.charge = null;
     }
     ev({ k: 'shriek', x: X, y: Y, a: r2(p.a), r: SHRIEK_RANGE, arc: SHRIEK_ARC });
+    if (p.shout) { // the chosen line, played back above the Bard's head; each viewer gets it masked if they asked for (or the server enforces) the word filter
+      const masked = maskBad(p.shout);
+      for (const q of players.values()) send(q.client, { t: 'shout', pid: p.id, text: CENSOR_ON || q.client.cf ? masked : p.shout });
+    }
   } else if (p.cls === CLS_LANCER) { // molotov: lobbed ahead, shatters into a pool of fire
     let tx = p.x, ty = p.y;
     for (let d = 6; d <= FLASK_RANGE; d += 6) { const nx = p.x + cs * d, ny = p.y + sn * d; if (wallAt(nx, ny)) break; tx = nx; ty = ny; }

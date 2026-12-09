@@ -399,6 +399,7 @@ function frame(now) {
 
   drawPrayerRings(now);
   drawBubbles(now);
+  drawShouts(now);
   drawPins(now, scale);
   drawBombs(now); // above the players, so a bomb dropped at your feet stays visible
 

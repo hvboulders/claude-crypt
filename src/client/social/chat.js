@@ -4,6 +4,9 @@ const EMOTES = [ // [label, glyph, colour]: the wheel starts at the top and runs
   ['Help!', '!', '#ff6b6b'], ['Attack!', 'A', '#ffa24d'], ['Thanks!', '+', '#7dffa0'], ['Follow me', '>', '#5ac8ff'],
   ['Wait here', '||', '#ffe27a'], ['Over here!', '*', '#d9a8ff'], ['Haha', ':D', '#ffd34d'], ['Sorry', 'x', '#9aa0b8'],
 ];
+const shouts = new Map(); // player id -> { text, t0, until }: a Bard's chosen Shriek line
+let shriekMsg = ''; try { shriekMsg = (localStorage.getItem('crypt_shriek') || '').slice(0, 28); } catch { /* private mode */ }
+function sendShout() { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'shout', text: shriekMsg })); }
 const bubbles = new Map(); // player id -> { em: emote index | text, until }
 let wheelOpen = false, wheelSel = -1, lastAim = 0, stickySel = 5, pinnedHold = false; // stickySel: the emote a map pin will use when you are not hovering a wheel slot
 let pins = [], pinsSynced = false; const pinBorn = new Map(); // pins: [uid, owner id, emote, x, y]
@@ -37,6 +40,14 @@ chatIn.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     const t = chatIn.value.trim();
     if (/^\/(clean|censor)$/i.test(t)) { if (cfAvail && !cfLocked) setCf(!cfOn, true); else showChat({ sys: 1, text: cfLocked ? 'Bad language is always filtered on this server.' : 'The word filter is not available on this server.' }); }
+    else if (/^\/shriek(\s|$)/i.test(t)) {
+      const arg = t.replace(/^\/shriek\s*/i, '').trim().slice(0, 28);
+      if (/^(off|none|clear)$/i.test(arg)) shriekMsg = '';
+      else if (arg) shriekMsg = arg;
+      else { showChat({ sys: 1, text: shriekMsg ? `Your Shriek says "${shriekMsg}". Use /shriek off to clear it, or /shriek <text> to change it.` : 'Your Shriek has no message. Use /shriek <text> to choose one (28 characters).' }); closeChat(); return; }
+      try { localStorage.setItem('crypt_shriek', shriekMsg); } catch { /* private mode */ }
+      sendShout(); showChat({ sys: 1, text: shriekMsg ? `Your Shriek will now say "${shriekMsg}".` : 'Your Shriek message is cleared.' });
+    }
     else if (t && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'chat', text: t }));
     closeChat();
   }
@@ -130,6 +141,20 @@ function drawPrayerRings(now) { // a closing ring around every praying Cleric; o
     ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, Math.max(3, R(f)), 0, 6.283); ctx.stroke();
     if (id === myId) { ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.fillText('PRESS E', 0, 64); }
     ctx.restore();
+  }
+}
+function drawShouts(now) { // a Bard's Shriek line: it pops in above their head, shakes a little, then drifts up and fades
+  for (const [id, s] of shouts) {
+    const p = players.get(id), age = now - s.t0, left = s.until - now;
+    if (!p || p.state === 2 || left <= 0) { if (left <= 0 || !p) shouts.delete(id); continue; }
+    const pop = Math.min(1, age / 140), sc = 0.6 + 0.55 * pop + (age < 140 ? 0 : Math.max(0, .12 - (age - 140) / 1500)), fade = Math.min(1, left / 500);
+    const sh = age < 500 ? (1 - age / 500) * 2.2 : 0, rise = Math.min(14, age / 60);
+    ctx.save(); ctx.translate(p.x + Math.sin(age * .09) * sh, p.y - 46 - rise + Math.cos(age * .13) * sh * .6); ctx.scale(sc, sc); ctx.globalAlpha = fade;
+    ctx.font = '900 16px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(40,6,34,.95)'; ctx.strokeText(s.text, 0, 0);
+    ctx.fillStyle = '#ffb3e6'; ctx.fillText(s.text, 0, 0);
+    ctx.font = '700 11px system-ui'; ctx.fillStyle = '#ff8fd0'; ctx.fillText('♪', -ctx.measureText(s.text).width / 2 - 2, -13); ctx.fillText('♫', ctx.measureText(s.text).width / 2 + 2, -13);
+    ctx.restore(); ctx.textBaseline = 'alphabetic'; ctx.globalAlpha = 1;
   }
 }
 function drawBubbles(now) {
