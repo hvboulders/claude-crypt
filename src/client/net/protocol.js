@@ -117,7 +117,7 @@ function onMsg(m) {
     pzSt = new Map(); for (const [id, st, pr, mk2] of m.pz || []) pzSt.set(id, [st, pr, mk2]);
     loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || []; hzState = new Map(); for (const [i, st, pr] of m.hs || []) hzState.set(i, [st, pr]);
     stairs = m.st ? { x: m.st[0], y: m.st[1], open: !!m.st[2] } : null; xvotes = m.xv || [0, 0, 0];
-    shopState = m.sk || 0; drags = m.dr || []; draggable = new Set(m.dd || []); gadgets = m.gd || []; gadgetsT = performance.now(); { const seenG = new Set(); for (const g of gadgets) { seenG.add(g[0]); let v = gview.get(g[0]); if (!v) { v = { x: g[2], y: g[3] }; gview.set(g[0], v); } v.tx = g[2]; v.ty = g[3]; if (Math.hypot(v.tx - v.x, v.ty - v.y) > 160) { v.x = v.tx; v.y = v.ty; } } for (const id of [...gview.keys()]) if (!seenG.has(id)) gview.delete(id); } // gadgets: [id, type, x, y, life fraction, parts, owner, shell x, shell y, shell progress, aim]
+    shopState = m.sk || 0; drags = m.dr || []; draggable = new Set(m.dd || []); gadgets = m.gd || []; gadgetsT = performance.now(); // gadgets: [id, type, x, y, life fraction, parts, owner, shell x, shell y, shell progress, aim]
     level = m.lv; xp = m.xp; xpn = m.xn; phase = m.ph; phaseMsg = m.pm;
     for (const e of m.ev) onEvent(e);
     const me = players.get(myId);

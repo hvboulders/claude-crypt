@@ -10,7 +10,6 @@ function frame(now) {
   for (const p of players.values()) {
     p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k; p.a += angDiff(p.ta, p.a) * k;
   }
-  for (const v of gview.values()) { v.x += (v.tx - v.x) * k; v.y += (v.ty - v.y) * k; } // gadgets glide too (a big jump, like a blink to its builder, snaps)
   for (const e of enemies.values()) {
     e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; e.a += angDiff(e.ta, e.a) * k;
   }

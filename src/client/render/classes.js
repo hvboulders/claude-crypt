@@ -105,9 +105,7 @@ function drawGadgets(now) {
   drawScrapHints(now);
   if (!gadgets.length) return;
   const age = Math.min(.1, (now - gadgetsT) / 1000), me = players.get(myId);
-  for (const [id, type, sx0, sy0, life, n, owner, sx, sy, sp, aim, carried, free] of gadgets) {
-    const gv = gview.get(id), ow = carried ? players.get(owner) : null; // a carried gadget rides on its builder's smoothed position, so the two never drift apart
-    const x = ow ? ow.x : gv ? gv.x : sx0, gy = ow ? ow.y : gv ? gv.y : sy0;
+  for (const [id, type, x, gy, life, n, owner, sx, sy, sp, aim, carried, free] of gadgets) {
     const mine = owner === myId, pulse = .5 + .5 * Math.sin(now / 200 + id), y = carried ? gy - 26 + Math.sin(now / 220 + id) * 1.5 : gy; // a carried gadget is held up over its builder's head
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x, gy + 8, carried ? 7 : 10, carried ? 3 : 4, 0, 0, 6.283); ctx.fill();
     ctx.save(); ctx.translate(x, y);

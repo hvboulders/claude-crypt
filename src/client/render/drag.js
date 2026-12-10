@@ -28,10 +28,10 @@ function drawDrags(now) {
   let carrying = false, gnear = null;
   if (me.cls === CLS_ARTIFICER && me.state === 0) {
     carrying = gadgets.some((g) => g[6] === myId && g[11]);
-    if (!carrying) for (const g of gadgets) { const v = gview.get(g[0]) || { x: g[2], y: g[3] }, d = Math.hypot(v.x - me.x, v.y - me.y); if (g[6] === myId && d < 48 && (!gnear || d < gnear.d)) gnear = { g, d, x: v.x, y: v.y }; }
+    if (!carrying) for (const g of gadgets) { const d = Math.hypot(g[2] - me.x, g[3] - me.y); if (g[6] === myId && d < 48 && (!gnear || d < gnear.d)) gnear = { g, d }; }
     if (carrying || gnear) {
       ctx.save(); ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.fillStyle = '#ffd34d';
-      const t = carrying ? (TOUCH ? 'Carrying: let go of ✋ to put down' : 'Carrying: let go of V to put down') : (TOUCH ? 'Hold ✋ to carry' : 'Hold V: carry'), tx = carrying ? me.x : gnear.x, ty = carrying ? me.y - 56 : gnear.y - 42;
+      const t = carrying ? (TOUCH ? 'Carrying: let go of ✋ to put down' : 'Carrying: let go of V to put down') : (TOUCH ? 'Hold ✋ to carry' : 'Hold V: carry'), tx = carrying ? me.x : gnear.g[2], ty = carrying ? me.y - 56 : gnear.g[3] - 42;
       ctx.strokeText(t, tx, ty); ctx.fillText(t, tx, ty); ctx.restore();
     }
   }
