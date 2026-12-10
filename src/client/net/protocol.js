@@ -159,6 +159,11 @@ function onEvent(e) {
   else if (e.k === 'nova') { fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#9be9ff', life: .6, max: .6, fill: true }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * 110, vy: Math.sin(a) * 110, life: .5, max: .5, col: '#cfeeff', sz: 2 }); } }
   else if (e.k === 'burst') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#c9a6ff', life: .22, max: .22, fill: true });
   else if (e.k === 'trail') fx.push({ type: 'swing', x: e.x - Math.cos(e.a) * 14, y: e.y - Math.sin(e.a) * 14, a: e.a, r: 30, arc: .3, col: '#ffcf9a', life: .28, max: .28 });
+  else if (e.k === 'crash') { // a Lancer drove its skewered prey into a wall
+    fx.push({ type: 'ring', x: e.x, y: e.y, r: 34, col: '#ffa24d', life: .35, max: .35, fill: true }); fx.push({ type: 'ring', x: e.x, y: e.y, r: 52, col: '#fff1d6', life: .3, max: .3 });
+    for (let i = 0; i < 16; i++) { const a = e.a + Math.PI + (Math.random() - .5) * 2.4, sp = 80 + Math.random() * 170; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .5, max: .5, col: i % 2 ? '#ffd9a0' : '#9aa4b8' }); }
+    const dd = Math.hypot(e.x - cam.x, e.y - cam.y); shake = Math.max(shake, 8 * Math.max(0, 1 - dd / 320));
+  }
   else if (e.k === 'estrike') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#ff4d4d', life: .2, max: .2, fill: true });
   else if (e.k === 'shblock') { fx.push({ type: 'ring', x: e.x, y: e.y, r: 14, col: '#cfe4ff', life: .16, max: .16 }); for (let i = 0; i < 5; i++) { const a = e.a + (Math.random() - .5) * 1.8, sp = 60 + Math.random() * 90; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .25, max: .25, col: '#e8f2ff' }); } } // a blow or a shot met the Warrior's shield
   else if (e.k === 'gcone') fx.push({ type: 'swing', x: e.x, y: e.y, a: e.a, r: e.r, arc: e.arc, col: '#ffd34d', life: .22, max: .22 }); // the Artificer's Q: the cone it just swept

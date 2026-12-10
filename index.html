@@ -91,6 +91,7 @@
   <p class="tip">Relics drop from Wardens and hide in secret rooms and guarded vaults. Pressure plates, barred vaults and rune circles are teamwork puzzles that pay a relic.</p>
   <h3 id="ctlCls">Your class</h3>
   <p class="tip" id="ctlClsTxt"></p>
+  <button id="ctlGuide" type="button" class="ctlalt">📖 Class guide</button>
   <button id="ctlClose" type="button">Close</button>
 </div></div>
 
@@ -104,6 +105,12 @@
   <div id="reRank"></div>
   <button id="reNew">Start a new run</button>
   <button id="reLb" type="button" style="display:none">🏆 Leaderboard</button>
+</div></div>
+
+<div id="guide"><div class="box">
+  <h2>CLASS GUIDE</h2>
+  <div id="guideBody"></div>
+  <button id="guideClose" type="button">Close</button>
 </div></div>
 
 <div id="lb"><div class="box">
@@ -122,6 +129,7 @@
     <div id="roomList"></div><div id="roomNote"></div></div>
   <div id="partyline"></div>
   <div id="classes"></div>
+  <button id="guideBtn" type="button" class="alt">📖 Class guide: what each class does</button>
   <input id="name" maxlength="14" placeholder="Your name" autofocus>
   <input id="pw" type="password" maxlength="64" placeholder="Room password" autocomplete="off" style="display:none;margin-top:8px">
   <label id="cfwrap" style="display:none"><input type="checkbox" id="cf"><span id="cft">Hide bad language in chat</span></label>
@@ -138,6 +146,7 @@
 <script src="/src/client/net/server-url.js"></script>
 <script src="/src/client/core/constants.js"></script>
 <script src="/src/client/core/state.js"></script>
+<script src="/src/client/ui/classguide.js"></script>
 <script src="/src/client/lobby.js"></script>
 <script src="/src/client/net/protocol.js"></script>
 <script src="/src/client/social/chat.js"></script>

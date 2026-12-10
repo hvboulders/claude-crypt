@@ -363,6 +363,10 @@ export function updateEnemies() {
       if (e.down <= 0) { e.down = 0; e.hp = Math.max(1, Math.round(e.maxhp * 0.55)); e.awake = true; e.cd = 0.5; ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 22, c: '#e8e4d0' }); }
       continue;
     }
+    if (e.skew) { // skewered on a Lancer's spear: carried along (the lunge moves it), unable to act. If the lunge is gone it drops off
+      if (e.skew.lunge && e.skew.lunge.sk === e && e.skew.state === 0) { e.wind = 0; e.charge = null; e.sp = null; e.kbx = e.kby = 0; if (e.awake) awakeList.push(e); continue; }
+      e.skew = null; e.stun = Math.max(e.stun || 0, 0.7);
+    }
     if (e.hop) { // mid-leap: slide to the landing spot (its floor marker goes off as it arrives)
       const Hp = e.hop; Hp.t -= DT;
       const k = Math.max(0, Math.min(1, 1 - Hp.t / Hp.tot));

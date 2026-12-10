@@ -190,6 +190,19 @@
   .cls.need { box-shadow: 0 0 0 1px #3a4160 inset; }
   #partyline { margin-top: 10px; font-size: 13px; opacity: .8; }
   .cls b { color: var(--c); font-size: 15px; }
+  .chead { display: flex; align-items: center; gap: 10px; } .chead > div { display: flex; flex-direction: column; text-align: left; min-width: 0; }
+  .chead span { font-size: 11px; opacity: .65; margin-top: 1px; } .cicon { flex: none; border-radius: 8px; background: radial-gradient(circle at 50% 60%, #1d2340, #0b0d17); border: 1px solid #262b44; }
+  #lobby button.alt { background: #10142a; color: #cfd6ff; border: 1px solid #3a4160; font-size: 14px; margin-top: 0; }
+  #lobby button.alt:hover { border-color: #ffd34d; color: #fff; }
+  #guide { position: fixed; inset: 0; background: rgba(5,6,12,.94); display: none; z-index: 14; overflow: auto; touch-action: pan-y; }
+  #guide .box { background: #161a2b; border: 1px solid #3a4160; border-radius: 14px; padding: 20px 22px; width: 640px; max-width: 96vw; margin: auto; box-sizing: border-box; }
+  #guide h2 { margin: 0 0 12px; letter-spacing: .12em; text-align: center; }
+  #guideBody { display: grid; gap: 10px; }
+  .gcls { border: 2px solid #262b44; border-left: 4px solid var(--c); border-radius: 10px; padding: 10px 12px; background: #0f1220; }
+  .gcls.me { border-color: var(--c); background: #1a1f33; }
+  .gcls .chead b { color: var(--c); font-size: 17px; } .gcls p { margin: 8px 0 0; font-size: 13px; line-height: 1.5; opacity: .85; }
+  #guideClose, #ctlGuide { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #ffd34d; color: #111; font-weight: 800; font-size: 16px; cursor: pointer; }
+  #ctlGuide { margin-top: 0; background: #10142a; color: #cfd6ff; border: 1px solid #3a4160; font-size: 14px; padding: 8px; }
   .cls small { display: block; opacity: .7; margin-top: 3px; line-height: 1.35; font-size: 12px; }
   #lobby input { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid #3a4160; background: #0b0d17; color: #fff; font-size: 16px; text-align: center; }
   #lobby button { margin-top: 12px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #ffd34d; color: #111; font-weight: 800; font-size: 16px; cursor: pointer; }

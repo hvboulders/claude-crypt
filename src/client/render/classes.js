@@ -275,6 +275,14 @@ function drawSanct(now) { // consecrated ground: a warm glow on the floor with a
   }
   ctx.restore();
 }
+function drawSkewered(e, r, now) { // an enemy carried on a Lancer's spear: the shaft runs through it, with a glint at the point
+  const a = e.a || 0, c = Math.cos(a), sn = Math.sin(a);
+  ctx.save(); ctx.lineCap = 'round';
+  ctx.strokeStyle = '#8b6a45'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(e.x - c * (r + 22), e.y - sn * (r + 22)); ctx.lineTo(e.x + c * (r + 4), e.y + sn * (r + 4)); ctx.stroke();
+  ctx.fillStyle = '#e8f0ff'; ctx.beginPath(); ctx.moveTo(e.x + c * (r + 14), e.y + sn * (r + 14)); ctx.lineTo(e.x + c * (r + 2) - sn * 3.5, e.y + sn * (r + 2) + c * 3.5); ctx.lineTo(e.x + c * (r + 2) + sn * 3.5, e.y + sn * (r + 2) - c * 3.5); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#ffa24d'; ctx.globalAlpha = .55 + .3 * Math.sin(now / 70); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x, e.y, r + 5, 0, 6.283); ctx.stroke();
+  ctx.restore();
+}
 function drawPinned(e, r, now) { // an enemy pinned in place by a Ranger's arrows: a silver clamp ring at its feet
   ctx.save(); ctx.strokeStyle = '#d8deea'; ctx.lineWidth = 2; ctx.globalAlpha = .9; ctx.setLineDash([5, 4]); ctx.lineDashOffset = -now / 80;
   ctx.beginPath(); ctx.ellipse(e.x, e.y + r * .55, r + 6, (r + 6) * .45, 0, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);

@@ -79,6 +79,8 @@ export const SENTRY_RANGE = 230, SENTRY_GAP = 0.75, SENTRY_DMG = 0.45, COIL_R = 
 export const CLS_LANCER = 4, CLS_MAGE = 5;
 // Lancer's lunge: a piercing charge that goes further for every enemy it hits
 export const LUNGE_BASE = 110, LUNGE_PER_HIT = 65, LUNGE_MAX = 520, LUNGE_SPD = 560;
+// Skewer: the first enemy the lunge hits is carried on the spear; slamming it into a wall is a critical hit and cuts the Lancer's cooldowns
+export const SKEWER_CRASH = 2.4, SKEWER_CD_LEFT = 0.35, SKEWER_STUN = 1.2, SKEWER_RELEASE_STUN = 0.7;
 export const LUNGE_TURN = 5.2; // rad/s: how fast you can steer the Lancer's lunge with the mouse (about 300 degrees per second)
 // Mage: frost nova radius (mirrored in the client), how long it freezes, and the bolt's splash
 export const NOVA_R = 100, NOVA_FREEZE = 2.5, BOLT_SPLASH = 38;

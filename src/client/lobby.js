@@ -17,12 +17,11 @@ function selectCls(i) { selCls = i; renderLobby(); }
 }
 CLS.forEach((c, i) => {
   const d = document.createElement('div'); d.className = 'cls'; d.style.setProperty('--c', c.col);
-  const b = document.createElement('b'); b.textContent = c.n;
-  const s = document.createElement('small'); s.textContent = c.d;
   const pips = document.createElement('div'); pips.className = 'pips';
-  d.append(b, s, pips); d.onclick = () => selectCls(i);
+  d.append(classHead(i, 52), pips); d.onclick = () => selectCls(i);
   clsBox.appendChild(d); clsCards.push(d); pipEls.push(pips);
 });
+$('guideBtn').addEventListener('click', () => openGuide(selCls));
 function renderLobby() {
   const pick = autoPick(partyCnt);
   autoCard.classList.toggle('sel', selCls < 0);

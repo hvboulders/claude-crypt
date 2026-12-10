@@ -305,7 +305,7 @@ function frame(now) {
       ctx.beginPath(); ctx.moveTo(-r * .5, -r * .6); ctx.lineTo(r * .1, -r * .1); ctx.lineTo(r * .5, -r * .7); ctx.stroke();
     }
     ctx.restore();
-    if (e.pn) drawPinned(e, r, now);
+    if (e.pn === 2) drawSkewered(e, r, now); else if (e.pn) drawPinned(e, r, now);
     if (e.ld) { // the Ranger's arrows stuck in the body
       ctx.globalAlpha = 1; ctx.lineCap = 'round';
       for (let i = 0; i < e.ld; i++) {
