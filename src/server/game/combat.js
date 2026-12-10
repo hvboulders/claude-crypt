@@ -1,4 +1,5 @@
-import { CLASSES, CLS_ARTIFICER, CLS_BARD, DISCORD_VULN, FF_MULT, FRIENDLY_FIRE, NOTE_LIFE, NOTE_PIERCE, NOTE_SPD, PLAYER_R, PYLON_WARD, SCRAP_RATE, SONG_GUARD, TILE } from '../config.js';
+import { CLASSES, CLS_ARTIFICER, CLS_BARD, DISCORD_VULN, FF_MULT, FRIENDLY_FIRE, NOTE_LIFE, NOTE_PIERCE, NOTE_SPD, PLAYER_R, PYLON_WARD, SCRAP_RATE, SHIELD_KB, SHIELD_MELEE, SONG_GUARD, TILE } from '../config.js';
+import { shieldFacing, shieldTake } from './classmoves.js';
 import { angDiff, circleHitsWall, ev, game, hasteMul, maxHp, pdm, players, xpNext } from '../core/state.js';
 import { r1, r2, rr } from '../core/util.js';
 import { ETYPES, SHIELD_ARC, SHIELD_LEAK, SHOPKEEPER, isFloorBoss, resists } from '../data/enemies.js';
@@ -22,6 +23,8 @@ export function damagePlayer(p, amount, srcX, srcY, isFF, noKb) {
     ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 14), txt: 'Holy Mantle blocked it!', col: '#fff4b0' });
     return;
   }
+  let braced = false;
+  if (p.shielding && shieldFacing(p, srcX, srcY)) { braced = true; const raw = amount; amount *= SHIELD_MELEE; shieldTake(p, raw, false); } // the Warrior's raised shield
   if (hasRelic(p, 'wafer')) amount *= 0.75;
   if (p.buff && p.buff.guard > 0) amount *= SONG_GUARD; // the Bard's Aegis Aria
   if (p.ward > 0) amount *= PYLON_WARD; // standing in a Ward Pylon
@@ -31,7 +34,7 @@ export function damagePlayer(p, amount, srcX, srcY, isFF, noKb) {
   p.hp -= amount; p.calm = 0; p.stealth = 0; // being hit gives you away
   p.hurt = isFF ? 0.2 : 0.35;
   const a = Math.atan2(p.y - srcY, p.x - srcX);
-  if (!noKb) { p.kbx += Math.cos(a) * 160; p.kby += Math.sin(a) * 160; }
+  if (!noKb) { const kb = braced ? 160 * SHIELD_KB : 160; p.kbx += Math.cos(a) * kb; p.kby += Math.sin(a) * kb; }
   ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: amount, t: 1 });
   if (p.hp <= 0 && hasRelic(p, 'cat')) { // Dead Cat: one life saved
     p.relics = p.relics.filter((r) => r !== 'cat');
@@ -84,6 +87,7 @@ export function killEnemy(e, p) {
   if (T.summon || T.brain) for (const o of game.enemies) if (o.alive && o.owner === e.id) { o.alive = false; ev({ k: 'ring', x: r1(o.x), y: r1(o.y), r: 22, c: '#b070ff' }); } // its skeletons crumble with it
   if (e.summoned) { ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 14, c: '#b070ff' }); return; } // raised minions give no kills, gold, xp or drops
   p.kills++; game.kills++;
+  if (p.cls === 1 && p.chainT > 0) { p.chainT = 0; p.abcd = 0; ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 22), txt: 'Shadowstep ready!', col: '#7ddc6f' }); ev({ k: 'ring', x: r1(p.x), y: r1(p.y), r: 20, c: '#7ddc6f' }); } // a kill soon after a Shadowstep readies it again
   if (hasRelic(p, 'fangs') && p.state === 0 && p.hp < maxHp(p)) {
     const add = Math.min(3, maxHp(p) - p.hp); p.hp += add;
     ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: add, t: 2 });

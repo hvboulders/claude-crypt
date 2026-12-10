@@ -10,6 +10,7 @@ function frame(now) {
   for (const p of players.values()) {
     p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k; p.a += angDiff(p.ta, p.a) * k;
   }
+  for (const v of gview.values()) { v.x += (v.tx - v.x) * k; v.y += (v.ty - v.y) * k; } // gadgets glide too (a big jump, like a blink to its builder, snaps)
   for (const e of enemies.values()) {
     e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; e.a += angDiff(e.ta, e.a) * k;
   }
@@ -102,6 +103,7 @@ function frame(now) {
     ctx.restore();
   }
 
+  drawSanct(now);
   // fire pools (on the floor, under everything that stands in them)
   if (pools.length) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -163,10 +165,16 @@ function frame(now) {
   const aAge = Math.min(0.08, (now - arrowsT) / 1000);
   ctx.lineCap = 'round';
   for (const [x0, y0, a, bolt] of arrows) {
-    const asp = bolt === 6 ? 330 : bolt === 2 ? 300 : bolt === 3 ? 540 : bolt === 4 ? 360 : bolt === 5 ? 520 : 440, x = x0 + Math.cos(a) * asp * aAge, y = y0 + Math.sin(a) * asp * aAge;
+    const asp = bolt === 8 ? 660 : bolt === 6 ? 330 : bolt === 2 ? 300 : bolt === 3 ? 540 : bolt === 4 ? 360 : bolt === 5 ? 520 : 440, x = x0 + Math.cos(a) * asp * aAge, y = y0 + Math.sin(a) * asp * aAge;
     if (bolt === 6) { // a Bard's note: a glowing pink quaver with a trail
       ctx.strokeStyle = 'rgba(255,143,208,.35)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 12, y - Math.sin(a) * 12); ctx.lineTo(x, y); ctx.stroke();
       ctx.fillStyle = '#ff8fd0'; ctx.font = '800 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText(Math.floor(now / 120 + x0) % 2 ? '♪' : '♫', x, y + 5);
+      continue;
+    }
+    if (bolt === 8) { // a drawn arrow: a long glowing shaft with a bright head
+      ctx.strokeStyle = 'rgba(155,233,255,.35)'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 30, y - Math.sin(a) * 30); ctx.lineTo(x, y); ctx.stroke();
+      ctx.strokeStyle = '#e8f6ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 16, y - Math.sin(a) * 16); ctx.lineTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12); ctx.lineTo(x + Math.cos(a + 2.5) * 5, y + Math.sin(a + 2.5) * 5); ctx.lineTo(x + Math.cos(a - 2.5) * 5, y + Math.sin(a - 2.5) * 5); ctx.closePath(); ctx.fill();
       continue;
     }
     if (bolt === 7) { // a Sentry's bolt: a short bright tracer
@@ -297,6 +305,7 @@ function frame(now) {
       ctx.beginPath(); ctx.moveTo(-r * .5, -r * .6); ctx.lineTo(r * .1, -r * .1); ctx.lineTo(r * .5, -r * .7); ctx.stroke();
     }
     ctx.restore();
+    if (e.pn) drawPinned(e, r, now);
     if (e.ld) { // the Ranger's arrows stuck in the body
       ctx.globalAlpha = 1; ctx.lineCap = 'round';
       for (let i = 0; i < e.ld; i++) {
@@ -393,7 +402,7 @@ function frame(now) {
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(p.x - 11, p.y + 12, 22, 3);
       ctx.fillStyle = hpCol(p.hp / p.mh); ctx.fillRect(p.x - 11, p.y + 12, 22 * p.hp / p.mh, 3);
     }
-    drawBardExtras(p, now);
+    drawBardExtras(p, now); drawShieldAndBow(p, now);
     ctx.globalAlpha = 1;
   }
 

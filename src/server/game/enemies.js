@@ -6,6 +6,7 @@ import { M } from '../data/modifiers.js';
 import { hasRelic } from '../data/relics.js';
 import { BOSS_HP_MULT, bossNpMul } from '../data/shop.js';
 import { damagePlayer, hurtEnemy, wake } from './combat.js';
+import { shieldFacing, shieldTake } from './classmoves.js';
 import { isBossLike } from '../world/dungeon.js';
 
 export function makeEnemy(type, x, y, np) {
@@ -102,6 +103,7 @@ export function updateEShots() {
       if (wallAt(s.x, s.y)) { dead = true; break; }
       for (const p of players.values()) {
         if (p.state !== 0 || Math.hypot(p.x - s.x, p.y - s.y) > PLAYER_R + s.r) continue;
+        if (shieldFacing(p, s.x - cs * 10, s.y - sn * 10)) { shieldTake(p, s.dmg, true); dead = true; break; } // soaked by a raised shield
         damagePlayer(p, s.dmg, s.x - cs * 10, s.y - sn * 10, false); dead = true; break;
       }
     }
@@ -371,6 +373,7 @@ export function updateEnemies() {
     if (e.blkT > 0) e.blkT -= DT;
     if (Math.abs(e.kbx) > 1 || Math.abs(e.kby) > 1) { moveCircle(e, e.kbx * DT, e.kby * DT, T.r); e.kbx *= 0.82; e.kby *= 0.82; }
     if (e.slow > 0) e.slow -= DT; if (e.vuln > 0) e.vuln -= DT; // the Bard's Discord
+    if (e.pin > 0) e.pin -= DT; if (e.pinCd > 0) e.pinCd -= DT; // pinned by a Ranger's arrows: it cannot move
     if (e.lodgedT > 0) { e.lodgedT -= DT; if (e.lodgedT <= 0) e.lodged = null; }
     if (e.coldT > 0) { e.coldT -= DT; if (e.coldT <= 0) e.cold = 0; }
     if (e.burn) { // set alight by a Mage's fireball, a molotov or a flamethrower
@@ -444,14 +447,14 @@ export function updateEnemies() {
     else if (dist <= T.reach * 0.85 && e.cd <= 0) { e.wind = T.wind; awakeList.push(e); continue; }
     if (T.keep && seen && dist < T.keep * TILE) { // too close for comfort: back away from the nearest player
       const l = dist || 1;
-      moveCircle(e, ((e.x - tgt.x) / l) * T.spd * DT, ((e.y - tgt.y) / l) * T.spd * DT, T.r);
+      if (!(e.pin > 0)) moveCircle(e, ((e.x - tgt.x) / l) * T.spd * DT, ((e.y - tgt.y) / l) * T.spd * DT, T.r);
       awakeList.push(e); continue;
     }
     if (T.range && seen && dist <= T.range * TILE * 0.95) { awakeList.push(e); continue; } // in position: hold and wait for the cooldown
     if (T.ghost) { // straight at you, wall or no wall, weaving a little
       if (dist > T.reach * 0.6) {
         const ang = Math.atan2(tgt.y - e.y, tgt.x - e.x) + Math.sin(game.tickN * 0.12 + e.id) * 0.5;
-        e.x = Math.max(TILE, Math.min((W - 1) * TILE, e.x + Math.cos(ang) * T.spd * (e.slow > 0 ? DISCORD_SLOW : 1) * DT)); e.y = Math.max(TILE, Math.min((game.H - 1) * TILE, e.y + Math.sin(ang) * T.spd * (e.slow > 0 ? DISCORD_SLOW : 1) * DT));
+        e.x = Math.max(TILE, Math.min((W - 1) * TILE, e.x + Math.cos(ang) * T.spd * (e.pin > 0 ? 0 : e.slow > 0 ? DISCORD_SLOW : 1) * DT)); e.y = Math.max(TILE, Math.min((game.H - 1) * TILE, e.y + Math.sin(ang) * T.spd * (e.pin > 0 ? 0 : e.slow > 0 ? DISCORD_SLOW : 1) * DT));
       }
       awakeList.push(e); continue;
     }
@@ -474,7 +477,7 @@ export function updateEnemies() {
       }
       let ang = Math.atan2(dy, dx);
       if (T.flit) ang += Math.sin(game.tickN * 0.25 + e.id) * 0.8;
-      const sl = e.slow > 0 ? DISCORD_SLOW : 1; moveCircle(e, Math.cos(ang) * T.spd * (e.spdm || 1) * sl * DT, Math.sin(ang) * T.spd * (e.spdm || 1) * sl * DT, T.r);
+      const sl = e.pin > 0 ? 0 : e.slow > 0 ? DISCORD_SLOW : 1; moveCircle(e, Math.cos(ang) * T.spd * (e.spdm || 1) * sl * DT, Math.sin(ang) * T.spd * (e.spdm || 1) * sl * DT, T.r);
     }
     awakeList.push(e);
   }

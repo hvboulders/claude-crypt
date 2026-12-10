@@ -70,7 +70,7 @@ function sendInput() {
   if (!joined || !ws || ws.readyState !== 1) return;
   const playing = bardPlaying(), picking = artBuilding(), mx = playing ? 0 : TOUCH ? T.mx : (keys.KeyD || (!picking && keys.ArrowRight) ? 1 : 0) - (keys.KeyA || (!picking && keys.ArrowLeft) ? 1 : 0); // (while choosing a build amount the arrows are not movement)
   const my = playing ? 0 : TOUCH ? T.my : (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-  ws.send(JSON.stringify({ t: 'in', mx: +mx.toFixed(2), my: +my.toFixed(2), a: +aimAngle().toFixed(3), f: !wheelOpen && (mouse.down || keys.Space || T.atk) ? 1 : 0, ab: !wheelOpen && (mouse.right || keys.KeyE || abLatch || bardPlaying()) ? 1 : 0, dg: (keys.KeyV || touchDrag) && !wheelOpen ? 1 : 0, s: !wheelOpen && (mouse.mid || keys.KeyQ || sLatch) ? 1 : 0 })); abLatch = sLatch = false;
+  ws.send(JSON.stringify({ t: 'in', mx: +mx.toFixed(2), my: +my.toFixed(2), a: +aimAngle().toFixed(3), f: !wheelOpen && (mouse.down || keys.Space || T.atk) ? 1 : 0, ab: !wheelOpen && (mouse.right || keys.KeyE || abLatch || bardPlaying()) ? 1 : 0, dg: (keys.KeyV || touchDrag) && !wheelOpen ? 1 : 0, s: !wheelOpen && (mouse.mid || keys.KeyQ || sLatch || T.sec) ? 1 : 0 })); abLatch = sLatch = false;
 }
 
 

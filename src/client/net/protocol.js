@@ -105,19 +105,20 @@ function onMsg(m) {
     }
     for (const id of [...players.keys()]) if (!ids.has(id)) players.delete(id);
     const eids = new Set();
-    for (const [id, type, x, y, hp, mh, a, wf, aw, fz, sx, bn, ld, spf, mk, mke] of m.e) {
+    sanct = m.sz || [];
+    for (const [id, type, x, y, hp, mh, a, wf, aw, fz, sx, bn, ld, spf, mk, mke, pn] of m.e) {
       eids.add(id);
       let e = enemies.get(id);
       if (!e) { e = { x, y, a }; enemies.set(id, e); }
       if (e.hp != null && hp < e.hp) e.hit = .14;
-      Object.assign(e, { tx: x, ty: y, ta: a, type, hp, mh, wf, aw, fz, sx: sx || 0, bn: bn || 0, ld: ld || 0, spf: spf || 0, mk: mk || 0, mke: mke | 0, id }); // sx: 1 stunned, 2 charging
+      Object.assign(e, { tx: x, ty: y, ta: a, type, hp, mh, wf, aw, fz, sx: sx || 0, bn: bn || 0, ld: ld || 0, spf: spf || 0, mk: mk || 0, mke: mke | 0, pn: pn | 0, id }); // sx: 1 stunned, 2 charging
     }
     eshots = m.eb || []; eshotsT = performance.now(); tele = m.tg || []; // tele: boss ground attacks [x, y, r, progress, colour] and rush lanes [x, y, 0, progress, colour, angle, length, width]
     for (const id of [...enemies.keys()]) if (!eids.has(id)) enemies.delete(id);
     pzSt = new Map(); for (const [id, st, pr, mk2] of m.pz || []) pzSt.set(id, [st, pr, mk2]);
     loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || []; hzState = new Map(); for (const [i, st, pr] of m.hs || []) hzState.set(i, [st, pr]);
     stairs = m.st ? { x: m.st[0], y: m.st[1], open: !!m.st[2] } : null; xvotes = m.xv || [0, 0, 0];
-    shopState = m.sk || 0; drags = m.dr || []; draggable = new Set(m.dd || []); gadgets = m.gd || []; gadgetsT = performance.now(); // gadgets: [id, type, x, y, life fraction, parts, owner, shell x, shell y, shell progress, aim]
+    shopState = m.sk || 0; drags = m.dr || []; draggable = new Set(m.dd || []); gadgets = m.gd || []; gadgetsT = performance.now(); { const seenG = new Set(); for (const g of gadgets) { seenG.add(g[0]); let v = gview.get(g[0]); if (!v) { v = { x: g[2], y: g[3] }; gview.set(g[0], v); } v.tx = g[2]; v.ty = g[3]; if (Math.hypot(v.tx - v.x, v.ty - v.y) > 160) { v.x = v.tx; v.y = v.ty; } } for (const id of [...gview.keys()]) if (!seenG.has(id)) gview.delete(id); } // gadgets: [id, type, x, y, life fraction, parts, owner, shell x, shell y, shell progress, aim]
     level = m.lv; xp = m.xp; xpn = m.xn; phase = m.ph; phaseMsg = m.pm;
     for (const e of m.ev) onEvent(e);
     const me = players.get(myId);
@@ -159,6 +160,7 @@ function onEvent(e) {
   else if (e.k === 'burst') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#c9a6ff', life: .22, max: .22, fill: true });
   else if (e.k === 'trail') fx.push({ type: 'swing', x: e.x - Math.cos(e.a) * 14, y: e.y - Math.sin(e.a) * 14, a: e.a, r: 30, arc: .3, col: '#ffcf9a', life: .28, max: .28 });
   else if (e.k === 'estrike') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#ff4d4d', life: .2, max: .2, fill: true });
+  else if (e.k === 'shblock') { fx.push({ type: 'ring', x: e.x, y: e.y, r: 14, col: '#cfe4ff', life: .16, max: .16 }); for (let i = 0; i < 5; i++) { const a = e.a + (Math.random() - .5) * 1.8, sp = 60 + Math.random() * 90; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .25, max: .25, col: '#e8f2ff' }); } } // a blow or a shot met the Warrior's shield
   else if (e.k === 'gcone') fx.push({ type: 'swing', x: e.x, y: e.y, a: e.a, r: e.r, arc: e.arc, col: '#ffd34d', life: .22, max: .22 }); // the Artificer's Q: the cone it just swept
   else if (e.k === 'ring') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: e.c, life: .4, max: .4 }); // summons, minions crumbling, a boar hitting a wall, slimes bursting out
   else if (e.k === 'note') { // a Bard's note: a glyph floats up from the Bard, the colour and pitch following the arrow pressed

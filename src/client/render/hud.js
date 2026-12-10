@@ -21,7 +21,7 @@ function updateHud(me, dt) {
     else if (me.cls === CLS_ARTIFICER) setText('abtxt', ready < 1 ? 'Assemble recharging' : bagN >= 3 ? (TOUCH ? `Assemble — ${me.ex[3]} of ${bagN} parts (− / + to change)` : `Assemble — E taps all ${bagN}; hold E, ◀ ▶ to pick (${me.ex[3]}/${bagN})`) : `Assemble: need 3+ scrap — gather it with Q (${bagN}/8)`);
     else if (me.qT0 != null) setText('abtxt', 'Praying — press E / right-click when the ring meets the gold!');
     else setText('abtxt', ready >= 1 ? (me.cls === 5 ? `${abn} ready · next: ${MEL[((me.elem | 0) + 1) % 3][0]}` : `${abn} ready — E / right-click`) : `${abn} recharging`);
-    const SEC = [['Shield Bash'], ['Dagger Toss'], ['Holy Bolt'], ['Short Sword'], ['Molotov'], ['Flamethrower', 'Lightning Blast', 'Icicle Spray'], ['Shriek'], ['Gather scrap · Salvage']];
+    const SEC = [['Bash / Shield'], ['Dagger Toss'], ['Holy Bolt'], ['Short Sword'], ['Molotov'], ['Flamethrower', 'Lightning Blast', 'Icicle Spray'], ['Shriek'], ['Gather scrap · Salvage']];
     const sn = SEC[me.cls][me.cls === 5 ? me.elem | 0 : 0], sr = 1 - (me.s2 || 0);
     setCss('sbbar', 'width', (100 * sr).toFixed(1) + '%'); setCss('sbbar', 'background', sr >= 1 ? '#8fd0ff' : '#4a5a70');
     setText('sbtxt', sr >= 1 ? `Q / middle-click: ${sn}` : `${sn} recharging`);

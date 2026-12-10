@@ -1,4 +1,5 @@
-import { CLS_ARTIFICER, CLS_BARD, MORTAR_FUSE, QTE_DUR, VIS2 } from '../config.js';
+import { CLS_ARTIFICER, CLS_BARD, DRAW_FULL, MORTAR_FUSE, QTE_DUR, VIS2 } from '../config.js';
+import { shieldCap } from '../game/classmoves.js';
 import { buildCount, pickParts } from '../game/gadgets.js';
 import { draggable } from '../game/drag.js';
 import { abMax, game, los, maxHp, players, xpNext } from '../core/state.js';
@@ -24,13 +25,13 @@ export function broadcastState() {
   };
   const ps = [...players.values()].map((p) => [p.id, r1(p.x), r1(p.y), r2(p.a), p.hp, maxHp(p), p.state, p.cls,
     r2(p.abcd / abMax(p)), r2(p.rev), p.bombs, p.stealth > 0 ? 1 : 0, p.qte ? r2(p.qte.t / QTE_DUR) : -1, p.elem || 0, r2(p.cd2 / (p.cd2max || 1)),
-    (p.buff.dmg > 0 ? 1 : 0) | (p.buff.haste > 0 ? 2 : 0) | (p.buff.guard > 0 ? 4 : 0) | (p.ward > 0 ? 8 : 0) | (p.cls === CLS_BARD && p.input.ab ? 16 : 0), // buffs on you, and whether you are playing
-    p.cls === CLS_BARD ? [p.notes.join(''), ...p.songCd.map((c, i) => r2(c / songCdMax(p, i)))] : p.cls === CLS_ARTIFICER ? [...p.bag, buildCount(p), ...pickParts(p.bag, buildCount(p)), p.bld ? 1 : 0] : 0]);
+    (p.buff.dmg > 0 ? 1 : 0) | (p.buff.haste > 0 ? 2 : 0) | (p.buff.guard > 0 ? 4 : 0) | (p.ward > 0 ? 8 : 0) | (p.cls === CLS_BARD && p.input.ab ? 16 : 0) | (p.shielding ? 32 : 0), // buffs on you, and whether you are playing
+    p.cls === CLS_BARD ? [p.notes.join(''), ...p.songCd.map((c, i) => r2(c / songCdMax(p, i)))] : p.cls === CLS_ARTIFICER ? [...p.bag, buildCount(p), ...pickParts(p.bag, buildCount(p)), p.bld ? 1 : 0] : p.cls === 0 ? r2((p.shHeat || 0) / shieldCap(p)) : p.cls === 3 ? (p.draw > 0 ? r2(Math.min(1, p.draw / DRAW_FULL)) : 0) : 0]); // (Warrior: how full the shield meter is; Ranger: how far the bow is drawn)
   const es = [];
   for (const e of game.enemies) {
     if (!visible(e.x, e.y)) continue;
     const T = ETYPES[e.type];
-    es.push([e.id, e.type, r1(e.x), r1(e.y), e.hp, e.maxhp, r2(e.a), r2(e.wind > 0 ? 1 - e.wind / T.wind : 0), e.awake ? 1 : 0, e.frozen > 0 ? 1 : 0, e.down > 0 ? 3 : e.hop ? 4 : e.stun > 0 ? 1 : e.charge ? 2 : 0, e.burn ? 1 : 0, e.lodged ? Object.values(e.lodged).reduce((a, b) => a + b, 0) : 0, e.sp ? Math.max(0.02, r2(1 - e.sp.t / e.sp.tot)) : e.hop ? Math.max(0.02, r2(1 - e.hop.t / e.hop.tot)) : e.down > 0 ? Math.max(0.02, r2(1 - e.down / ETYPES[e.type].rise)) : 0, e.mark ? Math.max(0.02, r2(e.mark.t / MARK_SECS)) : 0, e.mark ? e.mark.emote : 0]);
+    es.push([e.id, e.type, r1(e.x), r1(e.y), e.hp, e.maxhp, r2(e.a), r2(e.wind > 0 ? 1 - e.wind / T.wind : 0), e.awake ? 1 : 0, e.frozen > 0 ? 1 : 0, e.down > 0 ? 3 : e.hop ? 4 : e.stun > 0 ? 1 : e.charge ? 2 : 0, e.burn ? 1 : 0, e.lodged ? Object.values(e.lodged).reduce((a, b) => a + b, 0) : 0, e.sp ? Math.max(0.02, r2(1 - e.sp.t / e.sp.tot)) : e.hop ? Math.max(0.02, r2(1 - e.hop.t / e.hop.tot)) : e.down > 0 ? Math.max(0.02, r2(1 - e.down / ETYPES[e.type].rise)) : 0, e.mark ? Math.max(0.02, r2(e.mark.t / MARK_SECS)) : 0, e.mark ? e.mark.emote : 0, e.pin > 0 ? 1 : 0]);
   }
   const eb = [];
   for (const s of game.eshots) if (visible(s.x, s.y)) eb.push([r1(s.x), r1(s.y), r2(s.a), s.kind]);
@@ -45,13 +46,14 @@ export function broadcastState() {
   const fk = [], pl = [];
   for (const f of game.flasks) if (visible(f.x, f.y)) fk.push([r1(f.x), r1(f.y), r2(f.u || 0)]);
   for (const q of game.pools) if (visible(q.x, q.y)) pl.push([r1(q.x), r1(q.y), q.r, r2(q.t / q.max)]);
+  const sz = []; for (const z of game.sanct) if (visible(z.x, z.y)) sz.push([r1(z.x), r1(z.y), z.r, r2(z.t / z.max)]);
   const hs = [];
   (game.hazards || []).forEach((h, i) => { if (h.k === 'vent' && visible(h.x, h.y)) { const s = ventState(h); hs.push([i, s[0], r2(s[1])]); } });
   const tg = [];
   for (const q of game.tele) if (visible(q.x, q.y)) tg.push(q.line ? [r1(q.x0), r1(q.y0), 0, r2(1 - q.t / q.max), q.col, r2(q.a), q.len, q.w] : [r1(q.x), r1(q.y), q.r, r2(1 - q.t / q.max), q.col]);
   const st = game.stairs;
   const msg = {
-    t: 's', dr: drags.length ? drags : undefined, dd: ddl.length ? ddl : undefined, p: ps, e: es, l: ls, ar, eb, bm, fk, pl, hs, tg, sk: game.shop ? game.shop.state : 0, st: st ? [st.x, st.y, st.open ? 1 : 0] : null,
+    t: 's', dr: drags.length ? drags : undefined, dd: ddl.length ? ddl : undefined, p: ps, e: es, l: ls, ar, eb, bm, fk, pl, sz: sz.length ? sz : undefined, hs, tg, sk: game.shop ? game.shop.state : 0, st: st ? [st.x, st.y, st.open ? 1 : 0] : null,
     gd: game.gadgets.length ? game.gadgets.map((g) => [g.id, g.type, r1(g.x), r1(g.y), r2(g.t / g.max), g.n, g.owner.id, g.shell ? r1(g.shell.x) : 0, g.shell ? r1(g.shell.y) : 0, g.shell ? r2(1 - g.shell.t / MORTAR_FUSE) : 0, r2(g.aim || 0), g.carried ? 1 : 0, g.free ? 1 : 0]) : undefined,
     xv: game.cross ? [...game.cross.votes, r2(game.cross.hold / XR_HOLD)] : undefined,
     d: game.depth, lv: game.level, xp: game.xp, xn: xpNext(),

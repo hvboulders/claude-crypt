@@ -1,4 +1,4 @@
-import { CLS_ARTIFICER, CLS_BARD, GATHER_ARC, GATHER_R, SHRIEK_ARC, SHRIEK_DMG, SHRIEK_KB, SHRIEK_RANGE, SHRIEK_STUN, ARROW_LIFE, ARROW_SPEED, BASH_ARC, BASH_DMG, BASH_KB, BASH_RANGE, BLAST_DMG, BLAST_RANGE, BLAST_STUN, BOLT_SPLASH, BURN_TICK, BURN_TIME, CHILL_HITS, CLASSES, CLS_LANCER, CLS_MAGE, DAGGER_DMG, DAGGER_LIFE, DAGGER_SPD, DT, FF_MULT, FIRE_LIFE, FIRE_R, FIRE_SPD, FLAME_ARC, FLAME_DMG, FLAME_RANGE, FLAME_TIME, FLASK_DMG, FLASK_RANGE, FLASK_TIME, FRIENDLY_FIRE, HOLY_DMG, HOLY_HEAL, HOLY_HEAL_LVL, HOLY_LIFE, HOLY_SPD, ICICLE_DMG, ICICLE_LIFE, ICICLE_SPD, LODGE_DMG, LODGE_MAX, LODGE_TIME, LUNGE_BASE, MAGE_CD2, NOVA_FREEZE, NOVA_R, PLAYER_R, POOL_BURN, POOL_DMG, POOL_R, POOL_TICK, POOL_TIME, QTE_AT, QTE_DUR, QTE_GOOD, QTE_PERFECT, SLASH_ARC, SLASH_DMG, SLASH_RANGE, ZAP_CONE, ZAP_JUMP, ZAP_JUMPS, ZAP_RANGE, ZAP_STUN } from '../config.js';
+import { CLS_ARTIFICER, CLS_BARD, HOLY_REVIVE_HP, PIN_ICD, PIN_LODGE, PIN_TIME, SHADOW_CHAIN, GATHER_ARC, GATHER_R, SHRIEK_ARC, SHRIEK_DMG, SHRIEK_KB, SHRIEK_RANGE, SHRIEK_STUN, ARROW_LIFE, ARROW_SPEED, BASH_ARC, BASH_DMG, BASH_KB, BASH_RANGE, BLAST_DMG, BLAST_RANGE, BLAST_STUN, BOLT_SPLASH, BURN_TICK, BURN_TIME, CHILL_HITS, CLASSES, CLS_LANCER, CLS_MAGE, DAGGER_DMG, DAGGER_LIFE, DAGGER_SPD, DT, FF_MULT, FIRE_LIFE, FIRE_R, FIRE_SPD, FLAME_ARC, FLAME_DMG, FLAME_RANGE, FLAME_TIME, FLASK_DMG, FLASK_RANGE, FLASK_TIME, FRIENDLY_FIRE, HOLY_DMG, HOLY_HEAL, HOLY_HEAL_LVL, HOLY_LIFE, HOLY_SPD, ICICLE_DMG, ICICLE_LIFE, ICICLE_SPD, LODGE_DMG, LODGE_MAX, LODGE_TIME, LUNGE_BASE, MAGE_CD2, NOVA_FREEZE, NOVA_R, PLAYER_R, POOL_BURN, POOL_DMG, POOL_R, POOL_TICK, POOL_TIME, QTE_AT, QTE_DUR, QTE_GOOD, QTE_PERFECT, SLASH_ARC, SLASH_DMG, SLASH_RANGE, ZAP_CONE, ZAP_JUMP, ZAP_JUMPS, ZAP_RANGE, ZAP_STUN } from '../config.js';
 import { abMax, angDiff, ev, game, hasteMul, los, maxHp, pdm, players, wallAt } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { CENSOR_ON, maskBad } from '../core/censor.js';
@@ -8,6 +8,7 @@ import { hasRelic } from '../data/relics.js';
 import { takeSneak } from './checks.js';
 import { gather, salvage } from './gadgets.js';
 import { damagePlayer, hurtEnemy, meleeHit } from './combat.js';
+import { raiseDowned, spawnSanct } from './classmoves.js';
 
 // ---------- secondary attacks ----------
 export function shot(p, a, o) { // a projectile leaving the player (the same list the Ranger's arrows live in)
@@ -15,7 +16,10 @@ export function shot(p, a, o) { // a projectile leaving the player (the same lis
   if (wallAt(x, y)) { x = p.x; y = p.y; }
   const b = { x, y, a, owner: p, ...o }; game.arrows.push(b); return b;
 }
-export function lodge(e, p) { if (!e.lodged) e.lodged = {}; e.lodged[p.id] = Math.min(LODGE_MAX, (e.lodged[p.id] || 0) + 1); e.lodgedT = LODGE_TIME; }
+export function lodge(e, p, n = 1) {
+  if (!e.lodged) e.lodged = {}; e.lodged[p.id] = Math.min(LODGE_MAX, (e.lodged[p.id] || 0) + n); e.lodgedT = LODGE_TIME;
+  if (e.lodged[p.id] >= PIN_LODGE && !(e.pinCd > 0) && !resists(e)) { e.pin = PIN_TIME; e.pinCd = PIN_ICD; ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 18, c: '#cfd6e6' }); } // three arrows of yours in it: it is pinned where it stands
+}
 export const lodgedOf = (e, p) => (e.lodged && e.lodged[p.id]) || 0;
 export function secondaryAttack(p) {
   const c = CLASSES[p.cls], cs = Math.cos(p.a), sn = Math.sin(p.a), el = p.elem || 0;
@@ -138,7 +142,7 @@ export function useAbility(p) {
     meleeHit(p, 54, 0, c.dmg * 1.3 * dm, 200, true, false);
     ev({ k: 'swing', x: r1(p.x), y: r1(p.y), a: 0, r: 54, arc: 6.3, c: 0 });
   } else if (p.cls === 1) { // shadowstep: a dash with a moment of invulnerability. When it ends you roll Stealth (see updatePlayers)
-    p.dash = { dx: cs, dy: sn, t: 0.16, spd: 520, vanish: true }; p.invuln = 0.3;
+    p.dash = { dx: cs, dy: sn, t: 0.16, spd: 520, vanish: true }; p.invuln = 0.3; p.chainT = SHADOW_CHAIN;
     ev({ k: 'swing', x: r1(p.x), y: r1(p.y), a: r2(p.a), r: 40, arc: 0.4, c: 1 });
   } else if (p.cls === 2) { // prayer: a timing minigame. The pulse itself happens in finishPrayer
     p.qte = { t: 0 };
@@ -183,6 +187,7 @@ export function finishPrayer(p, res) {
     ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: Math.round(add), t: 2 });
   }
   p.abcd = abMax(p) * (res === 'perfect' ? 0.6 : 1);
+  if (res === 'perfect') spawnSanct(p); // a perfect prayer hallows the ground
   ev({ k: 'pulse', x: r1(p.x), y: r1(p.y), r, q: res === 'perfect' ? 2 : res === 'good' ? 1 : 0 });
   ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 22), txt: { perfect: 'Perfect prayer!', good: 'Blessed', poor: 'Mistimed...', fizzle: 'The prayer fizzles' }[res], col: { perfect: '#ffe27a', good: '#7dffa0', poor: '#c8ccd8', fizzle: '#c8ccd8' }[res] });
 }
@@ -271,7 +276,7 @@ export function updateArrows() {
         if (!e.alive || Math.hypot(e.x - b.x, e.y - b.y) > ETYPES[e.type].r + (b.fire ? 6 : 3) || (b.hit && b.hit.has(e.id))) continue;
         if (b.fire) { explodeFire(b, b.x, b.y); dead = true; break; }
         hurtEnemy(e, b.dmg, b.owner, 60, b.a, !!b.crit);
-        if (e.alive && b.owner.cls === 3 && !b.bolt && !b.kind) lodge(e, b.owner); // a Ranger's arrow stays stuck in what it hit
+        if (e.alive && b.owner.cls === 3 && !b.bolt && (!b.kind || b.kind === 8)) lodge(e, b.owner, b.lodgeN || 1); // a Ranger's arrow stays stuck in what it hit
         if (e.alive && b.ice) { // icicles chill: a few hits freeze the target
           e.cold = (e.cold || 0) + 1; e.coldT = 3;
           if (e.cold >= CHILL_HITS) { e.cold = 0; e.frozen = resists(e) ? 0.6 : 1.2; e.burn = null; ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 16, c: '#9be9ff' }); }
@@ -286,6 +291,7 @@ export function updateArrows() {
       }
       if (!dead && b.holy) { // the holy bolt heals the first hurt ally it touches
         for (const q of players.values()) {
+          if (q !== b.owner && q.state === 1 && Math.hypot(q.x - b.x, q.y - b.y) <= PLAYER_R + 8) { raiseDowned(b.owner, q); dead = true; break; } // it reaches a downed ally: up they get
           if (q === b.owner || q.state !== 0 || q.hp >= maxHp(q) || Math.hypot(q.x - b.x, q.y - b.y) > PLAYER_R + 8) continue;
           const add = Math.min(maxHp(q) - q.hp, b.heal); q.hp += add; b.owner.stat.healed += add;
           ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: add, t: 2 }); ev({ k: 'ring', x: r1(q.x), y: r1(q.y), r: 18, c: '#7dffa0' });

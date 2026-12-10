@@ -105,7 +105,9 @@ function drawGadgets(now) {
   drawScrapHints(now);
   if (!gadgets.length) return;
   const age = Math.min(.1, (now - gadgetsT) / 1000), me = players.get(myId);
-  for (const [id, type, x, gy, life, n, owner, sx, sy, sp, aim, carried, free] of gadgets) {
+  for (const [id, type, sx0, sy0, life, n, owner, sx, sy, sp, aim, carried, free] of gadgets) {
+    const gv = gview.get(id), ow = carried ? players.get(owner) : null; // a carried gadget rides on its builder's smoothed position, so the two never drift apart
+    const x = ow ? ow.x : gv ? gv.x : sx0, gy = ow ? ow.y : gv ? gv.y : sy0;
     const mine = owner === myId, pulse = .5 + .5 * Math.sin(now / 200 + id), y = carried ? gy - 26 + Math.sin(now / 220 + id) * 1.5 : gy; // a carried gadget is held up over its builder's head
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x, gy + 8, carried ? 7 : 10, carried ? 3 : 4, 0, 0, 6.283); ctx.fill();
     ctx.save(); ctx.translate(x, y);
@@ -227,4 +229,54 @@ function drawGadgetIcon(type, now) { // a small version of each gadget for the g
   else if (type === 1) { ctx.fillStyle = '#4a4e66'; ctx.fillRect(-6, 4, 12, 5); ctx.fillStyle = '#b87333'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(0, 2 - i * 4, 5.5 - i * .7, 2.2, 0, 0, 6.283); ctx.fill(); ctx.stroke(); } ctx.fillStyle = 'rgba(160,225,255,.9)'; ctx.beginPath(); ctx.arc(0, -11, 2.6, 0, 6.283); ctx.fill(); }
   else if (type === 2) { ctx.fillStyle = '#4a4e66'; ctx.fillRect(-6, 5, 12, 4); ctx.fillStyle = '#b88cff'; ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(6, -1); ctx.lineTo(0, 9); ctx.lineTo(-6, -1); ctx.closePath(); ctx.fill(); ctx.stroke(); }
   else { ctx.fillStyle = '#5b5e72'; ctx.beginPath(); ctx.roundRect(-8, 3, 16, 6, 2); ctx.fill(); ctx.stroke(); ctx.save(); ctx.rotate(-.35); ctx.fillStyle = '#d98a3a'; ctx.beginPath(); ctx.roundRect(-4, -10, 8, 14, 2); ctx.fill(); ctx.stroke(); ctx.restore(); }
+}
+
+// ---------- the older classes' newer moves ----------
+function drawShieldAndBow(p, now) {
+  if (p.cls === 0 && p.state === 0) { // the Warrior's raised shield: a bright arc in front that reddens and cracks as it soaks; a small bar shows the meter even while it is down
+    const heat = Math.min(1, +p.ex || 0), up = !!(p.bf & 32);
+    if (up) {
+      const half = 1.05, R = 21, col = heat > .75 ? '#ff6b5a' : heat > .4 ? '#ffb45a' : '#cfe4ff';
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.lineCap = 'round';
+      ctx.strokeStyle = col; ctx.globalAlpha = .25; ctx.lineWidth = 11; ctx.beginPath(); ctx.arc(0, 0, R, -half, half); ctx.stroke();
+      ctx.globalAlpha = .95; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, R, -half, half); ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.globalAlpha = .65; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(0, 0, R, -half * .92, half * .92); ctx.stroke();
+      if (heat > .45) { ctx.globalAlpha = .9; ctx.strokeStyle = 'rgba(50,12,12,.85)'; ctx.lineWidth = 1.3; for (let i = 0; i < Math.ceil((heat - .4) * 7); i++) { const t = -half + (i + .6) * (half * 2 / 6); ctx.beginPath(); ctx.moveTo(Math.cos(t) * (R - 3), Math.sin(t) * (R - 3)); ctx.lineTo(Math.cos(t + .1) * (R + 3.5), Math.sin(t + .1) * (R + 3.5)); ctx.stroke(); } }
+      ctx.restore();
+    }
+    if (heat > .02) {
+      const w = 26, x = p.x - w / 2, y = p.y + 22, broken = !up && heat > .97;
+      ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(x - 1, y - 1, w + 2, 5); ctx.fillStyle = broken || heat > .75 ? '#ff6b5a' : heat > .4 ? '#ffb45a' : '#cfe4ff'; ctx.fillRect(x, y, w * heat, 3); ctx.restore();
+    }
+  }
+  if (p.cls === 3 && p.state === 0 && +p.ex > 0) { // the Ranger's drawn bow: a ring that fills, an aim line that grows, a flash when it is fully drawn
+    const f = Math.min(1, +p.ex), full = f >= .99, col = full ? '#9be9ff' : '#e8f2ff';
+    ctx.save(); ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(155,233,255,' + (.12 + .25 * f) + ')'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 6]); ctx.lineDashOffset = -now / 50;
+    ctx.beginPath(); ctx.moveTo(p.x + Math.cos(p.a) * 18, p.y + Math.sin(p.a) * 18); ctx.lineTo(p.x + Math.cos(p.a) * (50 + 330 * f), p.y + Math.sin(p.a) * (50 + 330 * f)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(p.x, p.y, 19, 0, 6.283); ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.shadowColor = '#9be9ff'; ctx.shadowBlur = full ? 10 + 4 * Math.sin(now / 60) : 0; ctx.beginPath(); ctx.arc(p.x, p.y, 19, -Math.PI / 2, -Math.PI / 2 + 6.283 * f); ctx.stroke();
+    ctx.restore();
+  }
+}
+function drawSanct(now) { // consecrated ground: a warm glow on the floor with a slowly turning ring of sigils
+  if (!sanct.length) return;
+  ctx.save();
+  for (const [x, y, r, u] of sanct) {
+    const fade = Math.min(1, u * 4);
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (.5 + .08 * Math.sin(now / 300)) * fade; ctx.drawImage(lightSprite(POOL_R, '255,226,122'), x - r * 1.1, y - r * 1.1, r * 2.2, r * 2.2);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = .75 * fade; ctx.strokeStyle = '#ffe9a0'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.stroke();
+    ctx.setLineDash([3, 9]); ctx.lineWidth = 1.4; ctx.lineDashOffset = now / 40; ctx.beginPath(); ctx.arc(x, y, r * .72, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(now / 2400); ctx.globalAlpha = .5 * fade; ctx.lineWidth = 1.4;
+    for (let i = 0; i < 6; i++) { ctx.rotate(1.0472); ctx.beginPath(); ctx.moveTo(r * .42, 0); ctx.lineTo(r * .56, -5); ctx.lineTo(r * .7, 0); ctx.lineTo(r * .56, 5); ctx.closePath(); ctx.stroke(); }
+    ctx.restore();
+    if (Math.random() < .35) { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * r * .9; particles.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: 0, vy: -26, life: .9, max: .9, col: '#fff3b0' }); }
+  }
+  ctx.restore();
+}
+function drawPinned(e, r, now) { // an enemy pinned in place by a Ranger's arrows: a silver clamp ring at its feet
+  ctx.save(); ctx.strokeStyle = '#d8deea'; ctx.lineWidth = 2; ctx.globalAlpha = .9; ctx.setLineDash([5, 4]); ctx.lineDashOffset = -now / 80;
+  ctx.beginPath(); ctx.ellipse(e.x, e.y + r * .55, r + 6, (r + 6) * .45, 0, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(e.x - 4, e.y + r * .55 - 3); ctx.lineTo(e.x + 4, e.y + r * .55 + 3); ctx.moveTo(e.x + 4, e.y + r * .55 - 3); ctx.lineTo(e.x - 4, e.y + r * .55 + 3); ctx.stroke(); ctx.restore();
 }

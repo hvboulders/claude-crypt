@@ -3,6 +3,7 @@ import { game, players } from '../core/state.js';
 import { updateArrows, updateFlasks } from './abilities.js';
 import { updateBombs } from './bombs.js';
 import { updateCarry, updateGadgets } from './gadgets.js';
+import { updateSanct } from './classmoves.js';
 import { updateEShots, updateEnemies, updateTele } from './enemies.js';
 import { updateLoot } from './loot.js';
 import { updateDrag } from './drag.js';
@@ -42,7 +43,7 @@ export function tick() {
     updateEShots();
     updateBombs();
     updateFlasks();
-    updateGadgets();
+    updateGadgets(); updateSanct();
     updateEnemies();
     for (const e of game.enemies) if (e.mark && (e.mark.t -= DT) <= 0) e.mark = null;
     updateTele();

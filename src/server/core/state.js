@@ -11,7 +11,7 @@ let nextPid = 1;
 export const allocPid = () => nextPid++;
 export const newGame = () => ({
   grid: null, W: 0, H: 0, depth: 0, rooms: [], stairs: null,
-  enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], bossAt: {}, lastBoss: 0, actBiome: {}, cross: null, gadgets: [], secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
+  enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], bossAt: {}, lastBoss: 0, actBiome: {}, cross: null, gadgets: [], sanct: [], secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
   phase: 'play', timer: 0, trans: '', msg: '',
   level: 1, xp: 0, events: [], tickN: 0,
   runT0: Date.now(), kills: 0, bossesSlain: [], endVotes: new Set(), endVoteT: 0, kick: null, kickCool: 0, idleSent: false, emptySince: 0, dirty: false, bank: 0, shrines: [], used: {}, bless: 0, puzzles: [],

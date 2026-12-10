@@ -28,7 +28,7 @@ export function startCrossroads(depth) {
   Object.assign(game, { grid: g, W: XW, H: XH, rooms: [room], depth, enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], secrets: [], hints: [], pings: [], pins: [], events: [], phase: 'play', timer: 0, msg: '' });
   game.mods = []; game.mod = modFx([]);
   game.biome = { id: 'crossroads', n: 'The Crossroads', pal: 3, tag: XR_TAG };
-  game.hazards = []; game.gadgets = []; clearDrags(); game.fields.clear(); game.shrines = []; game.used = {}; game.bless = 0;
+  game.hazards = []; game.gadgets = []; game.sanct = []; clearDrags(); game.fields.clear(); game.shrines = []; game.used = {}; game.bless = 0;
   game.stairs = null; game.shop = null; game.shopRoom = null; game.puzzles = [];
   game.cross = { opts: opts.map((b, i) => ({ id: b.id, n: b.n, pal: b.pal, tag: b.tag, x: spots[i][0] * TILE, y: spots[i][1] * TILE })), votes: [0, 0], hold: 0, sig: '' };
   for (const p of players.values()) {

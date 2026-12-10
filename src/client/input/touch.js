@@ -50,6 +50,7 @@ if (TOUCH) {
       const r = el.getBoundingClientRect(); rec = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2, dragged: false, used: false };
       el.classList.add('on'); T.down++; T.aim = null; T.aimEnd = 0;
       if (kind === 'atk') T.atk = true;
+      else if (kind === 'sec' && (players.get(myId) || {}).cls === 0) { T.sec = true; sLatch = true; rec.used = true; } // the Warrior: a tap bashes, holding the button raises the shield (the server tells them apart)
       else if (kind === 'ab' && (players.get(myId) || {}).cls === CLS_BARD) { bardHold = bardHold > performance.now() ? 0 : performance.now() + 8000; rec.used = true; } // the Bard: the button opens and closes the notepad
       else if (kind === 'ab') { const me = players.get(myId); if (me && qteNow(me) >= 0) { abLatch = true; sendQte(); rec.used = true; } } // the Cleric's prayer: the second press is the timing press
     });
@@ -62,6 +63,7 @@ if (TOUCH) {
       if (!rec || e.pointerId !== rec.id) return;
       const r = rec; rec = null; el.classList.remove('on'); T.down = Math.max(0, T.down - 1);
       if (kind === 'atk') T.atk = false;
+      else if (kind === 'sec' && T.sec) { T.sec = false; sendInput(); }
       else if (!r.used && e.type === 'pointerup') { if (kind === 'ab') abLatch = true; else sLatch = true; if (r.dragged) T.aimEnd = performance.now() + 120; sendInput(); } // cast on release, at the aimed angle
       if (r.dragged && kind === 'atk') T.aimEnd = performance.now() + 60;
       if (!r.dragged) T.aim = null;

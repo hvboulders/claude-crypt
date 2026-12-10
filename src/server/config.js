@@ -123,3 +123,14 @@ export const PIN_MAX = 3, PIN_LIFE = 120000;  // map pins: how many each player 
 let nextPinId = 1;
 export const allocPinId = () => nextPinId++;
 export const STAIR_R = 34; // everyone must stand this close to the stairs to descend (was 80, about 2.5 tiles)
+
+// Cleric: a perfect Prayer leaves consecrated ground that mends allies standing in it (and holds off bleeding out); the holy bolt raises a downed ally from a distance
+export const SANCT_R = 78, SANCT_TIME = 7, SANCT_HEAL = 7, SANCT_HEAL_LVL = 0.7, HOLY_REVIVE_HP = 0.3;
+// Ranger: tap to shoot as before; hold the attack and the bow is drawn (after DRAW_DELAY), release for a heavier, piercing arrow. Three lodged arrows pin an enemy in place
+export const DRAW_DELAY = 0.28, DRAW_MIN = 0.35, DRAW_FULL = 1.0, DRAW_SLOW = 0.7, DRAW_DMG = 2.4, DRAW_SPD = 1.5, DRAW_PIERCE = 3;
+export const PIN_LODGE = 3, PIN_TIME = 1.6, PIN_ICD = 5;
+// Rogue: a kill within SHADOW_CHAIN seconds of a Shadowstep readies it again
+export const SHADOW_CHAIN = 2.5;
+// Warrior: tap Q to bash as before; hold it for SHIELD_HOLD and the shield comes up. It soaks projectiles and cuts blows from the front (SHIELD_HALF either side of where you aim);
+// what it soaks fills a meter (SHIELD_CAP of your max health) and when that is full the shield breaks for SHIELD_LOCK seconds
+export const SHIELD_HOLD = 0.2, SHIELD_HALF = 1.05, SHIELD_MELEE = 0.3, SHIELD_PROJ = 0.5, SHIELD_SLOW = 0.6, SHIELD_KB = 0.3, SHIELD_CAP = 0.8, SHIELD_REGEN = 0.25, SHIELD_LOCK = 2;
