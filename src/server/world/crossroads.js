@@ -5,6 +5,7 @@ import { rnd } from '../core/util.js';
 import { XR_HOLD, XR_R, actOf, crossroadsOptions } from '../data/biomes.js';
 import { modFx } from '../data/modifiers.js';
 import { sendChecks } from '../game/checks.js';
+import { raidReset, sendRaiders } from '../game/raid.js';
 import { shopMsg } from '../game/shop.js';
 import { shrineMsg } from '../game/shrine.js';
 import { broadcastAll, sendRoster } from '../net/broadcast.js';
@@ -35,7 +36,7 @@ export function startCrossroads(depth) {
     placePlayer(p, false, room, true);
     p.ckCd = {}; p.ckUsed = {}; p.disc = 0; p.stealth = 0; p.sneakMul = 1; p.mantle = true; p.bombs = Math.max(p.bombs, 2);
   }
-  broadcastAll(floorMsg());
+  raidReset(); broadcastAll(floorMsg()); sendRaiders(floorMsg()); // (raiders watch the Crossroads too)
   broadcastAll(pinsMsg());
   for (const p of players.values()) { send(p.client, shopMsg(p)); send(p.client, shrineMsg(p)); sendChecks(p); }
   sendRoster();

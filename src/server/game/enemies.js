@@ -1,5 +1,5 @@
 import { BURN_TICK, DISCORD_SLOW, DT, PLAYER_R, STEALTH_SEE, STEALTH_SEE_BOSS, TILE } from '../config.js';
-import { angDiff, circleHitsWall, ev, game, isWallTile, los, moveCircle, players, wallAt } from '../core/state.js';
+import { angDiff, circleHitsWall, ev, game, isWallTile, los, moveCircle, players, raiders, wallAt } from '../core/state.js';
 import { r1, rnd } from '../core/util.js';
 import { ETYPES, HOP_AIR, SENT_TURN, SHOPKEEPER, SUMMON_CAP, resists } from '../data/enemies.js';
 import { M } from '../data/modifiers.js';
@@ -49,7 +49,7 @@ export function thorns(p, e) { // Spiked Collar: whoever hurt you in melee takes
 export function enemyStrike(e) {
   const T = ETYPES[e.type];
   ev({ k: 'estrike', x: r1(e.x), y: r1(e.y), r: T.reach });
-  for (const p of players.values()) {
+  for (const p of everyone()) {
     if (p.state !== 0) continue;
     if (Math.hypot(p.x - e.x, p.y - e.y) <= T.reach + 4) { const before = p.hp; damagePlayer(p, e.dmg, e.x, e.y, false); if (p.hp < before) thorns(p, e); }
   }
@@ -101,7 +101,7 @@ export function updateEShots() {
     for (let i = 0; i < steps && !dead; i++) {
       s.x += cs * sl; s.y += sn * sl;
       if (wallAt(s.x, s.y)) { dead = true; break; }
-      for (const p of players.values()) {
+      for (const p of everyone()) {
         if (p.state !== 0 || Math.hypot(p.x - s.x, p.y - s.y) > PLAYER_R + s.r) continue;
         if (shieldFacing(p, s.x - cs * 10, s.y - sn * 10)) { shieldTake(p, s.dmg, true); dead = true; break; } // soaked by a raised shield
         damagePlayer(p, s.dmg, s.x - cs * 10, s.y - sn * 10, false); dead = true; break;
@@ -128,7 +128,7 @@ export function updateTele() {
     if (q.t > 0) { keep.push(q); continue; }
     if (q.line) continue; // a lane marker only: the attack itself does the damage
     ev({ k: 'blast', x: r1(q.x), y: r1(q.y), r: q.r });
-    for (const p of players.values()) {
+    for (const p of everyone()) {
       if (p.state !== 0 || Math.hypot(p.x - q.x, p.y - q.y) > q.r + PLAYER_R * 0.5) continue;
       damagePlayer(p, q.dmg, q.x, q.y, false);
     }
@@ -157,7 +157,8 @@ export function fanShots(e, n, spread, spd, life, r, dmg, kind) { // n shots fan
   for (let i = 0; i < n; i++) shoot(e, e.a + (n > 1 ? (i / (n - 1) - 0.5) * 2 * spread : 0), spd, life, r, dmg, kind);
 }
 export function ringShots(e, n, off, spd, life, r, dmg, kind) { for (let i = 0; i < n; i++) shoot(e, off + (i / n) * 6.283, spd, life, r, dmg, kind); }
-export const alivePl = () => [...players.values()].filter((p) => p.state === 0);
+export const everyone = () => (raiders.size ? [...players.values(), ...raiders.values()] : [...players.values()]); // everyone a monster may hunt: the party, and any raiders on the floor
+export const alivePl = () => everyone().filter((p) => p.state === 0);
 
 export const BRAINS = {
   // The Warden: a mace brute that stomps the ground around itself, and calls guards when it is half dead.
@@ -354,7 +355,7 @@ export function brainTick(e, T, tgt) { // true if the boss used this tick on a s
 export function updateEnemies() {
   const { W } = game;
   const awakeList = [];
-  const alivePlayers = [...players.values()].filter((p) => p.state === 0);
+  const alivePlayers = alivePl();
   for (const e of game.enemies) {
     if (!e.alive) continue;
     const T = ETYPES[e.type];

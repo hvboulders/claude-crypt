@@ -57,7 +57,7 @@ function showKicked(m) { // voted out for being idle: back to the lobby, and no 
 }
 function renderEndRun() {
   const el = $('endrun');
-  if (!joined) { el.style.display = 'none'; return; }
+  if (!joined || myTeam) { el.style.display = 'none'; return; }
   el.style.display = 'block';
   const n = voteV.length, mine = voteV.includes(myId);
   el.className = '';

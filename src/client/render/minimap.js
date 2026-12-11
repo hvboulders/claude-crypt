@@ -75,7 +75,7 @@ function drawMinimap(now) {
   }
   mctx.fillStyle = '#ff4d4d';
   for (const [id, p] of players) {
-    if (p.state === 2) continue;
+    if (p.state === 2 || p.state === 4) continue;
     const r = big ? s * (id === myId ? .5 : .42) : (id === myId ? 3 : 2.2);
     mctx.fillStyle = CLS[p.cls].col; mctx.beginPath(); mctx.arc((p.x / TILE) * s, (p.y / TILE) * s, r, 0, 6.283); mctx.fill();
     if (id === myId) { mctx.strokeStyle = '#fff'; mctx.lineWidth = big ? 2 : 1; mctx.stroke(); }

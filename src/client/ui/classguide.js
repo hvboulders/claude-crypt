@@ -1,6 +1,6 @@
 // The class guide: every class with its character, its role and the full description. It lives behind a button in the lobby (and in the controls menu),
 // so the class picker itself stays short. Also home of drawClassIcon, which draws a class's hero the way the game does, on a small canvas.
-const CLS_ROLE = ['Tough front-liner', 'Fast and fragile', 'Healer and lifeline', 'Ranged damage', 'Reach and charge', 'Glass cannon', 'Support', 'Builder and tinkerer'];
+const CLS_ROLE = ['Tough front-liner', 'Fast and fragile', 'Healer and lifeline', 'Ranged damage', 'Reach and charge', 'Glass cannon', 'Support', 'Builder and tinkerer', 'Pickpocket and thief', 'Bruiser and jailer', 'Trapper and saboteur', 'Curse-caster'];
 function drawClassIcon(cvs, i, size) { // the hero as drawn in the dungeon: a coloured body and its weapon, aimed up and to the right
   const c = CLS[i], dpr = Math.min(2, devicePixelRatio || 1), S = size || 56;
   cvs.width = cvs.height = Math.round(S * dpr); cvs.style.width = cvs.style.height = S + 'px';
@@ -44,6 +44,7 @@ function buildGuide() {
   if (guideBuilt) return; guideBuilt = true;
   const box = $('guideBody');
   CLS.forEach((c, i) => {
+    if (i === 0 || i === PARTY_N) { const h = document.createElement('div'); h.className = 'gsec'; h.textContent = i ? 'RAIDERS — a separate team that signs up in the lobby once a room has three heroes. Lower stats, more sabotage; they hit and are hit at 60%.' : 'HEROES'; box.appendChild(h); }
     const d = document.createElement('div'); d.className = 'gcls'; d.id = 'gcls' + i; d.style.setProperty('--c', c.col);
     const p = document.createElement('p'); p.textContent = c.d;
     d.append(classHead(i, 64), p); box.appendChild(d);

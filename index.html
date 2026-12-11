@@ -72,6 +72,7 @@
       <dt>Artificer: hold E, ◀ ▶</dt><dd>choose how many parts the next gadget uses; let go of E to build (a quick tap uses everything)</dd>
       <dt>Artificer: Hold V</dt><dd>beside one of your gadgets: carry it. It keeps working, but you cannot swing the wrench</dd>
       <dt>R</dt><dd>drink a potion (you can carry 2)</dd>
+      <dt>Raiders: hold V</dt><dd>beside a fallen hero: take them hostage and drag them to your cage at the camp (they are freed after a minute for a ransom)</dd>
     </dl></div>
     <div><h3>Party &amp; world</h3><dl>
       <dt>Stand by a downed ally</dt><dd>revive them</dd>
@@ -84,6 +85,7 @@
       <dt>M / click the minimap</dt><dd>big map</dd>
       <dt>I</dt><dd>copy the invite link</dd>
       <dt>Click a name</dt><dd>top left: vote to remove a teammate</dd>
+      <dt>Raids</dt><dd>from floor 2 about one floor in three may be raided. Keep the strongbox from the raiders and carry it down the stairs; a hostage can be freed by reviving them at the cage</dd>
       <dt>K</dt><dd>this menu</dd>
     </dl></div>
   </div>
@@ -107,6 +109,10 @@
   <button id="reLb" type="button" style="display:none">🏆 Leaderboard</button>
 </div></div>
 
+<div id="raidres"><div class="rr"><b id="rrT"></b><span id="rrD"></span></div></div>
+<div id="raidgone"><div class="box"><h1>RAID OVER</h1><div class="why" id="rgWhy"></div><button id="rgNew" type="button">Back to the lobby</button></div></div>
+<div id="raidbar"></div><div id="raidwait"></div><div id="blind"></div>
+
 <div id="guide"><div class="box">
   <h2>CLASS GUIDE</h2>
   <div id="guideBody"></div>
@@ -115,7 +121,7 @@
 
 <div id="lb"><div class="box">
   <h2>🏆 LEADERBOARD</h2>
-  <div class="tabs"><button id="lbT0" type="button" class="on">Deepest runs</button><button id="lbT2" type="button">Speed run</button><button id="lbT1" type="button">Top heroes</button></div>
+  <div class="tabs"><button id="lbT0" type="button" class="on">Deepest runs</button><button id="lbT2" type="button">Speed run</button><button id="lbT1" type="button">Top heroes</button><button id="lbT3" type="button">Raiders</button></div>
   <div id="lbBody"></div>
   <button id="lbClose" type="button">Close</button>
 </div></div>
@@ -127,8 +133,14 @@
   <div id="rooms"><div class="rh">ROOM</div>
     <input id="roomName" maxlength="20" placeholder="Room name" autocomplete="off" value="Main">
     <div id="roomList"></div><div id="roomNote"></div></div>
+  <div id="roomOpts" style="display:none"><div class="rh">NEW ROOM</div>
+    <label><input type="checkbox" id="optRaids" checked><span>Allow raiding parties <small>(other players can sign up as raiders against the party)</small></span></label>
+    <label class="mx"><span>Max players</span><select id="optMax"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option selected>8</option></select></label></div>
   <div id="partyline"></div>
+  <div id="teamPick" style="display:none"><button type="button" id="tmHero" class="on">⚔ Heroes</button><button type="button" id="tmRaid">🏴 Raiders</button></div>
+  <div id="raidLine" style="display:none"></div>
   <div id="classes"></div>
+  <div id="rclasses" style="display:none"></div>
   <button id="guideBtn" type="button" class="alt">📖 Class guide: what each class does</button>
   <input id="name" maxlength="14" placeholder="Your name" autofocus>
   <input id="pw" type="password" maxlength="64" placeholder="Room password" autocomplete="off" style="display:none;margin-top:8px">
@@ -165,6 +177,7 @@
 <script src="/src/client/render/bombs.js"></script>
 <script src="/src/client/render/classes.js"></script>
 <script src="/src/client/render/drag.js"></script>
+<script src="/src/client/render/raid.js"></script>
 <script src="/src/client/render/frame.js"></script>
 <script src="/src/client/render/minimap.js"></script>
 <script src="/src/client/render/hud.js"></script>

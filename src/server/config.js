@@ -52,7 +52,20 @@ export const CLASSES = [
   { id: 'bard', name: 'Bard', hp: 95, spd: 128, dmg: 15, range: 0, arc: 0, cd: 0.4, kb: 40, abcd: 0.8, cd2: 4.5, ranged: true, note: true }, // piercing notes + songs (hold the ability key and play a sequence of arrows) + shriek
   { id: 'artificer', name: 'Artificer', hp: 105, spd: 124, dmg: 21, range: 32, arc: 1.5, cd: 0.45, kb: 90, abcd: 2.5, cd2: 2.5 },       // wrench + gadgets built from scrap + salvage
 ];
-export const CLS_BARD = 6, CLS_ARTIFICER = 7;
+// ---- Raiders: a second team of four classes of their own (see game/raid.js). Lower health and damage than the heroes, with a sabotage tool each. ----
+CLASSES.push(
+  { id: 'cutpurse', name: 'Cutpurse', hp: 70, spd: 150, dmg: 11, range: 28, arc: 1.3, cd: 0.26, kb: 40, abcd: 8, cd2: 7, raider: true },      // dagger + smoke bomb + snatch (steals gold)
+  { id: 'brigand', name: 'Brigand', hp: 108, spd: 116, dmg: 18, range: 34, arc: 1.6, cd: 0.5, kb: 90, abcd: 8, cd2: 9, raider: true },        // club + grapple chain (drags the fallen away) + net
+  { id: 'saboteur', name: 'Saboteur', hp: 80, spd: 130, dmg: 11, range: 0, arc: 0, cd: 0.5, kb: 30, abcd: 6, cd2: 10, ranged: true, raider: true }, // throwing knives + snares + jamming gadgets
+  { id: 'hexer', name: 'Hexer', hp: 68, spd: 126, dmg: 12, range: 0, arc: 0, cd: 0.55, kb: 30, abcd: 9, cd2: 11, ranged: true, raider: true },  // hex bolts + Hex (halves healing) + Wail (breaks casts), and a Warhorn aura
+);
+export const CLS_BARD = 6, CLS_ARTIFICER = 7, PARTY_CLASSES = 8, CLS_CUTPURSE = 8, CLS_BRIGAND = 9, CLS_SABOTEUR = 10, CLS_HEXER = 11;
+export const RAID_ODDS = 1 / 3, RAID_MIN_DEPTH = 2, RAID_MIN_PARTY = 3, RAID_MIN_RAIDERS = 2, RAID_MAX = 4, RAID_DELAY = [40, 70], RAID_TIME = 300; // a raid: chance per floor, floors it can start on, the smallest party and raiding party, delay after the floor starts (s), time limit (s)
+export const PVP = 0.6; // damage between the two teams
+export const BOX_GOLD = 0.25, BOX_BASE = 15, BOX_R = 18, BOX_SLOW = 0.75, BOX_SLOW_THIEF = 0.9, CAMP_R = 46; // strongbox: share of the party's gold (plus a little per floor), pick-up reach, carrier's speed, the Cutpurse's speed, how close to the camp counts as home
+export const HOSTAGE_TIME = 60, HOSTAGE_RANSOM = 0.15, CAGE_R = 34, HOSTAGE_REACH = 38; // a caged hostage is freed after this long, at this share of their gold
+export const HORN_R = 150, HORN_SPD = 1.12; // the Hexer's Warhorn: allied raiders nearby move faster
+export const SMOKE_R = 64, SMOKE_T = 5, SNARE_MAX = 3, SNARE_R = 15, SNARE_ROOT = 1.3, SNARE_SLOW = 3, JAM_R = 110, JAM_T = 6, NET_R = 50, NET_ROOT = 1.5, HEX_T = 6, WAIL_R = 112, WAIL_SILENCE = 2.5, ROOT_SLOW = 0.6;
 export const SHRIEK_MSG_MAX = 28; // the line a Bard's Shriek shows above their head (visual only)
 // Bard: a song is a sequence of four arrow keys played while the ability key is held (0 up, 1 right, 2 down, 3 left). You cannot move while you play. A wrong key makes you stumble.
 // Each song buffs (or, for Discord, debuffs) everyone within BARD_R of the Bard for a while and has its own cooldown. The buff factors are mirrored in the client's songbook text.

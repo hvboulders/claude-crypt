@@ -40,6 +40,8 @@ export const ETYPES = [
   // ghost: drifts straight at you through the walls. Arrows stop at the wall, so it cannot be shot while it is inside one.
   { n: 'Wraith', hp: 46, spd: 76, dmg: 15, r: 9, reach: 28, wind: 0.5, cd: 1.4, xp: 16, gold: [5, 9], aggro: 7, home: 'ossuary', wt: (d) => 24 + d * 2, ghost: 1 },
 ];
+// the stand-in for a raider while a tick's attacks run (see game/raid.js): every attack that hunts `game.enemies` finds raiders there. `tough` makes it resist stuns, freezes and big knockback.
+export const PXT = ETYPES.push({ n: 'Raider', hp: 1, spd: 0, dmg: 0, r: 9, reach: 0, wind: 0, cd: 9, xp: 0, gold: [0, 0], aggro: 0, tough: 1 }) - 1;
 export const SHIELD_ARC = 1.1, SHIELD_LEAK = 0.3, SENT_TURN = 1.6, HOP_AIR = 0.45; // Iron Sentinel: half-width of the shielded arc (radians), share of damage that gets through, turn rate; Bog Toad: leap time
 export const BOSS = 4, SHOPKEEPER = 5, SUMMON_CAP = 4;
 export const BOSS_TYPES = [4, 12, 13, 14, 15, 16, 17]; // Warden, Slime King, Gorehorn, Lich, Bog Hag, Forgemaster, Bone Colossus

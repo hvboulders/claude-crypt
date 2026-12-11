@@ -12,6 +12,7 @@ import { giveStarter } from '../game/gadgets.js';
 import { dropRelic } from '../game/relics.js';
 import { shopMsg } from '../game/shop.js';
 import { shrineMsg } from '../game/shrine.js';
+import { rollRaid, sendRaiders } from '../game/raid.js';
 import { broadcastAll, sendRoster } from '../net/broadcast.js';
 import { pinsMsg } from '../net/session.js';
 import { send } from '../net/websocket.js';
@@ -86,8 +87,9 @@ export function startFloor(depth, fullHeal, forceMods, forceBiome) {
     giveStarter(p); // an Artificer starts every floor with a free Sentry
   }
   if (DEBUG) console.log(`floor ${depth}: ${d.W}x${d.H}, ${d.rooms.length} rooms, ${game.enemies.length} enemies`);
-  broadcastAll(floorMsg());
+  broadcastAll(floorMsg()); sendRaiders(floorMsg());
   broadcastAll(pinsMsg());
+  rollRaid(); // will a raiding party hit this floor?
   for (const p of players.values()) { send(p.client, shopMsg(p)); send(p.client, shrineMsg(p)); sendChecks(p); compassReveal(p); }
   sendRoster();
 }

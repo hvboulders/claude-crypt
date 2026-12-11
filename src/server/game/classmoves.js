@@ -1,6 +1,6 @@
 // The newer tricks of the older classes: the Warrior's raised shield, the Ranger's drawn bow, the Cleric's consecrated ground, the Rogue's Shadowstep chain.
 import { CLASSES, DRAW_DELAY, DRAW_DMG, DRAW_FULL, DRAW_MIN, DRAW_PIERCE, DRAW_SPD, DT, HOLY_REVIVE_HP, SANCT_HEAL, SANCT_HEAL_LVL, SANCT_R, SANCT_TIME, SHIELD_CAP, SHIELD_HALF, SHIELD_HOLD, SHIELD_LOCK, SHIELD_PROJ, SHIELD_REGEN, ARROW_LIFE, ARROW_SPEED } from '../config.js';
-import { angDiff, ev, game, maxHp, pdm, players, wallAt } from '../core/state.js';
+import { angDiff, ev, game, hexMul, maxHp, pdm, players, wallAt } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { takeSneak } from './checks.js';
 import { basicAttack } from './combat.js';
@@ -72,7 +72,7 @@ export function updateSanct() {
       const heal = Math.max(1, Math.round((SANCT_HEAL + SANCT_HEAL_LVL * game.level) * 0.5));
       for (const q of players.values()) {
         if (q.state !== 0 || q.hp >= maxHp(q) || Math.hypot(q.x - z.x, q.y - z.y) > z.r) continue;
-        const add = Math.min(maxHp(q) - q.hp, heal); q.hp += add; if (q !== z.owner) z.owner.stat.healed += add;
+        const add = Math.min(maxHp(q) - q.hp, Math.round(heal * hexMul(q))); q.hp += add; if (q !== z.owner) z.owner.stat.healed += add;
         ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: add, t: 2 });
       }
     }

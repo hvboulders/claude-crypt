@@ -1,4 +1,4 @@
-import { CLASSES, SONG_DMG, SONG_HASTE, TICK, TILE, envNum } from '../config.js';
+import { CLASSES, MAX_PLAYERS, SONG_DMG, SONG_HASTE, TICK, TILE, envNum } from '../config.js';
 import { hasRelic } from '../data/relics.js';
 import { SHRINE_BOON } from '../data/teamwork.js';
 import { tick } from '../game/tick.js';
@@ -7,11 +7,12 @@ import { startFloor } from '../world/floor.js';
 
 // ---------- state ----------
 export let players = new Map();
+export let raiders = new Map(); // the raiding party of this room (see game/raid.js): a second team, kept apart from `players` so every party rule (wipe, stairs, shops, buffs) stays the party's own
 let nextPid = 1;
 export const allocPid = () => nextPid++;
 export const newGame = () => ({
   grid: null, W: 0, H: 0, depth: 0, rooms: [], stairs: null,
-  enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], bossAt: {}, lastBoss: 0, actBiome: {}, cross: null, gadgets: [], sanct: [], secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
+  enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], bossAt: {}, lastBoss: 0, actBiome: {}, cross: null, gadgets: [], sanct: [], smoke: [], snares: [], rshots: [], raid: null, raidFloor: 0, secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
   phase: 'play', timer: 0, trans: '', msg: '',
   level: 1, xp: 0, events: [], tickN: 0,
   runT0: Date.now(), kills: 0, bossesSlain: [], endVotes: new Set(), endVoteT: 0, kick: null, kickCool: 0, idleSent: false, emptySince: 0, dirty: false, bank: 0, shrines: [], used: {}, bless: 0, puzzles: [],
@@ -23,14 +24,15 @@ export let parked = new Map(); // progress of players who dropped, kept for a fe
 // Each room has its own world (`game`), players and parked progress. All the game code works on the shared names game / players / parked,
 // and enter(room) points those names at one room. Everything is synchronous, so a room is entered before its tick, message or disconnect is handled.
 export const MAX_ROOMS = Math.max(1, Math.min(8, envNum('MAX_ROOMS', 3))), ROOM_IDLE_MS = Math.max(0.5, envNum('ROOM_IDLE_MINUTES', 5)) * 60000;
-export const lobbies = new Map(); // id -> { id, name, perm, game, players, parked, busyT }
-export let curLob = { id: 'main', name: 'Main', perm: true, game, players, parked, busyT: Date.now() };
+export const lobbies = new Map(); // id -> { id, name, perm, game, players, raiders, parked, busyT, opts: { raids, max } }
+export const defaultOpts = () => ({ raids: true, max: MAX_PLAYERS });
+export let curLob = { id: 'main', name: 'Main', perm: true, game, players, raiders, parked, busyT: Date.now(), opts: defaultOpts() };
 lobbies.set('main', curLob);
-export function enter(lob) { curLob = lob; game = lob.game; players = lob.players; parked = lob.parked; }
+export function enter(lob) { curLob = lob; game = lob.game; players = lob.players; raiders = lob.raiders; parked = lob.parked; }
 export const roomSlug = (n) => String(n == null ? '' : n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
 export const cleanRoomName = (n) => String(n == null ? '' : n).replace(/[^\w \-.!?]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
-export function makeLobby(name, id) {
-  const lob = { id, name, perm: false, game: newGame(), players: new Map(), parked: new Map(), busyT: Date.now() };
+export function makeLobby(name, id, opts) {
+  const lob = { id, name, perm: false, game: newGame(), players: new Map(), raiders: new Map(), parked: new Map(), busyT: Date.now(), opts: Object.assign(defaultOpts(), opts || {}) };
   lobbies.set(id, lob); enter(lob); startFloor(1, true);
   console.log(`room opened: ${name} (${lobbies.size}/${MAX_ROOMS})`);
   return lob;
@@ -51,6 +53,7 @@ export const maxHp = (p) => Math.max(30, CLASSES[p.cls].hp + 12 * (game.level - 
 export const dmgMult = () => 1 + 0.1 * (game.level - 1);
 export const adrenaline = (p) => hasRelic(p, 'adren') && p.state === 0 && p.hp < maxHp(p) * 0.35; // Adrenaline is live while you are nearly dead
 export const pdm = (p) => (p.buff && p.buff.dmg > 0 ? SONG_DMG : 1) * dmgMult() * (1 + 0.1 * p.up.dmg) * (hasRelic(p, 'mushroom') ? 1.15 : 1) * (hasRelic(p, 'cannon') ? 1.45 : 1) * (adrenaline(p) ? 1.4 : 1) * (game.bless && game.bless === game.depth ? SHRINE_BOON : 1);
+export const hexMul = (p) => (p.hex > 0 ? 0.5 : 1); // a Hexer's Hex halves the healing you receive
 export const hasteMul = (p) => (p.buff && p.buff.haste > 0 ? 1 / SONG_HASTE : 1); // the Bard's Quickstep: attacks come faster
 export const abMax = (p) => CLASSES[p.cls].abcd * Math.pow(0.88, p.up.ab) * (hasRelic(p, 'hourglass') ? 0.7 : 1);
 export const xpNext = () => Math.round(30 * Math.pow(game.level, 1.4) + 20);

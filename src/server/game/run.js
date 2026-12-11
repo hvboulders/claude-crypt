@@ -1,3 +1,4 @@
+import { dismissRaiders, raidCancel } from './raid.js';
 import { game, parked, players } from '../core/state.js';
 import { bossNpMul } from '../data/shop.js';
 import { frame, sendRaw } from '../net/websocket.js';
@@ -62,6 +63,7 @@ export function endRun(reason) {
   sum.rid = lbNew(); sum.lb = LB_ON && sum.depth >= LB_MIN_DEPTH ? 1 : 0; lbSubmit(sum);
   const buf = frame(1, Buffer.from(JSON.stringify(sum))), clients = list.map((p) => p.client);
   for (const c of clients) { sendRaw(c, buf); c.player = null; c.ended = true; }
+  raidCancel(); dismissRaiders('The run has ended.'); // (any raiders go home with the party)
   players.clear();
   console.log(`run ended (${reason}): floor ${sum.depth}, ${sum.secs}s, ${sum.kills} kills`);
   resetRun();

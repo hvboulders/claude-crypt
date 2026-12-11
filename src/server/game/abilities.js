@@ -1,5 +1,5 @@
 import { CLS_ARTIFICER, CLS_BARD, HOLY_REVIVE_HP, PIN_ICD, PIN_LODGE, PIN_TIME, SHADOW_CHAIN, GATHER_ARC, GATHER_R, SHRIEK_ARC, SHRIEK_DMG, SHRIEK_KB, SHRIEK_RANGE, SHRIEK_STUN, ARROW_LIFE, ARROW_SPEED, BASH_ARC, BASH_DMG, BASH_KB, BASH_RANGE, BLAST_DMG, BLAST_RANGE, BLAST_STUN, BOLT_SPLASH, BURN_TICK, BURN_TIME, CHILL_HITS, CLASSES, CLS_LANCER, CLS_MAGE, DAGGER_DMG, DAGGER_LIFE, DAGGER_SPD, DT, FF_MULT, FIRE_LIFE, FIRE_R, FIRE_SPD, FLAME_ARC, FLAME_DMG, FLAME_RANGE, FLAME_TIME, FLASK_DMG, FLASK_RANGE, FLASK_TIME, FRIENDLY_FIRE, HOLY_DMG, HOLY_HEAL, HOLY_HEAL_LVL, HOLY_LIFE, HOLY_SPD, ICICLE_DMG, ICICLE_LIFE, ICICLE_SPD, LODGE_DMG, LODGE_MAX, LODGE_TIME, LUNGE_BASE, MAGE_CD2, NOVA_FREEZE, NOVA_R, PLAYER_R, POOL_BURN, POOL_DMG, POOL_R, POOL_TICK, POOL_TIME, QTE_AT, QTE_DUR, QTE_GOOD, QTE_PERFECT, SLASH_ARC, SLASH_DMG, SLASH_RANGE, ZAP_CONE, ZAP_JUMP, ZAP_JUMPS, ZAP_RANGE, ZAP_STUN } from '../config.js';
-import { abMax, angDiff, ev, game, hasteMul, los, maxHp, pdm, players, wallAt } from '../core/state.js';
+import { abMax, angDiff, ev, game, hasteMul, hexMul, los, maxHp, pdm, players, wallAt } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { CENSOR_ON, maskBad } from '../core/censor.js';
 import { send } from '../net/websocket.js';
@@ -182,7 +182,7 @@ export function finishPrayer(p, res) {
   const heal = (40 + 4 * game.level) * mult;
   for (const q of players.values()) {
     if (q.state !== 0 || Math.hypot(q.x - p.x, q.y - p.y) > r) continue;
-    const add = Math.min(maxHp(q) - q.hp, Math.round(heal));
+    const add = Math.min(maxHp(q) - q.hp, Math.round(heal * hexMul(q)));
     q.hp += add; if (q !== p) p.stat.healed += add;
     ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: Math.round(add), t: 2 });
   }
@@ -293,7 +293,7 @@ export function updateArrows() {
         for (const q of players.values()) {
           if (q !== b.owner && q.state === 1 && Math.hypot(q.x - b.x, q.y - b.y) <= PLAYER_R + 8) { raiseDowned(b.owner, q); dead = true; break; } // it reaches a downed ally: up they get
           if (q === b.owner || q.state !== 0 || q.hp >= maxHp(q) || Math.hypot(q.x - b.x, q.y - b.y) > PLAYER_R + 8) continue;
-          const add = Math.min(maxHp(q) - q.hp, b.heal); q.hp += add; b.owner.stat.healed += add;
+          const add = Math.min(maxHp(q) - q.hp, Math.round(b.heal * hexMul(q))); q.hp += add; b.owner.stat.healed += add;
           ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: add, t: 2 }); ev({ k: 'ring', x: r1(q.x), y: r1(q.y), r: 18, c: '#7dffa0' });
           dead = true; break;
         }

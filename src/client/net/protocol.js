@@ -3,8 +3,15 @@
 function onMsg(m) {
   if (m.t === 'full') {
     if (reconnecting) { try { ws.close(); } catch { /* ignore */ } return; } // a place may free up: keep trying
-    $('err').textContent = 'That room is full (8 players). Pick another room or open a new one.'; try { ws.close(); } catch { /* ignore */ } return;
+    $('err').textContent = 'That room is full. Pick another room or open a new one.'; try { ws.close(); } catch { /* ignore */ } return;
   }
+  if (m.t === 'noraid') {
+    if (reconnecting) { try { ws.close(); } catch { /* ignore */ } return; } // the party may grow back: keep trying
+    $('err').textContent = m.why === 'off' ? 'Raiders are switched off in this room.' : m.why === 'party' ? 'Raiders need a party of at least three heroes in the room first.' : 'The raiding party is full (there are never more raiders than half the heroes).';
+    try { ws.close(); } catch { /* ignore */ } pollParty(); return;
+  }
+  if (m.t === 'raidend') { showRaidRes(m); return; }
+  if (m.t === 'raidgone') { showRaidGone(m); return; }
   if (m.t === 'noroom') {
     if (reconnecting) { try { ws.close(); } catch { /* ignore */ } return; } // the room cap may free up: keep trying
     $('err').textContent = m.why === 'max' ? `All ${m.max || roomMax} rooms are in use. Join one of the open rooms instead.` : m.why === 'name' ? 'Room names need at least one letter or digit.' : m.why === 'censor' ? 'That room name is not allowed on this server.' : 'That room has closed.';
@@ -27,13 +34,13 @@ function onMsg(m) {
   if (m.t === 'runend') { showRunEnd(m); return; }
   if (m.t === 'init') {
     if (reconnecting) { reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; } $('reconn').style.display = 'none'; bannerText = 'Reconnected'; bannerUntil = performance.now() + 2500; }
-    players.clear(); enemies.clear(); voteV = []; voteNeed = 0;
+    players.clear(); enemies.clear(); voteV = []; voteNeed = 0; myTeam = m.tm | 0; raid = null; raidWait = 0; smokes = []; snares = []; raidNote = null; hideRaidRes(); document.body.classList.toggle('raider', !!myTeam);
     myId = m.id; if (shriekMsg) sendShout(); if (m.room) { joinRoom = m.room; myRid = m.rid || 'main'; $('roomName').value = m.room; document.title = 'Crypt — ' + m.room; try { history.replaceState(null, '', myRid === 'main' ? location.pathname : '?room=' + encodeURIComponent(myRid)); } catch { /* ignore */ } }
     kickD = m.kd | 0; idleL = []; kickV = null; FF = m.ff; if (TOUCH) touchFirstRun(); { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; SHR_CAT = m.shr || []; POT_MAX = m.pmax || 2; shrRows = []; shrBank = 0; myPots = 0; closeShrine(); CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
     // if the host opened the game via localhost, friends need the network address instead
     INVITE = (/^(localhost|127\.|\[?::1)/.test(location.hostname) ? ((m.urls && m.urls[0]) || location.origin) : location.origin) + (myRid === 'main' ? '' : '/?room=' + encodeURIComponent(myRid));
     $('invite').textContent = '🔗 Copy invite link' + (myRid === 'main' ? '' : ' · ' + joinRoom);
-    $('invite').style.display = 'block'; joined = true; $('lobby').style.display = 'none'; renderEndRun();
+    $('invite').style.display = myTeam ? 'none' : 'block'; joined = true; $('lobby').style.display = 'none'; renderEndRun();
     $('ctlBtn').style.display = '';
   } else if (m.t === 'floor') {
     W = m.w; H = m.h; depth = m.d; grid = new Uint8Array(W * H);
@@ -92,11 +99,11 @@ function onMsg(m) {
     if (shopOpen) renderShop();
   } else if (m.t === 's') {
     const ids = new Set();
-    for (const [id, x, y, a, hp, mh, state, cls, abf, rev, nb, stl, qv, el, s2, bf, ex] of m.p) {
+    for (const [id, x, y, a, hp, mh, state, cls, abf, rev, nb, stl, qv, el, s2, bf, ex, sfx] of m.p) {
       ids.add(id);
       let p = players.get(id);
       if (!p) { p = { x, y, a }; players.set(id, p); }
-      Object.assign(p, { tx: x, ty: y, ta: a, hp, mh, state, cls, abf, rev, bombs: nb, st: stl, elem: el | 0, s2: s2 || 0, bf: bf | 0, ex: ex || 0 }); // bf: song buffs (1 dmg, 2 haste, 4 guard), pylon ward (8), Bard playing (16); ex: the Bard's [notes so far, song cooldown fractions...] or the Artificer's satchel [cogs, coils, crystals]
+      Object.assign(p, { tx: x, ty: y, ta: a, hp, mh, state, cls, abf, rev, bombs: nb, st: stl, elem: el | 0, s2: s2 || 0, bf: bf | 0, ex: ex || 0, sfx: sfx | 0 }); // bf: song buffs (1 dmg, 2 haste, 4 guard), pylon ward (8), Bard playing (16); ex: the Bard's [notes so far, song cooldown fractions...] or the Artificer's satchel [cogs, coils, crystals]
       const nowT = performance.now();
       if (qv >= 0) { // praying: keep a local clock for the timing ring, set once and nudged by later snapshots
         const implied = nowT - qv * QTE_MS;
@@ -105,7 +112,7 @@ function onMsg(m) {
     }
     for (const id of [...players.keys()]) if (!ids.has(id)) players.delete(id);
     const eids = new Set();
-    sanct = m.sz || [];
+    sanct = m.sz || []; smokes = m.sm || []; snares = m.sn || []; raid = m.rd || null; raidWait = myTeam && players.get(myId) && players.get(myId).state === 4 ? 1 : 0;
     for (const [id, type, x, y, hp, mh, a, wf, aw, fz, sx, bn, ld, spf, mk, mke, pn] of m.e) {
       eids.add(id);
       let e = enemies.get(id);
@@ -164,6 +171,13 @@ function onEvent(e) {
     for (let i = 0; i < 16; i++) { const a = e.a + Math.PI + (Math.random() - .5) * 2.4, sp = 80 + Math.random() * 170; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .5, max: .5, col: i % 2 ? '#ffd9a0' : '#9aa4b8' }); }
     const dd = Math.hypot(e.x - cam.x, e.y - cam.y); shake = Math.max(shake, 8 * Math.max(0, 1 - dd / 320));
   }
+  else if (e.k === 'chain') { const dx = e.tx - e.x, dy = e.ty - e.y, d = Math.hypot(dx, dy) || 1, n = Math.max(2, Math.round(d / 9)); for (let i = 0; i <= n; i++) particles.push({ x: e.x + dx * i / n, y: e.y + dy * i / n, vx: 0, vy: 0, life: .32, max: .32, col: i % 2 ? '#d6d6e6' : '#8a8aa0', sz: 2 }); fx.push({ type: 'ring', x: e.tx, y: e.ty, r: 20, col: '#d6704a', life: .25, max: .25 }); }
+  else if (e.k === 'smoke') { fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r || 64, col: '#9a9aa8', life: .5, max: .5, fill: true }); for (let i = 0; i < 18; i++) { const a = Math.random() * 6.283, sp = 20 + Math.random() * 70; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .7, max: .7, col: i % 2 ? '#8a8a98' : '#b8b8c4', sz: 3 }); } }
+  else if (e.k === 'net') { fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r || 50, col: '#d6c27a', life: .6, max: .6 }); for (let i = 0; i < 10; i++) { const a = i * .628; particles.push({ x: e.x + Math.cos(a) * (e.r || 50), y: e.y + Math.sin(a) * (e.r || 50), vx: -Math.cos(a) * 60, vy: -Math.sin(a) * 60, life: .4, max: .4, col: '#d6c27a', sz: 2 }); } }
+  else if (e.k === 'jam') { fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r || 110, col: '#8fb86a', life: .5, max: .5 }); for (let i = 0; i < 10; i++) { const a = Math.random() * 6.283, d = Math.random() * (e.r || 110); particles.push({ x: e.x + Math.cos(a) * d, y: e.y + Math.sin(a) * d, vx: 0, vy: -20, life: .5, max: .5, col: '#cfeec0', sz: 2 }); } }
+  else if (e.k === 'wail') { fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r || 112, col: '#b06ad6', life: .6, max: .6 }, { type: 'ring', x: e.x, y: e.y, r: (e.r || 112) * .6, col: '#e0b8ff', life: .45, max: .45, fill: true }); }
+  else if (e.k === 'hex') { fx.push({ type: 'ring', x: e.x, y: e.y, r: 24, col: '#b06ad6', life: .6, max: .6, fill: true }); for (let i = 0; i < 12; i++) { const a = Math.random() * 6.283; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * 50, vy: Math.sin(a) * 50 - 20, life: .6, max: .6, col: i % 2 ? '#b06ad6' : '#e0b8ff', sz: 2 }); } }
+  else if (e.k === 'snare') { fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r || 22, col: '#8fb86a', life: .4, max: .4 }); for (let i = 0; i < 8; i++) { const a = Math.random() * 6.283; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * 80, vy: Math.sin(a) * 80, life: .3, max: .3, col: '#d8d8c0', sz: 2 }); } }
   else if (e.k === 'estrike') fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r, col: '#ff4d4d', life: .2, max: .2, fill: true });
   else if (e.k === 'shblock') { fx.push({ type: 'ring', x: e.x, y: e.y, r: 14, col: '#cfe4ff', life: .16, max: .16 }); for (let i = 0; i < 5; i++) { const a = e.a + (Math.random() - .5) * 1.8, sp = 60 + Math.random() * 90; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .25, max: .25, col: '#e8f2ff' }); } } // a blow or a shot met the Warrior's shield
   else if (e.k === 'gcone') fx.push({ type: 'swing', x: e.x, y: e.y, a: e.a, r: e.r, arc: e.arc, col: '#ffd34d', life: .22, max: .22 }); // the Artificer's Q: the cone it just swept

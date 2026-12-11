@@ -1,5 +1,5 @@
 import { DT, PIN_LIFE, STAIR_R, TICK } from '../config.js';
-import { game, players } from '../core/state.js';
+import { game, players, raiders } from '../core/state.js';
 import { updateArrows, updateFlasks } from './abilities.js';
 import { updateBombs } from './bombs.js';
 import { updateCarry, updateGadgets } from './gadgets.js';
@@ -8,6 +8,8 @@ import { updateEShots, updateEnemies, updateTele } from './enemies.js';
 import { updateLoot } from './loot.js';
 import { updateDrag } from './drag.js';
 import { updatePlayers } from './players.js';
+import { addProxies, dropProxies, raidCancel, raidOnDescend, updateRaid } from './raid.js';
+import { updateRaiders } from './raiders.js';
 import { broadcastAll, broadcastState } from '../net/broadcast.js';
 import { pinsMsg } from '../net/session.js';
 import { housekeeping } from '../social/housekeeping.js';
@@ -34,8 +36,10 @@ export function tick() {
   } else if (players.size) {
     if (game.tickN % 6 === 0 || !game.fields.size) {
       for (const p of players.values()) if (p.state === 0) computeField(p);
+      for (const r of raiders.values()) if (!r.wait && r.state === 0) computeField(r); // monsters hunt raiders too
     }
     updateHazards();
+    updateRaiders(); addProxies(); // raiders act first, then stand in game.enemies for the heroes' attacks
     updatePlayers();
     updateDrag();
     updateCarry();
@@ -44,18 +48,20 @@ export function tick() {
     updateBombs();
     updateFlasks();
     updateGadgets(); updateSanct();
+    dropProxies();
     updateEnemies();
     for (const e of game.enemies) if (e.mark && (e.mark.t -= DT) <= 0) e.mark = null;
     updateTele();
     updateLoot();
     updatePuzzles();
     updateCrossroads();
+    updateRaid();
     const alive = [...players.values()].filter((p) => p.state === 0);
     const st = game.stairs;
     if (alive.length === 0) {
-      game.phase = 'trans'; game.trans = 'retry'; game.timer = 3.5; game.msg = 'The party has fallen... trying the floor again';
+      raidCancel(); game.phase = 'trans'; game.trans = 'retry'; game.timer = 3.5; game.msg = 'The party has fallen... trying the floor again';
     } else if (st && st.open && alive.every((p) => Math.hypot(p.x - st.x, p.y - st.y) < STAIR_R)) {
-      game.phase = 'trans'; game.trans = 'next'; game.timer = 2; game.msg = crossroadsDue(game.depth) ? 'Descending to the Crossroads...' : `Descending to floor ${game.depth + 1}...`;
+      raidOnDescend(); game.phase = 'trans'; game.trans = 'next'; game.timer = 2; game.msg = crossroadsDue(game.depth) ? 'Descending to the Crossroads...' : `Descending to floor ${game.depth + 1}...`;
     }
   }
   broadcastState();

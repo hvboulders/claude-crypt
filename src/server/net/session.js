@@ -1,6 +1,6 @@
-import { BOMB_START, CHAT_MAX, SHRIEK_MSG_MAX, CLASSES, SONGS, EMOTE_COUNT, FRIENDLY_FIRE, KICK_IDLE_SECS, MAX_PLAYERS, PARK_MS, PASSWORD, PIN_MAX, PLAYER_R, TILE, VIS, VIS2, allocPinId, kickBans } from '../config.js';
+import { BOMB_START, CHAT_MAX, PARTY_CLASSES, SHRIEK_MSG_MAX, CLASSES, SONGS, EMOTE_COUNT, FRIENDLY_FIRE, KICK_IDLE_SECS, MAX_PLAYERS, PARK_MS, PASSWORD, PIN_MAX, PLAYER_R, TILE, VIS, VIS2, allocPinId, kickBans } from '../config.js';
 import { CENSOR_ON, isBad, maskBad } from '../core/censor.js';
-import { MAX_ROOMS, allocPid, circleHitsWall, cleanRoomName, curLob, enter, ev, game, lobbies, los, makeLobby, maxHp, parked, players, roomSlug } from '../core/state.js';
+import { MAX_ROOMS, allocPid, circleHitsWall, cleanRoomName, curLob, enter, ev, game, lobbies, los, makeLobby, maxHp, parked, players, raiders, roomSlug } from '../core/state.js';
 import { CHECKS } from '../data/checks.js';
 import { ETYPES, TELE } from '../data/enemies.js';
 import { M } from '../data/modifiers.js';
@@ -8,6 +8,7 @@ import { RELICS } from '../data/relics.js';
 import { POTION_MAX, SHOP_ITEMS, SHRINE_ITEMS, newSh, newUps } from '../data/shop.js';
 import { MARK_BONUS, MARK_GAP, MARK_SECS, newStat } from '../data/teamwork.js';
 import { qtePress } from '../game/abilities.js';
+import { newRaider, raidOpen } from '../game/raid.js';
 import { bardNote } from '../game/songs.js';
 import { buildAdjust, giveStarter } from '../game/gadgets.js';
 import { angerShopkeeper, doCheck, nearShop, sendChecks } from '../game/checks.js';
@@ -32,10 +33,29 @@ export function cleanName(n) {
 // Class distribution of the current party, and the Autoselect rule: the class with the fewest players wins; ties go to the first in AUTO_ORDER.
 export const AUTO_ORDER = [2, 0, 4, 3, 1, 5, 6, 7]; // Cleric, Warrior, Lancer, Ranger, Rogue, Mage, Bard, Artificer
 export function classCounts() { const n = CLASSES.map(() => 0); for (const p of players.values()) n[p.cls]++; return n; }
+export const autoRaider = () => { const n = CLASSES.map(() => 0); for (const r of raiders.values()) n[r.cls]++; let best = PARTY_CLASSES; for (let c = PARTY_CLASSES; c < CLASSES.length; c++) if (n[c] < n[best]) best = c; return best; };
 export function autoClass() {
   const n = classCounts(); let best = AUTO_ORDER[0];
   for (const c of AUTO_ORDER) if (n[c] < n[best]) best = c;
   return best;
+}
+function initMsg(p, lob) {
+  return {
+    t: 'init', id: p.id, room: lob.name, rid: lob.id, tile: TILE, ff: FRIENDLY_FIRE, kd: KICK_IDLE_SECS, vis: VIS / TILE, tm: p.team ? 1 : 0,
+    et: ETYPES.map((e) => [e.n, e.r, e.reach, TELE(e), e.shot ? Math.round(e.shot.spd * e.shot.life) : e.charge ? Math.round(e.charge.spd * e.charge.time) : 0]),
+    shop: SHOP_ITEMS.map((i) => [i.id, i.name, i.desc, i.max]), shr: SHRINE_ITEMS.map((i) => [i.id, i.name, i.desc, i.max, i.kind]), pmax: POTION_MAX, urls: lanUrls(), rl: RELICS.map((r) => [r.id, r.name, r.desc, r.col, r.ic]),
+    ck: CHECKS.map((c) => [c.id, c.name, c.ab.map((a) => a.toUpperCase()).join('/'), c.desc, c.ctx || '', c.once ? 1 : 0]),
+  };
+}
+function joinRaider(client, m, lob) { // sign up as a raider: you watch the party until a raid hits a floor (see game/raid.js)
+  if (!raidOpen()) { send(client, { t: 'noraid', why: !lob.opts.raids ? 'off' : players.size < 3 ? 'party' : 'full' }); return; }
+  const cls = m.cls === 'auto' ? autoRaider() : Math.max(PARTY_CLASSES, Math.min(CLASSES.length - 1, Number(m.cls) | 0));
+  const r = newRaider(client, allocPid(), cleanName(m.name), cls);
+  if (CENSOR_ON && isBad(r.name)) r.name = 'Raider' + (10 + (r.id % 90));
+  client.cf = m.cf ? 1 : 0; client.player = r; raiders.set(r.id, r);
+  send(client, initMsg(r, lob)); send(client, floorMsg());
+  send(client, { t: 'chat', pid: 0, name: '', c: 0, text: `You are a ${CLASSES[cls].name} in the raiding party. You watch the heroes until a raid hits a floor (from floor 2, about one floor in three). Then you are dropped at the start room: steal the strongbox and bring it back, and drag fallen heroes to the cage (hold V).`, sys: 1 });
+  sendRoster();
 }
 export function onMessage(client, text) {
   if (text.length > 2000) return;
@@ -54,15 +74,16 @@ export function onMessage(client, text) {
     if (!lob) {
       if (!m.create) { send(client, { t: 'noroom', why: 'gone' }); return; }
       if (lobbies.size >= MAX_ROOMS) { send(client, { t: 'noroom', why: 'max', max: MAX_ROOMS }); return; }
-      lob = makeLobby(cleanRoomName(rawRoom) || want, want);
+      lob = makeLobby(cleanRoomName(rawRoom) || want, want, { raids: m.raids === 0 || m.raids === false ? false : true, max: Math.max(2, Math.min(MAX_PLAYERS, Number(m.max) | 0 || MAX_PLAYERS)) }); // (the room's creator sets whether raiding parties are allowed, and how many may play)
     }
     enter(lob); client.lob = lob;
-    if (players.size >= MAX_PLAYERS) { send(client, { t: 'full' }); return; }
+    if (players.size + raiders.size >= Math.min(MAX_PLAYERS, lob.opts.max)) { send(client, { t: 'full' }); return; }
+    if (m.raider) { joinRaider(client, m, lob); return; }
     const tok = typeof m.tok === 'string' && /^[\w-]{8,40}$/.test(m.tok) && ![...players.values()].some((q) => q.tok === m.tok) ? m.tok : '';
     const back = tok && parked.get(tok);
     const resume = back && Date.now() - back.t < PARK_MS && (m.cls === 'auto' || Number(m.cls) === back.cls) ? back : null;
     if (back) parked.delete(tok);
-    const cls = resume ? resume.cls : m.cls === 'auto' ? autoClass() : Math.max(0, Math.min(CLASSES.length - 1, Number(m.cls) | 0));
+    const cls = resume ? resume.cls : m.cls === 'auto' ? autoClass() : Math.max(0, Math.min(PARTY_CLASSES - 1, Number(m.cls) | 0));
     const p = {
       id: allocPid(), client, name: cleanName(m.name), cls,
       x: 0, y: 0, a: 0, hp: 1, state: 0, cd: 0, abcd: 0, hurt: 0, invuln: 0, downT: 0, rev: 0,
@@ -86,12 +107,7 @@ export function onMessage(client, text) {
     client.player = p;
     players.set(p.id, p);
     rescaleBosses(players.size);
-    send(client, {
-      t: 'init', id: p.id, room: lob.name, rid: lob.id, tile: TILE, ff: FRIENDLY_FIRE, kd: KICK_IDLE_SECS, vis: VIS / TILE,
-      et: ETYPES.map((e) => [e.n, e.r, e.reach, TELE(e), e.shot ? Math.round(e.shot.spd * e.shot.life) : e.charge ? Math.round(e.charge.spd * e.charge.time) : 0]),
-      shop: SHOP_ITEMS.map((i) => [i.id, i.name, i.desc, i.max]), shr: SHRINE_ITEMS.map((i) => [i.id, i.name, i.desc, i.max, i.kind]), pmax: POTION_MAX, urls: lanUrls(), rl: RELICS.map((r) => [r.id, r.name, r.desc, r.col, r.ic]),
-      ck: CHECKS.map((c) => [c.id, c.name, c.ab.map((a) => a.toUpperCase()).join('/'), c.desc, c.ctx || '', c.once ? 1 : 0]),
-    });
+    send(client, initMsg(p, lob));
     send(client, floorMsg());
     send(client, pinsMsg());
     send(client, shopMsg(p));
@@ -109,6 +125,7 @@ export function onMessage(client, text) {
   if (!p) return;
   if (client.lob && client.lob !== curLob) enter(client.lob);
   if (m.t !== 'in') p.activeT = Date.now(); // anything but the constant stream of input packets counts as being here
+  if (p.team && m.t !== 'in' && m.t !== 'chat' && m.t !== 'cf') return; // raiders only move, fight and talk (to each other)
   if (m.t === 'endrun') {
     if (game.endVotes.has(p.id)) game.endVotes.delete(p.id);
     else { game.endVotes.add(p.id); if (game.endVotes.size === 1) game.endVoteT = Date.now(); }
@@ -166,7 +183,7 @@ export function onMessage(client, text) {
     if (p.chatT.length >= 5) { send(client, { t: 'chat', pid: 0, name: '', c: 0, text: 'Slow down, you are sending messages too fast.', sys: 1 }); return; }
     p.chatT.push(now);
     const masked = maskBad(text); // everyone gets the masked text when the server enforces it, or when they asked to hide bad language
-    for (const q of players.values()) send(q.client, { t: 'chat', pid: p.id, name: p.name, c: p.cls, text: CENSOR_ON || q.client.cf ? masked : text });
+    for (const q of p.team ? raiders.values() : players.values()) send(q.client, { t: 'chat', pid: p.id, name: p.name, c: p.cls, text: CENSOR_ON || q.client.cf ? masked : text }); // (each team talks among itself)
     return;
   }
   if (m.t === 'in') {
@@ -214,6 +231,7 @@ export function onClose(client) {
   const p = client.player;
   if (p) {
     if (client.lob) enter(client.lob);
+    if (p.team) { raiders.delete(p.id); if (p.hostage && p.hostage.captor === p) p.hostage.captor = null; game.fields.delete(p.id); sendRoster(); return; } // a raider leaves: nothing to park, no one to tell
     players.delete(p.id);
     rescaleBosses(players.size);
     if (p.tok) parked.set(p.tok, { t: Date.now(), name: p.name, cls: p.cls, up: p.up, sh: p.sh, stat: p.stat, potions: p.potions, relics: p.relics, bombs: p.bombs, gold: p.gold, kills: p.kills, revived: p.revived, downs: p.downs, ffHits: p.ffHits, ckUsed: p.ckUsed, ckCd: p.ckCd, hpf: p.state === 0 ? p.hp / maxHp(p) : 0.3 });

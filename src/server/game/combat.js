@@ -12,6 +12,7 @@ import { dropScrap, partyHasArtificer, tinker } from './gadgets.js';
 import { makeEnemy, say } from './enemies.js';
 import { dropLockedRelic, dropRelic } from './relics.js';
 import { shrineMsg } from './shrine.js';
+import { hurtRaider } from './raid.js';
 import { sendRoster } from '../net/broadcast.js';
 import { send } from '../net/websocket.js';
 
@@ -59,6 +60,8 @@ export function damagePlayer(p, amount, srcX, srcY, isFF, noKb) {
 
 export function hurtEnemy(e, amt, p, kb, ang, crit) {
   if (!e.alive) return;
+  if (e.px) { hurtRaider(e, amt, p, kb, ang); return; } // a raider's stand-in: the blow goes to the raider (see game/raid.js)
+  if (p.team && (ETYPES[e.type].boss || e.type === SHOPKEEPER)) return; // raiders leave the floor's boss to the heroes
   if (e.mark) amt *= MARK_BONUS; // a focus mark: the whole party hits it harder
   if (e.vuln > 0) amt *= DISCORD_VULN; // the Bard's Discord
   if (ETYPES[e.type].shield && kb > 0 && !(e.stun > 0) && !(e.frozen > 0) && Math.abs(angDiff(ang, e.a + Math.PI)) < SHIELD_ARC) { // a blow into the shield
@@ -86,6 +89,7 @@ export function killEnemy(e, p) {
   e.alive = false;
   if (T.summon || T.brain) for (const o of game.enemies) if (o.alive && o.owner === e.id) { o.alive = false; ev({ k: 'ring', x: r1(o.x), y: r1(o.y), r: 22, c: '#b070ff' }); } // its skeletons crumble with it
   if (e.summoned) { ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 14, c: '#b070ff' }); return; } // raised minions give no kills, gold, xp or drops
+  if (p.team) { ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 14, c: '#ff8a7a' }); return; } // a raider's kill leaves nothing behind for anyone
   p.kills++; game.kills++;
   if (p.cls === 1 && p.chainT > 0) { p.chainT = 0; p.abcd = 0; ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 22), txt: 'Shadowstep ready!', col: '#7ddc6f' }); ev({ k: 'ring', x: r1(p.x), y: r1(p.y), r: 20, c: '#7ddc6f' }); } // a kill soon after a Shadowstep readies it again
   if (hasRelic(p, 'fangs') && p.state === 0 && p.hp < maxHp(p)) {

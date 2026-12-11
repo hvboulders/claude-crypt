@@ -72,12 +72,12 @@ function frame(now) {
   drawPuzzles(now);
   drawTouchAim();
   // shopkeeper
-  const nearShop = shopDist() < SHOP_OPEN;
+  const nearShop = !myTeam && shopDist() < SHOP_OPEN;
   if (shopPos) {
     const sti = Math.floor(shopPos[1] / TILE) * W + Math.floor(shopPos[0] / TILE);
     if (seen[sti]) { ctx.save(); drawShopStall(now); ctx.restore(); }
   }
-  const nearShr = shrDist() < SHOP_OPEN;
+  const nearShr = !myTeam && shrDist() < SHOP_OPEN;
   const hintShop = nearShop && !shopOpen && !shrOpen && !phase && !shopState, hintShr = !hintShop && nearShr && !shopOpen && !shrOpen && !phase;
   setCss('shopHint', 'display', (hintShop || hintShr) ? 'block' : 'none');
   if (hintShop || hintShr) setText('shopHintTxt', hintShr ? 'pray at the Stone Shrine' : 'open the shop');
@@ -175,6 +175,16 @@ function frame(now) {
       ctx.strokeStyle = 'rgba(155,233,255,.35)'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 30, y - Math.sin(a) * 30); ctx.lineTo(x, y); ctx.stroke();
       ctx.strokeStyle = '#e8f6ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 16, y - Math.sin(a) * 16); ctx.lineTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6); ctx.stroke();
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12); ctx.lineTo(x + Math.cos(a + 2.5) * 5, y + Math.sin(a + 2.5) * 5); ctx.lineTo(x + Math.cos(a - 2.5) * 5, y + Math.sin(a - 2.5) * 5); ctx.closePath(); ctx.fill();
+      continue;
+    }
+    if (bolt === 9) { // a Saboteur's knife
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = '#dfe6d4'; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-3, -2.4); ctx.lineTo(-3, 2.4); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#5a6a3a'; ctx.fillRect(-8, -1.3, 5, 2.6); ctx.restore();
+      ctx.strokeStyle = 'rgba(207,238,192,.3)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 14, y - Math.sin(a) * 14); ctx.lineTo(x, y); ctx.stroke();
+      continue;
+    }
+    if (bolt === 10) { // a Hexer's bolt
+      ctx.fillStyle = 'rgba(176,106,214,.35)'; ctx.beginPath(); ctx.arc(x, y, 10, 0, 6.283); ctx.fill(); ctx.fillStyle = '#b06ad6'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.283); ctx.fill(); ctx.fillStyle = '#f0dcff'; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 6.283); ctx.fill();
+      if (Math.random() < .4) particles.push({ x, y, vx: (Math.random() - .5) * 30, vy: (Math.random() - .5) * 30, life: .3, max: .3, col: '#d6a8f5' });
       continue;
     }
     if (bolt === 7) { // a Sentry's bolt: a short bright tracer
@@ -350,11 +360,13 @@ function frame(now) {
   drawGadgets(now);
   drawDrags(now);
 
+  drawRaidWorld(now);
   // players
   const nameOf = new Map(roster.map((r) => [r[0], r[1]]));
   ctx.font = '600 10px system-ui';
   for (const [id, p] of players) {
     const c = CLS[p.cls];
+    if (p.state === 4) continue; // a raider waiting for a raid is only a spectator
     if (p.state === 2) {
       ctx.globalAlpha = .45; ctx.fillStyle = '#9a9ab0'; ctx.fillRect(p.x - 2, p.y - 9, 4, 18); ctx.fillRect(p.x - 7, p.y - 4, 14, 4); ctx.globalAlpha = 1;
       continue;
@@ -367,7 +379,7 @@ function frame(now) {
       ctx.fillStyle = '#fff'; ctx.fillText(nameOf.get(id) || '', p.x, p.y - 36);
       continue;
     }
-    ctx.globalAlpha = p.st ? .42 : 1; // hidden (Stealth)
+    ctx.globalAlpha = p.st || (p.sfx & 256) ? .42 : 1; // hidden (Stealth, or in the Cutpurse's smoke)
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 8, 9, 4, 0, 0, 6.283); ctx.fill();
     const a = id === myId ? aimAngle() : p.a;
     ctx.lineCap = 'round';
@@ -387,6 +399,12 @@ function frame(now) {
       const tx = p.x + Math.cos(a) * (8 + c.w[0]), ty = p.y + Math.sin(a) * (8 + c.w[0]);
       ctx.fillStyle = '#f2f6ff'; ctx.beginPath(); ctx.moveTo(tx + Math.cos(a) * 8, ty + Math.sin(a) * 8); ctx.lineTo(tx + Math.cos(a + 2.2) * 5, ty + Math.sin(a + 2.2) * 5); ctx.lineTo(tx + Math.cos(a - 2.2) * 5, ty + Math.sin(a - 2.2) * 5); ctx.closePath(); ctx.fill();
     }
+    if (p.cls === CLS_HEXER) { // a curse orb on the tip of the staff
+      const tx = p.x + Math.cos(a) * (8 + c.w[0] + 2), ty = p.y + Math.sin(a) * (8 + c.w[0] + 2);
+      ctx.fillStyle = '#b06ad6'; ctx.beginPath(); ctx.arc(tx, ty, 4 + Math.sin(now / 160), 0, 6.283); ctx.fill();
+      ctx.save(); ctx.globalAlpha *= .3; ctx.beginPath(); ctx.arc(tx, ty, 8, 0, 6.283); ctx.fill(); ctx.restore();
+    }
+    if (p.cls === CLS_BRIGAND) { ctx.fillStyle = '#5a4a3a'; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * (8 + c.w[0]), p.y + Math.sin(a) * (8 + c.w[0]), 5, 0, 6.283); ctx.fill(); } // club head
     if (p.cls === 5) { // staff orb
       const tx = p.x + Math.cos(a) * (8 + c.w[0] + 3), ty = p.y + Math.sin(a) * (8 + c.w[0] + 3);
       const oc = ['#ff9a4a', '#bcd0ff', '#9be9ff'][p.elem | 0] || '#c9a6ff'; // the next element to be cast
@@ -395,8 +413,9 @@ function frame(now) {
     }
     drawBuffAuras(p, now);
     ctx.fillStyle = c.col; ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, 6.283); ctx.fill();
-    ctx.lineWidth = id === myId ? 2.5 : 1.5; ctx.strokeStyle = id === myId ? '#fff' : 'rgba(0,0,0,.6)'; ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.fillText(nameOf.get(id) || '', p.x, p.y - 17);
+    ctx.lineWidth = id === myId ? 2.5 : isRaider(p.cls) ? 2.2 : 1.5; ctx.strokeStyle = id === myId ? '#fff' : isRaider(p.cls) ? '#d6704a' : 'rgba(0,0,0,.6)'; ctx.stroke();
+    drawStatus(p, now); ctx.fillStyle = '#fff';
+    ctx.fillStyle = '#fff'; ctx.fillText(nameOf.get(id) || (isRaider(p.cls) ? c.n : ''), p.x, p.y - 17);
     if (idleL.length && idleL.some((q) => q[0] === id)) { ctx.font = '12px system-ui'; ctx.fillText('\u{1F4A4}', p.x + 16, p.y - 24 + Math.sin(now / 500) * 2); ctx.font = '600 10px system-ui'; }
     if (p.hp < p.mh) {
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(p.x - 11, p.y + 12, 22, 3);
@@ -406,6 +425,7 @@ function frame(now) {
     ctx.globalAlpha = 1;
   }
 
+  drawRaidHints(now);
   drawPrayerRings(now);
   drawBubbles(now);
   drawShouts(now);
@@ -461,6 +481,7 @@ function frame(now) {
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.72)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, innerWidth, innerHeight);
   drawPinArrows(scale);
+  drawRaidArrows(scale, now); updateRaidUi(me, now);
   drawClassHud(me, now);
 
   drawMinimap(now);

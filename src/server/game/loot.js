@@ -1,5 +1,5 @@
 import { DT } from '../config.js';
-import { ev, game, maxHp, players } from '../core/state.js';
+import { ev, game, hexMul, maxHp, players } from '../core/state.js';
 import { r1 } from '../core/util.js';
 import { bombCap, hasRelic } from '../data/relics.js';
 import { POTION_MAX } from '../data/shop.js';
@@ -29,7 +29,7 @@ export function updateLoot() {
       }
       if (l.kind === 3) { grantRelic(p, l.v); return false; }
       if (p.hp < maxHp(p)) {
-        const add = Math.min(maxHp(p) - p.hp, l.v);
+        const add = Math.min(maxHp(p) - p.hp, Math.round(l.v * hexMul(p)));
         p.hp += add;
         ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: add, t: 2 });
         return false;

@@ -5,9 +5,10 @@ import crypto from 'crypto';
 import { gzipSync } from 'zlib';
 import { fileURLToPath } from 'url';
 
-import { AFK_MINUTES, ALLOWED_ORIGINS, CLASSES, CONN_TIMEOUT_MS, EMPTY_RESET_SECS, MAX_CONN_PER_IP, MAX_PLAYERS, PASSWORD } from '../config.js';
+import { AFK_MINUTES, ALLOWED_ORIGINS, CLASSES, CONN_TIMEOUT_MS, PARTY_CLASSES, EMPTY_RESET_SECS, MAX_CONN_PER_IP, MAX_PLAYERS, PASSWORD } from '../config.js';
 import { CENSOR_ON, censor, isBad } from '../core/censor.js';
 import { MAX_ROOMS, enter, lobbies, players, roomSlug } from '../core/state.js';
+import { raidSlots } from '../game/raid.js';
 import { classCounts, onClose, onMessage } from '../net/session.js';
 import { GUID, frame } from '../net/websocket.js';
 import { LB_MIN_DEPTH, LB_ON, lb, lbRead } from '../social/leaderboard.js';
@@ -104,13 +105,13 @@ export const server = http.createServer((req, res) => {
   } else if (url === '/leaderboard') {
     const h = { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
     if (!LB_ON) { res.writeHead(200, h); res.end('{"enabled":false}'); return; }
-    lbRead().then((d) => { res.writeHead(200, h); res.end(JSON.stringify({ enabled: true, min: LB_MIN_DEPTH, runs: d.runs, speed: d.speed, heroes: d.heroes })); },
+    lbRead().then((d) => { res.writeHead(200, h); res.end(JSON.stringify({ enabled: true, min: LB_MIN_DEPTH, runs: d.runs, speed: d.speed, heroes: d.heroes, raid: d.raid || [] })); },
       () => { res.writeHead(502, h); res.end('{"enabled":true,"error":"The leaderboard is not reachable right now."}'); });
   } else if (url === '/party') { // the lobby shows who is already playing as what
     res.writeHead(200, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     let asked = ''; try { asked = new URL(req.url, 'http://x').searchParams.get('room') || ''; } catch { /* odd url */ }
     const lob = lobbies.get(asked ? roomSlug(asked) : 'main'); if (lob) enter(lob);
-    res.end(JSON.stringify({ n: lob ? classCounts() : CLASSES.map(() => 0), total: lob ? players.size : 0, gone: lob ? 0 : 1, room: lob ? lob.id : '', rooms: [...lobbies.values()].map((l) => [l.id, l.name, l.players.size, l.game.depth, l.perm ? 1 : 0]), mr: MAX_ROOMS, cn: CENSOR_ON ? 1 : 0, cfa: censor ? 1 : 0, bad: CENSOR_ON && asked && isBad(asked) ? 1 : 0, max: MAX_PLAYERS, v: VERSION, pw: PASSWORD ? 1 : 0, reset: EMPTY_RESET_SECS, afk: AFK_MINUTES, lb: LB_ON ? 1 : 0 }));
+    res.end(JSON.stringify({ n: (lob ? classCounts() : CLASSES.map(() => 0)).slice(0, PARTY_CLASSES), total: lob ? players.size : 0, gone: lob ? 0 : 1, room: lob ? lob.id : '', rooms: [...lobbies.values()].map((l) => [l.id, l.name, l.players.size, l.game.depth, l.perm ? 1 : 0, l.opts.raids ? 1 : 0, l.opts.max, l.raiders.size]), rs: lob ? raidSlots() : null, mr: MAX_ROOMS, cn: CENSOR_ON ? 1 : 0, cfa: censor ? 1 : 0, bad: CENSOR_ON && asked && isBad(asked) ? 1 : 0, max: MAX_PLAYERS, v: VERSION, pw: PASSWORD ? 1 : 0, reset: EMPTY_RESET_SECS, afk: AFK_MINUTES, lb: LB_ON ? 1 : 0 }));
   } else { res.writeHead(404); res.end('Not found'); }
 });
 

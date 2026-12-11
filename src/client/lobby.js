@@ -3,7 +3,7 @@
 const clsBox = $('classes');
 // Autoselect: the class with the fewest players in the party; ties go to the first of Cleric, Warrior, Lancer, Ranger, Rogue, Mage, Bard, Artificer (the server decides on joining; this is the preview)
 const AUTO_ORDER = [2, 0, 4, 3, 1, 5, 6, 7];
-let partyCnt = CLS.map(() => 0), partyN = 0, partyMax = 8;
+let partyCnt = CLS.slice(0, PARTY_N).map(() => 0), partyN = 0, partyMax = 8;
 function autoPick(cnt) { let best = AUTO_ORDER[0]; for (const k of AUTO_ORDER) if (cnt[k] < cnt[best]) best = k; return best; }
 const clsCards = [], pipEls = [];
 let autoCard, autoPickEl;
@@ -15,12 +15,24 @@ function selectCls(i) { selCls = i; renderLobby(); }
   autoPickEl = document.createElement('small'); autoPickEl.className = 'pick';
   autoCard.append(b, s, autoPickEl); autoCard.onclick = () => selectCls(-1); clsBox.appendChild(autoCard);
 }
-CLS.forEach((c, i) => {
+CLS.slice(0, PARTY_N).forEach((c, i) => {
   const d = document.createElement('div'); d.className = 'cls'; d.style.setProperty('--c', c.col);
   const pips = document.createElement('div'); pips.className = 'pips';
   d.append(classHead(i, 52), pips); d.onclick = () => selectCls(i);
   clsBox.appendChild(d); clsCards.push(d); pipEls.push(pips);
 });
+const rCards = [], rPips = []; // the raiders' own four cards (they only show when you choose to raid)
+CLS.forEach((c, i) => {
+  if (!c.raider) return;
+  const d = document.createElement('div'); d.className = 'cls'; d.style.setProperty('--c', c.col);
+  const pips = document.createElement('div'); pips.className = 'pips';
+  d.append(classHead(i, 52), pips); d.onclick = () => { selRcls = i; renderLobby(); };
+  $('rclasses').appendChild(d); rCards.push(d); rPips.push(pips);
+});
+function setTeam(r) { joinAsRaider = !!r && raidOpts.on && raidOpts.open > 0; renderLobby(); }
+$('tmHero').addEventListener('click', () => setTeam(false));
+$('tmRaid').addEventListener('click', () => setTeam(true));
+const roomExists = () => roomList.some((r) => r[0] === roomWanted());
 $('guideBtn').addEventListener('click', () => openGuide(selCls));
 function renderLobby() {
   const pick = autoPick(partyCnt);
@@ -34,6 +46,18 @@ function renderLobby() {
     for (let k = 0; k < n; k++) p.appendChild(document.createElement('i'));
     p.style.opacity = n ? 1 : .55;
   });
+  { // heroes or raiders: the raider side only shows when this room allows raids and has a party of three
+    const rs = raidOpts, can = rs.on && rs.open > 0 && roomExists();
+    if (joinAsRaider && !can) joinAsRaider = false;
+    $('teamPick').style.display = roomExists() && rs.on ? 'flex' : 'none'; $('tmRaid').disabled = !can; $('tmHero').classList.toggle('on', !joinAsRaider); $('tmRaid').classList.toggle('on', joinAsRaider);
+    $('classes').style.display = joinAsRaider ? 'none' : ''; $('rclasses').style.display = joinAsRaider ? '' : 'none';
+    const rl = $('raidLine'); rl.style.display = roomExists() && rs.on ? '' : 'none';
+    rl.textContent = joinAsRaider ? `Raiders play against the party: they hit hard but have less health, and drop in on a floor (from floor 2, about one in three) to steal the strongbox and take hostages. You watch the heroes until a raid starts. Raiders in this room: ${rs.raiders} of ${rs.cap}.`
+      : rs.party < 3 ? 'Raiding parties can sign up once three heroes are in the room.' : rs.open > 0 ? `${rs.open} raider place${rs.open === 1 ? ' is' : 's are'} open in this room. Prefer to play against the party? Pick Raiders.` : `The raiding party is full (${rs.raiders} of ${rs.cap}).`;
+    rCards.forEach((d, k) => { d.classList.toggle('sel', selRcls === 8 + k); const n = rs.rc[k] | 0, p = rPips[k]; p.textContent = ''; const lab = document.createElement('span'); lab.textContent = n ? 'Raiding:' : 'Raiding: none'; p.appendChild(lab); for (let q = 0; q < n; q++) p.appendChild(document.createElement('i')); p.style.opacity = n ? 1 : .55; });
+    $('go').textContent = joinAsRaider ? 'Join the raiding party' : 'Enter the crypt';
+    $('roomOpts').style.display = roomsSeen && !roomExists() ? '' : 'none';
+  }
   $('partyline').textContent = partyN ? `In this room now: ${partyN} / ${partyMax} player${partyN === 1 ? '' : 's'}` : 'No one is in this room yet';
 }
 const fmtMins = (secs) => secs >= 90 ? `${Math.round(secs / 60)} min` : `${Math.round(secs)} s`;
@@ -47,10 +71,26 @@ async function lbLoad() { // the server caches the boards for a minute, so askin
 const lbDate = (at) => at ? new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
 function lbRender(msg) {
   const body = $('lbBody'); body.textContent = '';
-  $('lbT0').classList.toggle('on', lbTab === 0); $('lbT1').classList.toggle('on', lbTab === 1); $('lbT2').classList.toggle('on', lbTab === 2);
+  $('lbT0').classList.toggle('on', lbTab === 0); $('lbT1').classList.toggle('on', lbTab === 1); $('lbT2').classList.toggle('on', lbTab === 2); $('lbT3').classList.toggle('on', lbTab === 3);
   const say = (t) => { const d = document.createElement('div'); d.className = 'empty'; d.textContent = t; body.appendChild(d); };
   if (msg) return say(msg);
   if (!lbData) return say('Loading…');
+  if (lbTab === 3) { // the raiders' board: ranked by score, one row per raider per raid
+    const rrows = lbData.raid || [];
+    if (!rrows.length) return say('No raids on the board yet. Sign up as a raider when a room has three or more heroes.');
+    const tb = document.createElement('table'), hr = document.createElement('tr');
+    [['#', 'l'], ['Raider', 'l'], ['Score', ''], ['Gold', ''], ['Floor', ''], ['Result', ''], ['Date', '']].forEach(([h, c]) => { const th = document.createElement('th'); th.textContent = h; if (c) th.className = c; hr.appendChild(th); });
+    tb.appendChild(hr);
+    const OUT = { stolen: 'Strongbox stolen', banked: 'Beaten', repelled: 'Beaten', withdraw: 'Withdrew', left: 'Outrun', cancel: '' };
+    rrows.forEach((r, n) => {
+      const tr = document.createElement('tr'), cell = (v, c) => { const td = document.createElement('td'); if (c) td.className = c; if (v instanceof Node) td.appendChild(v); else td.textContent = v; tr.appendChild(td); };
+      const c = CLS[r.c] || CLS[8], box = document.createElement('span'); box.textContent = r.n; box.style.color = c.col; const sm = document.createElement('small'); sm.textContent = ' ' + c.n; sm.style.opacity = '.6'; box.appendChild(sm);
+      cell(n + 1, 'rk'); cell(box, 'l'); cell(r.s); cell(r.g); cell(r.d); cell(OUT[r.o] != null ? OUT[r.o] : r.o || ''); cell(lbDate(r.at)); tb.appendChild(tr);
+    });
+    body.appendChild(tb);
+    const nt = document.createElement('div'); nt.className = 'note'; nt.textContent = 'Ranked by raid score: gold lifted, hostages taken, heroes downed and damage dealt, with a bonus for stealing the strongbox. Gold is your share of what the raiders made off with.'; body.appendChild(nt);
+    return;
+  }
   const rows = lbTab === 0 ? lbData.runs : lbTab === 2 ? lbData.speed || [] : lbData.heroes, party = lbTab !== 1; // tabs 0 and 2 list parties, tab 1 single heroes
   if (!rows.length) return say(`Nothing here yet. Reach floor ${lbData.min || 2} to get on the board.`);
   const tb = document.createElement('table');
@@ -89,6 +129,9 @@ $('lbClose').addEventListener('click', lbClose);
 $('lbT0').addEventListener('click', () => { lbTab = 0; lbRender(); });
 $('lbT1').addEventListener('click', () => { lbTab = 1; lbRender(); });
 $('lbT2').addEventListener('click', () => { lbTab = 2; lbRender(); });
+$('lbT3').addEventListener('click', () => { lbTab = 3; lbRender(); });
+$('optRaids').addEventListener('change', () => { wantRaids = $('optRaids').checked; });
+$('optMax').addEventListener('change', () => { wantMax = Number($('optMax').value) || 8; });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('lb').style.display === 'flex') { lbClose(); e.preventDefault(); } });
 async function lbRank(rid, tries) { // after a run ends the server writes to Redis in the background: look a few times for it
   const out = $('reRank');
@@ -113,10 +156,10 @@ const roomSlug = (n) => String(n == null ? '' : n).toLowerCase().replace(/[^a-z0
 const roomWanted = () => { const raw = $('roomName').value.trim(); return raw ? roomSlug(raw) : 'main'; };
 function renderRooms() {
   const want = roomWanted(), list = $('roomList'); list.textContent = '';
-  for (const [id, name, n, fl] of roomList) {
+  for (const [id, name, n, fl, , raidsOn, rmax, rn] of roomList) {
     const b = document.createElement('button'); b.type = 'button'; b.className = id === want ? 'sel' : '';
     b.appendChild(document.createTextNode(name));
-    const sm = document.createElement('small'); sm.textContent = `${n}/${partyMax || 8} players · floor ${fl}`; b.appendChild(sm);
+    const sm = document.createElement('small'); sm.textContent = `${n}/${rmax || partyMax || 8} players · floor ${fl}` + (raidsOn ? (rn ? ` · ${rn} raider${rn === 1 ? '' : 's'}` : ' · raids on') : ' · raids off'); b.appendChild(sm);
     b.addEventListener('click', () => { $('roomName').value = name; renderRooms(); pollParty(); });
     list.appendChild(b);
   }
@@ -129,7 +172,7 @@ function renderRooms() {
   else if (roomList.length >= roomMax) { note.className = 'warn'; note.textContent = `All ${roomMax} rooms are in use. Join one of the open rooms, or wait for one to close (empty rooms close after a few minutes).`; }
   else note.textContent = `This opens a new room (${roomList.length + 1} of ${roomMax}). Friends can join it by typing the same name or with the invite link.`;
 }
-$('roomName').addEventListener('input', () => { renderRooms(); clearTimeout(roomPollT); roomPollT = setTimeout(pollParty, 350); });
+$('roomName').addEventListener('input', () => { renderRooms(); renderLobby(); clearTimeout(roomPollT); roomPollT = setTimeout(pollParty, 350); });
 let roomPollT = 0;
 { const r = new URLSearchParams(location.search).get('room'); if (r) $('roomName').value = r.slice(0, 20); }
 async function pollParty() { // while you are in the lobby, keep the class distribution fresh
@@ -140,8 +183,9 @@ async function pollParty() { // while you are in the lobby, keep the class distr
     cfAvail = !!j.cfa; cfLocked = !!j.cn; roomBad = !!j.bad;
     $('cfwrap').style.display = cfAvail ? '' : 'none'; $('cf').disabled = cfLocked; $('cf').checked = cfLocked || cfOn; $('cft').textContent = cfLocked ? 'Bad language is filtered on this server' : 'Hide bad language in chat';
     if (Array.isArray(j.rooms)) { roomList = j.rooms; roomMax = j.mr | 0 || 3; roomsSeen = true; }
-    if (Array.isArray(j.n) && j.n.length === CLS.length) { partyCnt = j.n; partyN = j.total | 0; partyMax = j.max | 0 || 8; renderLobby(); }
-    renderRooms();
+    if (j.rs) raidOpts = j.rs;
+    if (Array.isArray(j.n) && j.n.length === PARTY_N) { partyCnt = j.n; partyN = j.total | 0; partyMax = j.max | 0 || 8; renderLobby(); }
+    renderRooms(); renderLobby();
     srvPw = !!j.pw; $('pw').style.display = srvPw ? '' : 'none';
     lbOn = !!j.lb; $('lbWrap').style.display = lbOn ? '' : 'none';
     const bits = [];
@@ -157,7 +201,7 @@ for (const evn of ['pointerdown', 'pointermove', 'keydown', 'touchstart']) addEv
 setInterval(() => { if (!joined && !runEnded && !document.hidden && Date.now() - lastAct < 120000) pollParty(); }, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastAct = Date.now(); pollParty(); } });
 $('name').value = localStorage.getItem('crypt_name') || '';
-{ const sv = localStorage.getItem('crypt_cls'); selCls = sv === 'auto' ? -1 : Number(sv || 0) % CLS.length; }
+{ const sv = localStorage.getItem('crypt_cls'); selCls = sv === 'auto' ? -1 : Number(sv || 0) % PARTY_N; }
 $('pw').value = store.get('crypt_pw');
 renderLobby(); pollParty();
 
@@ -172,8 +216,8 @@ function join() {
   if (joined || runEnded) return;
   joinRoom = $('roomName').value.trim() || 'Main';
   if (!roomSlug(joinRoom)) { $('err').textContent = 'Room names need at least one letter or digit.'; return; }
-  joinName = $('name').value.trim() || 'Hero'; joinCls = selCls < 0 ? 'auto' : selCls; PW = $('pw').value; store.set('crypt_pw', PW);
-  localStorage.setItem('crypt_name', joinName); localStorage.setItem('crypt_cls', joinCls);
+  joinName = $('name').value.trim() || 'Hero'; joinCls = selCls < 0 ? 'auto' : selCls; if (joinAsRaider) joinCls = selRcls; PW = $('pw').value; store.set('crypt_pw', PW);
+  localStorage.setItem('crypt_name', joinName); localStorage.setItem('crypt_cls', selCls < 0 ? 'auto' : selCls);
   $('err').textContent = '';
   openSocket(false);
 }
@@ -183,7 +227,7 @@ function openSocket(rejoin) {
   if (ws) { try { ws.close(); } catch { /* already closed */ } }
   const s = new WebSocket(serverSocketUrl()); ws = s;
   // a rejoin keeps your class (the server hands your progress back for the same token); a first join sends what you picked
-  s.onopen = () => { if (my === sockGen) s.send(JSON.stringify({ t: 'join', name: joinName, cls: rejoin && myCls != null ? myCls : joinCls, tok: TOK, pw: PW, room: joinRoom, create: 1, cf: cfOn ? 1 : 0 })); };
+  s.onopen = () => { if (my === sockGen) s.send(JSON.stringify({ t: 'join', name: joinName, cls: rejoin && myCls != null ? myCls : joinCls, tok: TOK, pw: PW, room: joinRoom, create: 1, cf: cfOn ? 1 : 0, raids: wantRaids ? 1 : 0, max: wantMax, raider: joinAsRaider || myTeam ? 1 : 0 })); };
   s.onerror = () => { if (my === sockGen && !joined && !reconnecting) $('err').textContent = 'Could not connect to the server.'; };
   s.onclose = () => { if (my === sockGen) onSockClose(); };
   s.onmessage = (e) => { if (my === sockGen) onMsg(JSON.parse(e.data)); };

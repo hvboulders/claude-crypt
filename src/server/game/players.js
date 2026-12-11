@@ -1,4 +1,4 @@
-import { CLASSES, SKEWER_CD_LEFT, SKEWER_CRASH, SKEWER_RELEASE_STUN, SKEWER_STUN, CLS_ARTIFICER, CLS_BARD, DRAG_SLOW, DRAW_SLOW, SHIELD_SLOW, DT, SONG_HASTE, LUNGE_MAX, LUNGE_PER_HIT, LUNGE_SPD, LUNGE_TURN, PLAYER_R, QTE_DUR } from '../config.js';
+import { CLASSES, BOX_SLOW, ROOT_SLOW, SKEWER_CD_LEFT, SKEWER_CRASH, SKEWER_RELEASE_STUN, SKEWER_STUN, CLS_ARTIFICER, CLS_BARD, DRAG_SLOW, DRAW_SLOW, SHIELD_SLOW, DT, SONG_HASTE, LUNGE_MAX, LUNGE_PER_HIT, LUNGE_SPD, LUNGE_TURN, PLAYER_R, QTE_DUR } from '../config.js';
 import { adrenaline, angDiff, circleHitsWall, ev, game, maxHp, moveCircle, players } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { HZ } from '../data/biomes.js';
@@ -10,6 +10,7 @@ import { updateBuild } from './gadgets.js';
 import { inSanct, updateDraw, updateShield } from './classmoves.js';
 import { finishPrayer, flameTick, secondaryAttack, useAbility } from './abilities.js';
 import { tickBard } from './songs.js';
+import { tickStatus } from './raiders.js';
 import { placeBomb } from './bombs.js';
 import { CHECK_RUN, rollCheck } from './checks.js';
 import { basicAttack, hurtEnemy } from './combat.js';
@@ -30,7 +31,7 @@ export function updatePlayers() {
     p.cd = Math.max(0, p.cd - DT); p.abcd = Math.max(0, p.abcd - DT); p.cd2 = Math.max(0, (p.cd2 || 0) - DT);
     p.hurt = Math.max(0, p.hurt - DT); p.invuln = Math.max(0, p.invuln - DT); p.bombCd = Math.max(0, p.bombCd - DT);
     p.stealth = Math.max(0, p.stealth - DT); if (p.chainT > 0) p.chainT -= DT;
-    tickBard(p);
+    tickBard(p); tickStatus(p);
     p.calm = (p.calm || 0) + DT;
     if (hasRelic(p, 'ring') && p.state === 0 && p.calm >= 4 && p.hp < maxHp(p)) { // Ring of Regeneration
       p.regen = (p.regen || 0) + DT;
@@ -87,7 +88,8 @@ export function updatePlayers() {
     } else {
       const { mx, my } = p.input, len = Math.hypot(mx, my);
       const sp = c.spd * (1 + 0.06 * p.up.spd) * (hasRelic(p, 'mushroom') ? 1.08 : 1) * (hasRelic(p, 'boots') ? 1.18 : 1) * (adrenaline(p) ? 1.15 : 1) * (p.qte ? 0.55 : 1) * (p.flame ? 0.6 : 1) * (p.drag ? DRAG_SLOW : 1) * (p.shielding ? SHIELD_SLOW : 1) * (p.draw > 0 ? DRAW_SLOW : 1) * (p.inMire ? HZ.mire.slow : 1) * (p.buff.haste > 0 ? SONG_HASTE : 1) * (p.cls === CLS_BARD && p.input.ab ? 0 : 1); // praying and flame-throwing slow you
-      if (len > 0) moveCircle(p, (mx / len) * sp * DT, (my / len) * sp * DT, PLAYER_R);
+      const spx = sp * (p.slow > 0 ? ROOT_SLOW : 1) * (p.boxed ? BOX_SLOW : 1); // (a raider's net or snare slows you; the strongbox is heavy)
+      if (len > 0 && !(p.root > 0)) moveCircle(p, (mx / len) * spx * DT, (my / len) * spx * DT, PLAYER_R);
     }
     p.a = p.lunge ? p.lunge.a : p.input.a;
     if (p.qte) { p.qte.t += DT; if (p.qte.t >= QTE_DUR) finishPrayer(p, 'fizzle'); } // too late
@@ -96,10 +98,10 @@ export function updatePlayers() {
     if (p.cls === CLS_ARTIFICER) updateBuild(p);
     if (p.cls === 3) { if (playing || p.qte || p.flame) { p.draw = 0; p.fHold = 0; } else updateDraw(p); } // the Ranger: tap to shoot, hold to draw (see classmoves.js)
     else if (p.input.f && p.cd <= 0 && !p.qte && !p.flame && !playing && !p.carry && !p.shielding) basicAttack(p); // (an Artificer carrying a gadget keeps the wrench down) // no swinging while you pray or breathe fire
-    if ((p.input.ab || p.abTap) && p.abcd <= 0 && p.cls !== CLS_BARD && p.cls !== CLS_ARTIFICER && !p.drag) useAbility(p);
+    if ((p.input.ab || p.abTap) && p.abcd <= 0 && p.cls !== CLS_BARD && p.cls !== CLS_ARTIFICER && !p.drag && !(p.silence > 0)) useAbility(p); // (a Hexer's Wail silences abilities for a moment)
     p.abTap = 0;
     if (p.cls === 0) updateShield(p); // the Warrior: tap Q to bash, hold it to raise the shield
-    else if ((p.input.s || p.sTap) && p.cd2 <= 0 && !p.qte && !p.flame && !playing && !(p.draw > 0)) secondaryAttack(p);
+    else if ((p.input.s || p.sTap) && p.cd2 <= 0 && !p.qte && !p.flame && !playing && !(p.draw > 0) && !(p.silence > 0)) secondaryAttack(p);
     p.sTap = 0;
     if (wantBomb && p.bombCd <= 0) placeBomb(p);
   }
@@ -111,12 +113,12 @@ export function updatePlayers() {
     if (helper) {
       d.rev += DT / 3;
       if (d.rev >= 1) {
-        d.state = 0; d.hp = Math.round(maxHp(d) * 0.4); d.invuln = 1.5; d.rev = 0; d.revived++;
+        d.state = 0; d.hp = Math.round(maxHp(d) * 0.4); d.invuln = 1.5; d.rev = 0; d.revived++; d.cap = null; d.captor = null; // (a hostage rescued from the cage, or from a raider's grip)
         ev({ k: 'msg', text: `${d.name} is back on their feet!` });
       }
     } else {
       d.rev = Math.max(0, d.rev - DT / 6);
-      if (!inSanct(d)) d.downT -= DT; // consecrated ground holds off bleeding out
+      if (!inSanct(d) && !d.cap && !d.captor) d.downT -= DT; // consecrated ground holds off bleeding out, and a hostage does not bleed
       if (d.downT <= 0) { d.state = 2; d.hp = 0; ev({ k: 'msg', text: `${d.name} bled out (returns next floor)` }); }
     }
   }

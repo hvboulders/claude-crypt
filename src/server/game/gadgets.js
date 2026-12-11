@@ -135,6 +135,7 @@ export function updateGadgets() {
     const o = g.owner;
     if (!players.has(o.id)) continue; // its builder left
     g.t -= DT; g.cdT -= DT;
+    if (g.jam > 0) { g.jam -= DT; g.cdT = Math.max(g.cdT, 0.2); if (g.carried) { g.x = o.x; g.y = o.y; } else follow(g, o, slots.get(o) || 0); slots.set(o, (slots.get(o) || 0) + 1); keep.push(g); continue; } // jammed by a Saboteur: it goes dead for a while (it still follows its owner)
     if (g.t <= 0) { if (g.carried) o.carry = 0; ev({ k: 'ring', x: r1(g.x), y: r1(g.y), r: 18, c: '#9aa3b8' }); continue; }
     const slot = slots.get(o) || 0; slots.set(o, slot + 1);
     if (g.carried) { g.x = o.x; g.y = o.y; g.mv = 0; } else follow(g, o, slot); // a carried gadget rides with you and keeps working

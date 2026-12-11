@@ -11,7 +11,7 @@ const BUFF_OF = { hymn: 'dmg', step: 'haste', aria: 'guard' };
 export const songCdMax = (p, i) => SONGS[i].cd * Math.pow(0.88, p.up.ab) * (hasRelic(p, 'hourglass') ? 0.7 : 1);
 export const isPlaying = (p) => p.cls === CLS_BARD && p.state === 0 && !!p.input.ab;
 export function bardNote(p, n) {
-  if (p.cls !== CLS_BARD || p.state !== 0 || game.phase !== 'play' || !(n >= 0 && n <= 3)) return;
+  if (p.cls !== CLS_BARD || p.state !== 0 || game.phase !== 'play' || !(n >= 0 && n <= 3) || p.silence > 0) return;
   if (!(p.input.ab || p.abTap) || p.noteLock > 0) return;
   const buf = p.notes, next = SONGS.filter((s) => buf.every((v, i) => s.seq[i] === v) && s.seq[buf.length] === n);
   if (!next.length) { // a wrong note
