@@ -1,4 +1,4 @@
-import { BOX_BASE, BOX_GOLD, BOX_R, CAGE_R, CAMP_R, CLASSES, DRAG_BREAK, DRAG_GAP, DRAG_SPEED, DT, HOSTAGE_RANSOM, HOSTAGE_REACH, HOSTAGE_TIME, PARTY_CLASSES, PLAYER_R, PVP, RAID_DELAY, RAID_MAX, RAID_MIN_DEPTH, RAID_MIN_PARTY, RAID_MIN_RAIDERS, RAID_ODDS, RAID_TIME, STAIR_R, TILE } from '../config.js';
+import { BOX_BASE, BOX_GOLD, BOX_R, CAGE_R, CAMP_R, CLASSES, DRAG_BREAK, DRAG_GAP, DRAG_SPEED, DT, HOSTAGE_RANSOM, HOSTAGE_REACH, HOSTAGE_TIME, PARTY_CLASSES, PLAYER_R, PVP, RAID_DELAY, RAID_MIN_DEPTH, RAID_MIN_PARTY, RAID_MIN_RAIDERS, RAID_ODDS, RAID_TIME, STAIR_R, TILE } from '../config.js';
 import { circleHitsWall, curLob, ev, game, maxHp, moveCircle, players, raiders } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { PXT } from '../data/enemies.js';
@@ -14,12 +14,11 @@ import { updateRaidThings } from './raiders.js';
 // A raid is a second team (the raiders, see raiders.js) that comes into a floor after the party has been there a while. The party's job is to guard the strongbox that appears with them and
 // to take it down the stairs; the raiders try to carry it back to their camp (the start room), and to drag fallen heroes into the camp's cage. It is a setback, never the end of a run:
 // a hostage is freed after a minute, the most the party can lose is a share of its gold, and a wipe during a raid just retries the floor like any other.
-export const maxRaiders = (party) => Math.max(0, Math.min(RAID_MAX, Math.floor(party / 1.5)));
 export const raidOpen = () => { // can another player sign up as a raider in this room right now?
   const o = curLob.opts;
-  return !!(o.raids && players.size >= RAID_MIN_PARTY && raiders.size < maxRaiders(players.size) && players.size + raiders.size < o.max);
+  return !!(o.raids && players.size >= RAID_MIN_PARTY); // any room with a hero in it, and no limit on how many raiders
 };
-export const raidSlots = () => { const o = curLob.opts, rc = CLASSES.map(() => 0); for (const r of raiders.values()) rc[r.cls]++; return { on: o.raids ? 1 : 0, max: o.max, party: players.size, raiders: raiders.size, cap: maxRaiders(players.size), open: raidOpen() ? 1 : 0, rc: rc.slice(PARTY_CLASSES) }; };
+export const raidSlots = () => { const o = curLob.opts, rc = CLASSES.map(() => 0); for (const r of raiders.values()) rc[r.cls]++; return { on: o.raids ? 1 : 0, party: players.size, raiders: raiders.size, open: raidOpen() ? 1 : 0, rc: rc.slice(PARTY_CLASSES) }; };
 export function newRaider(client, id, name, cls) {
   return {
     id, client, name, cls, team: 1, wait: 1, out: 0, state: 4, x: 0, y: 0, a: 0, hp: 1, cd: 0, abcd: 0, cd2: 0, cd2max: 1, hurt: 0, invuln: 0, downT: 0, rev: 0,
@@ -88,7 +87,7 @@ const partyGold = () => [...players.values()].reduce((a, q) => a + Math.max(0, q
 const boxGold = () => Math.floor(partyGold() * BOX_GOLD) + BOX_BASE * game.depth;
 function launch() {
   const ready = [...raiders.values()].filter((r) => r.wait && !r.out), living = [...players.values()].filter((q) => q.state === 0);
-  if (ready.length < RAID_MIN_RAIDERS || players.size < 2 || !living.length) { game.raid = null; return; } // not enough of either side any more: quietly skip it
+  if (ready.length < RAID_MIN_RAIDERS || players.size < RAID_MIN_PARTY || !living.length) { game.raid = null; return; } // not enough of either side any more: quietly skip it
   const room = game.rooms[0], camp = { x: (room.cx + 0.5) * TILE, y: (room.cy + 0.5) * TILE };
   let i = 0;
   for (const r of ready) {

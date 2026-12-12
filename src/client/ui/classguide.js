@@ -44,7 +44,7 @@ function buildGuide() {
   if (guideBuilt) return; guideBuilt = true;
   const box = $('guideBody');
   CLS.forEach((c, i) => {
-    if (i === 0 || i === PARTY_N) { const h = document.createElement('div'); h.className = 'gsec'; h.textContent = i ? 'RAIDERS — a separate team that signs up in the lobby once a room has three heroes. Lower stats, more sabotage; they hit and are hit at 60%.' : 'HEROES'; box.appendChild(h); }
+    if (i === 0 || i === PARTY_N) { const h = document.createElement('div'); h.className = 'gsec'; h.textContent = i ? 'RAIDERS — a separate team that signs up in the lobby when a room has a hero in it. Lower stats, more sabotage; they hit and are hit at 60%.' : 'HEROES'; box.appendChild(h); }
     const d = document.createElement('div'); d.className = 'gcls'; d.id = 'gcls' + i; d.style.setProperty('--c', c.col);
     const p = document.createElement('p'); p.textContent = c.d;
     d.append(classHead(i, 64), p); box.appendChild(d);

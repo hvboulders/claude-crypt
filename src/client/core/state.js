@@ -37,4 +37,4 @@ let puzDefs = [], pzSt = new Map(), pzHint = new Set(); // co-op puzzles: static
 const RITE_MIN = 2;
 const SHR_ICON = { skin: '🪨', luck: '🪙', phoenix: '🔥', rubbing: '🗺️', bless: '✨', spring: '⛲' };
 let myTeam = 0, raid = null, raidWait = 0, smokes = [], snares = [], raidNote = null; // my team (0 heroes, 1 raiders), the raid in progress [see rd in the snapshot], whether I am waiting for a raid, smoke clouds, snares (raiders only), the end-of-raid result
-let raidOpts = { on: 1, max: 8, party: 0, raiders: 0, cap: 0, open: 0, rc: [0, 0, 0, 0] }, wantRaids = true, wantMax = 8, joinAsRaider = false, selRcls = 8; // the lobby's raid slot info and room options
+let raidOpts = { on: 1, party: 0, raiders: 0, open: 0, rc: [0, 0, 0, 0] }, wantRaids = true, joinAsRaider = false, selRcls = 8; // the lobby's raid slot info and room options

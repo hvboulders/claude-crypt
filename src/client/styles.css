@@ -373,3 +373,5 @@ body.touch #pmenu { left: 12px; top: auto !important; bottom: 40%; }
   #raidgone .box { background: #161a2b; border: 1px solid #3a4160; border-radius: 14px; padding: 26px 30px; width: 420px; max-width: 94vw; text-align: center; box-sizing: border-box; }
   #raidgone .why { font-size: 13px; opacity: .8; margin: 8px 0 16px; }
   .gsec { font-size: 12px; letter-spacing: .14em; opacity: .65; margin: 16px 0 4px; text-align: left; }
+  #lobby #roomOpts input[type=checkbox] { width: 18px; height: 18px; flex: none; margin: 0; padding: 0; accent-color: #ffd34d; }
+  #lobby #roomOpts label span { flex: 1; text-align: left; line-height: 1.35; }

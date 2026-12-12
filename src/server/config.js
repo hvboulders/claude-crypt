@@ -60,7 +60,7 @@ CLASSES.push(
   { id: 'hexer', name: 'Hexer', hp: 68, spd: 126, dmg: 12, range: 0, arc: 0, cd: 0.55, kb: 30, abcd: 9, cd2: 11, ranged: true, raider: true },  // hex bolts + Hex (halves healing) + Wail (breaks casts), and a Warhorn aura
 );
 export const CLS_BARD = 6, CLS_ARTIFICER = 7, PARTY_CLASSES = 8, CLS_CUTPURSE = 8, CLS_BRIGAND = 9, CLS_SABOTEUR = 10, CLS_HEXER = 11;
-export const RAID_ODDS = 1 / 3, RAID_MIN_DEPTH = 2, RAID_MIN_PARTY = 3, RAID_MIN_RAIDERS = 2, RAID_MAX = 4, RAID_DELAY = [40, 70], RAID_TIME = 300; // a raid: chance per floor, floors it can start on, the smallest party and raiding party, delay after the floor starts (s), time limit (s)
+export const RAID_ODDS = 1 / 2, RAID_MIN_DEPTH = 2, RAID_MIN_PARTY = 1, RAID_MIN_RAIDERS = 1, RAID_DELAY = [40, 70], RAID_TIME = 300; // a raid: chance per floor, floors it can start on, the smallest party and raiding party, delay after the floor starts (s), time limit (s)
 export const PVP = 0.6; // damage between the two teams
 export const BOX_GOLD = 0.25, BOX_BASE = 15, BOX_R = 18, BOX_SLOW = 0.75, BOX_SLOW_THIEF = 0.9, CAMP_R = 46; // strongbox: share of the party's gold (plus a little per floor), pick-up reach, carrier's speed, the Cutpurse's speed, how close to the camp counts as home
 export const HOSTAGE_TIME = 60, HOSTAGE_RANSOM = 0.15, CAGE_R = 34, HOSTAGE_REACH = 38; // a caged hostage is freed after this long, at this share of their gold

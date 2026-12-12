@@ -1,4 +1,4 @@
-import { CLASSES, MAX_PLAYERS, SONG_DMG, SONG_HASTE, TICK, TILE, envNum } from '../config.js';
+import { CLASSES, SONG_DMG, SONG_HASTE, TICK, TILE, envNum } from '../config.js';
 import { hasRelic } from '../data/relics.js';
 import { SHRINE_BOON } from '../data/teamwork.js';
 import { tick } from '../game/tick.js';
@@ -24,8 +24,8 @@ export let parked = new Map(); // progress of players who dropped, kept for a fe
 // Each room has its own world (`game`), players and parked progress. All the game code works on the shared names game / players / parked,
 // and enter(room) points those names at one room. Everything is synchronous, so a room is entered before its tick, message or disconnect is handled.
 export const MAX_ROOMS = Math.max(1, Math.min(8, envNum('MAX_ROOMS', 3))), ROOM_IDLE_MS = Math.max(0.5, envNum('ROOM_IDLE_MINUTES', 5)) * 60000;
-export const lobbies = new Map(); // id -> { id, name, perm, game, players, raiders, parked, busyT, opts: { raids, max } }
-export const defaultOpts = () => ({ raids: true, max: MAX_PLAYERS });
+export const lobbies = new Map(); // id -> { id, name, perm, game, players, raiders, parked, busyT, opts: { raids } }
+export const defaultOpts = () => ({ raids: true });
 export let curLob = { id: 'main', name: 'Main', perm: true, game, players, raiders, parked, busyT: Date.now(), opts: defaultOpts() };
 lobbies.set('main', curLob);
 export function enter(lob) { curLob = lob; game = lob.game; players = lob.players; raiders = lob.raiders; parked = lob.parked; }

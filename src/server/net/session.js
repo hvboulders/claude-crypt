@@ -48,13 +48,13 @@ function initMsg(p, lob) {
   };
 }
 function joinRaider(client, m, lob) { // sign up as a raider: you watch the party until a raid hits a floor (see game/raid.js)
-  if (!raidOpen()) { send(client, { t: 'noraid', why: !lob.opts.raids ? 'off' : players.size < 3 ? 'party' : 'full' }); return; }
+  if (!raidOpen()) { send(client, { t: 'noraid', why: !lob.opts.raids ? 'off' : 'party' }); return; }
   const cls = m.cls === 'auto' ? autoRaider() : Math.max(PARTY_CLASSES, Math.min(CLASSES.length - 1, Number(m.cls) | 0));
   const r = newRaider(client, allocPid(), cleanName(m.name), cls);
   if (CENSOR_ON && isBad(r.name)) r.name = 'Raider' + (10 + (r.id % 90));
   client.cf = m.cf ? 1 : 0; client.player = r; raiders.set(r.id, r);
   send(client, initMsg(r, lob)); send(client, floorMsg());
-  send(client, { t: 'chat', pid: 0, name: '', c: 0, text: `You are a ${CLASSES[cls].name} in the raiding party. You watch the heroes until a raid hits a floor (from floor 2, about one floor in three). Then you are dropped at the start room: steal the strongbox and bring it back, and drag fallen heroes to the cage (hold V).`, sys: 1 });
+  send(client, { t: 'chat', pid: 0, name: '', c: 0, text: `You are a ${CLASSES[cls].name} in the raiding party. You watch the heroes until a raid hits a floor (from floor 2, roughly every other floor). Then you are dropped at the start room: steal the strongbox and bring it back, and drag fallen heroes to the cage (hold V).`, sys: 1 });
   sendRoster();
 }
 export function onMessage(client, text) {
@@ -74,10 +74,10 @@ export function onMessage(client, text) {
     if (!lob) {
       if (!m.create) { send(client, { t: 'noroom', why: 'gone' }); return; }
       if (lobbies.size >= MAX_ROOMS) { send(client, { t: 'noroom', why: 'max', max: MAX_ROOMS }); return; }
-      lob = makeLobby(cleanRoomName(rawRoom) || want, want, { raids: m.raids === 0 || m.raids === false ? false : true, max: Math.max(2, Math.min(MAX_PLAYERS, Number(m.max) | 0 || MAX_PLAYERS)) }); // (the room's creator sets whether raiding parties are allowed, and how many may play)
+      lob = makeLobby(cleanRoomName(rawRoom) || want, want, { raids: m.raids === 0 || m.raids === false ? false : true }); // (the room's creator sets whether raiding parties are allowed, and how many may play)
     }
     enter(lob); client.lob = lob;
-    if (players.size + raiders.size >= Math.min(MAX_PLAYERS, lob.opts.max)) { send(client, { t: 'full' }); return; }
+    if (players.size >= MAX_PLAYERS) { send(client, { t: 'full' }); return; }
     if (m.raider) { joinRaider(client, m, lob); return; }
     const tok = typeof m.tok === 'string' && /^[\w-]{8,40}$/.test(m.tok) && ![...players.values()].some((q) => q.tok === m.tok) ? m.tok : '';
     const back = tok && parked.get(tok);

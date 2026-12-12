@@ -7,7 +7,7 @@ function onMsg(m) {
   }
   if (m.t === 'noraid') {
     if (reconnecting) { try { ws.close(); } catch { /* ignore */ } return; } // the party may grow back: keep trying
-    $('err').textContent = m.why === 'off' ? 'Raiders are switched off in this room.' : m.why === 'party' ? 'Raiders need a party of at least three heroes in the room first.' : 'The raiding party is full (there are never more raiders than half the heroes).';
+    $('err').textContent = m.why === 'off' ? 'Raiders are switched off in this room.' : m.why === 'party' ? 'Raiders need at least one hero in the room first.' : 'Raiders cannot join this room right now.';
     try { ws.close(); } catch { /* ignore */ } pollParty(); return;
   }
   if (m.t === 'raidend') { showRaidRes(m); return; }

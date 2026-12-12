@@ -95,7 +95,7 @@ function updateRaidUi(me, now) {
   setText('raidbar', t); setCss('raidbar', 'display', t ? 'block' : 'none'); bar.classList.toggle('good', good);
   const waiting = myTeam && me && me.state === 4;
   let w = '';
-  if (waiting) w = R && R.ph === 1 ? '🏴 You are out of this raid. Watch the heroes — you are back in for the next one.' : '🏴 RAIDER — waiting for a raid. From floor 2 about one floor in three is raided. You are watching the heroes.\nIf the heroes end their run, the raid ends too.';
+  if (waiting) w = R && R.ph === 1 ? '🏴 You are out of this raid. Watch the heroes — you are back in for the next one.' : '🏴 RAIDER — waiting for a raid. From floor 2 about every other floor is raided. You are watching the heroes.\nIf the heroes end their run, the raid ends too.';
   else if (myTeam && me && me.state === 1) w = '';
   setText('raidwait', w); setCss('raidwait', 'display', w ? 'block' : 'none'); $('raidwait').style.whiteSpace = 'pre-line';
   const blind = me && (me.sfx & 16) ? 1 : 0; setCss('blind', 'opacity', blind ? '1' : '0');

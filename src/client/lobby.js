@@ -52,8 +52,8 @@ function renderLobby() {
     $('teamPick').style.display = roomExists() && rs.on ? 'flex' : 'none'; $('tmRaid').disabled = !can; $('tmHero').classList.toggle('on', !joinAsRaider); $('tmRaid').classList.toggle('on', joinAsRaider);
     $('classes').style.display = joinAsRaider ? 'none' : ''; $('rclasses').style.display = joinAsRaider ? '' : 'none';
     const rl = $('raidLine'); rl.style.display = roomExists() && rs.on ? '' : 'none';
-    rl.textContent = joinAsRaider ? `Raiders play against the party: they hit hard but have less health, and drop in on a floor (from floor 2, about one in three) to steal the strongbox and take hostages. You watch the heroes until a raid starts. Raiders in this room: ${rs.raiders} of ${rs.cap}.`
-      : rs.party < 3 ? 'Raiding parties can sign up once three heroes are in the room.' : rs.open > 0 ? `${rs.open} raider place${rs.open === 1 ? ' is' : 's are'} open in this room. Prefer to play against the party? Pick Raiders.` : `The raiding party is full (${rs.raiders} of ${rs.cap}).`;
+    rl.textContent = joinAsRaider ? `Raiders play against the party: they hit hard but have less health, and drop in on a floor (from floor 2, roughly every other floor) to steal the strongbox and take hostages. You watch the heroes until a raid starts. Raiders in this room: ${rs.raiders}.`
+      : !rs.party ? 'Raiders can sign up once a hero is in the room.' : rs.raiders ? `${rs.raiders} raider${rs.raiders === 1 ? ' is' : 's are'} signed up in this room. Prefer to play against the party? Pick Raiders.` : 'Raids can hit this room from floor 2. Prefer to play against the party? Pick Raiders.';
     rCards.forEach((d, k) => { d.classList.toggle('sel', selRcls === 8 + k); const n = rs.rc[k] | 0, p = rPips[k]; p.textContent = ''; const lab = document.createElement('span'); lab.textContent = n ? 'Raiding:' : 'Raiding: none'; p.appendChild(lab); for (let q = 0; q < n; q++) p.appendChild(document.createElement('i')); p.style.opacity = n ? 1 : .55; });
     $('go').textContent = joinAsRaider ? 'Join the raiding party' : 'Enter the crypt';
     $('roomOpts').style.display = roomsSeen && !roomExists() ? '' : 'none';
@@ -131,7 +131,6 @@ $('lbT1').addEventListener('click', () => { lbTab = 1; lbRender(); });
 $('lbT2').addEventListener('click', () => { lbTab = 2; lbRender(); });
 $('lbT3').addEventListener('click', () => { lbTab = 3; lbRender(); });
 $('optRaids').addEventListener('change', () => { wantRaids = $('optRaids').checked; });
-$('optMax').addEventListener('change', () => { wantMax = Number($('optMax').value) || 8; });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('lb').style.display === 'flex') { lbClose(); e.preventDefault(); } });
 async function lbRank(rid, tries) { // after a run ends the server writes to Redis in the background: look a few times for it
   const out = $('reRank');
@@ -227,7 +226,7 @@ function openSocket(rejoin) {
   if (ws) { try { ws.close(); } catch { /* already closed */ } }
   const s = new WebSocket(serverSocketUrl()); ws = s;
   // a rejoin keeps your class (the server hands your progress back for the same token); a first join sends what you picked
-  s.onopen = () => { if (my === sockGen) s.send(JSON.stringify({ t: 'join', name: joinName, cls: rejoin && myCls != null ? myCls : joinCls, tok: TOK, pw: PW, room: joinRoom, create: 1, cf: cfOn ? 1 : 0, raids: wantRaids ? 1 : 0, max: wantMax, raider: joinAsRaider || myTeam ? 1 : 0 })); };
+  s.onopen = () => { if (my === sockGen) s.send(JSON.stringify({ t: 'join', name: joinName, cls: rejoin && myCls != null ? myCls : joinCls, tok: TOK, pw: PW, room: joinRoom, create: 1, cf: cfOn ? 1 : 0, raids: wantRaids ? 1 : 0, raider: joinAsRaider || myTeam ? 1 : 0 })); };
   s.onerror = () => { if (my === sockGen && !joined && !reconnecting) $('err').textContent = 'Could not connect to the server.'; };
   s.onclose = () => { if (my === sockGen) onSockClose(); };
   s.onmessage = (e) => { if (my === sockGen) onMsg(JSON.parse(e.data)); };
