@@ -18,6 +18,7 @@ import { startCrossroads, updateCrossroads } from '../world/crossroads.js';
 import { computeField } from '../world/dungeon.js';
 import { startFloor } from '../world/floor.js';
 import { updateHazards } from '../world/hazards.js';
+import { updateGoals } from '../world/goals.js';
 import { updatePuzzles } from '../world/puzzles.js';
 
 export function tick() {
@@ -53,7 +54,7 @@ export function tick() {
     for (const e of game.enemies) if (e.mark && (e.mark.t -= DT) <= 0) e.mark = null;
     updateTele();
     updateLoot();
-    updatePuzzles();
+    updatePuzzles(); updateGoals();
     updateCrossroads();
     updateRaid();
     const alive = [...players.values()].filter((p) => p.state === 0);

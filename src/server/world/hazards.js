@@ -4,6 +4,7 @@ import { r1, rnd } from '../core/util.js';
 import { HZ, mireDmg, ventDmg } from '../data/biomes.js';
 import { damagePlayer } from '../game/combat.js';
 import { roomPoint } from '../game/enemies.js';
+import { goalRoom } from './goals.js';
 import { puzRoom } from './puzzles.js';
 
 export function ventState(h) { // [0 idle | 1 warning | 2 burst, progress through that stage 0..1]
@@ -15,7 +16,7 @@ export function placeHazards(spawnRoom, bossRoom, shopRoom) { // only in ordinar
   const kind = game.biome && game.biome.hz; if (!kind) return;
   const r = HZ[kind].r;
   for (const room of game.rooms) {
-    if (room === spawnRoom || room === bossRoom || room === shopRoom || puzRoom(room)) continue;
+    if (room === spawnRoom || room === bossRoom || room === shopRoom || puzRoom(room) || goalRoom(room)) continue;
     const n = kind === 'mire' ? 1 + rnd(3) : rnd(3);
     for (let i = 0; i < n; i++) {
       for (let tries = 0; tries < 14; tries++) {

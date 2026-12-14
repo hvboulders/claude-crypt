@@ -61,6 +61,15 @@ function drawMinimap(now) {
     mctx.globalAlpha = st && st[0] === 2 ? .35 : 1; mctx.fillStyle = PZ_COL[z.k] || '#c69bff'; mctx.strokeStyle = '#12131f'; mctx.lineWidth = 1;
     mctx.beginPath(); mctx.moveTo(px, py - q); mctx.lineTo(px + q, py); mctx.lineTo(px, py + q); mctx.lineTo(px - q, py); mctx.closePath(); mctx.fill(); mctx.stroke(); mctx.globalAlpha = 1;
   }
+  for (const g of goalDefs) { // room goals: a diamond in the goal's colour once seen (faded when done); shards show where they lie
+    const st = glSt.get(g.i), done = st && st[0] === 2, pts = g.k === 'shards' ? (g.s || []).filter((_, i) => !(st && (st[3] & (1 << i)))) : g.k === 'bounty' ? [] : [[g.x, g.y]];
+    for (const [gx, gy] of pts) {
+      if (!pzSeen(gx, gy)) continue;
+      const px = (gx / TILE) * s, py = (gy / TILE) * s, q = big ? s * .85 : 5;
+      mctx.globalAlpha = done ? .35 : 1; mctx.fillStyle = GOAL_COL[g.k]; mctx.strokeStyle = '#12131f'; mctx.lineWidth = 1;
+      mctx.beginPath(); mctx.moveTo(px, py - q); mctx.lineTo(px + q, py); mctx.lineTo(px, py + q); mctx.lineTo(px - q, py); mctx.closePath(); mctx.fill(); mctx.stroke(); mctx.globalAlpha = 1;
+    }
+  }
   if (pings.size && Math.sin(now / 260) > -.3) { const q = big ? s * .8 : 5; mctx.fillStyle = '#ffd34d'; for (const i of pings) mctx.fillRect((i % W) * s + s / 2 - q / 2, ((i / W) | 0) * s + s / 2 - q / 2, q, q); }
   mctx.fillStyle = '#ff4d4d';
   const eq = big ? Math.max(4, s * .45) : 3;

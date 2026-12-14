@@ -1,6 +1,7 @@
 import { BOMB_START, CHAT_MAX, PARTY_CLASSES, SHRIEK_MSG_MAX, CLASSES, SONGS, EMOTE_COUNT, FRIENDLY_FIRE, KICK_IDLE_SECS, MAX_PLAYERS, PARK_MS, PASSWORD, PIN_MAX, PLAYER_R, TILE, VIS, VIS2, allocPinId, kickBans } from '../config.js';
 import { CENSOR_ON, isBad, maskBad } from '../core/censor.js';
 import { MAX_ROOMS, allocPid, circleHitsWall, cleanRoomName, curLob, enter, ev, game, lobbies, los, makeLobby, maxHp, parked, players, raiders, roomSlug } from '../core/state.js';
+import { dayKey } from '../core/util.js';
 import { CHECKS } from '../data/checks.js';
 import { ETYPES, TELE } from '../data/enemies.js';
 import { M } from '../data/modifiers.js';
@@ -65,16 +66,17 @@ export function onMessage(client, text) {
 
   if (m.t === 'join' && !client.player) {
     if (PASSWORD && !pwOk(m.pw)) { send(client, { t: 'badpw' }); setTimeout(() => { try { client.socket.end(frame(8, Buffer.alloc(0))); } catch { /* gone */ } }, 300); return; }
-    const rawRoom = String(m.room == null ? '' : m.room).trim(), want = rawRoom ? roomSlug(rawRoom) : 'main';
+    const day = m.daily ? dayKey() : '', rawRoom = day ? 'Daily ' + day : String(m.room == null ? '' : m.room).trim(), want = rawRoom ? roomSlug(rawRoom) : 'main';
+    if (!day && want.startsWith('daily-')) { send(client, { t: 'noroom', why: 'name' }); return; } // those names belong to the Daily
     if (!want) { send(client, { t: 'noroom', why: 'name' }); return; }
     if (CENSOR_ON && rawRoom && isBad(rawRoom)) { send(client, { t: 'noroom', why: 'censor' }); return; }
     const banUntil = typeof m.tok === 'string' ? kickBans.get(want + '|' + m.tok) : 0;
     if (banUntil && banUntil > Date.now()) { send(client, { t: 'kicked', secs: Math.ceil((banUntil - Date.now()) / 1000), again: 1 }); setTimeout(() => { try { client.socket.end(frame(8, Buffer.alloc(0))); } catch { /* gone */ } }, 300); return; }
     let lob = lobbies.get(want);
     if (!lob) {
-      if (!m.create) { send(client, { t: 'noroom', why: 'gone' }); return; }
+      if (!m.create && !day) { send(client, { t: 'noroom', why: 'gone' }); return; }
       if (lobbies.size >= MAX_ROOMS) { send(client, { t: 'noroom', why: 'max', max: MAX_ROOMS }); return; }
-      lob = makeLobby(cleanRoomName(rawRoom) || want, want, { raids: m.raids === 0 || m.raids === false ? false : true }); // (the room's creator sets whether raiding parties are allowed, and how many may play)
+      lob = makeLobby(cleanRoomName(rawRoom) || want, want, { raids: m.raids === 0 || m.raids === false ? false : true, daily: day || '' }); // (the room's creator sets whether raiding parties are allowed, and how many may play)
     }
     enter(lob); client.lob = lob;
     if (players.size >= MAX_PLAYERS) { send(client, { t: 'full' }); return; }

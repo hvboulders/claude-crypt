@@ -1,5 +1,5 @@
 import { AFK_MINUTES, EMPTY_RESET_SECS, END_VOTE_MS, PARK_MS } from '../config.js';
-import { ev, game, parked, players, raiders } from '../core/state.js';
+import { curLob, ev, game, parked, players, raiders } from '../core/state.js';
 import { dismissRaiders } from '../game/raid.js';
 import { endRun, resetRun, voteMsg } from '../game/run.js';
 import { broadcastAll } from '../net/broadcast.js';
@@ -14,7 +14,7 @@ export function housekeeping() { // once a second
   if (!players.size && raiders.size) dismissRaiders('The party has left, so the raid is over.');
   if (raiders.size && AFK_MINUTES > 0) for (const r of [...raiders.values()]) if (now - (r.activeT || now) > AFK_MINUTES * 60000) { try { r.client.socket.destroy(); } catch { /* gone */ } } // an idle raider is dropped like an idle hero
   if (!players.size) {
-    if (EMPTY_RESET_SECS > 0 && game.dirty && game.emptySince && now - game.emptySince > EMPTY_RESET_SECS * 1000) { console.log('run reset: the party stayed empty'); lbSubmit({ rid: lbNew(), depth: game.depth, secs: Math.round((now - game.runT0) / 1000), kills: game.kills, lvl: game.level, bosses: game.bossesSlain, team: [...parked.values()].filter((v) => v.name).map((v) => [v.name, v.cls, v.kills | 0]) }); resetRun(); }
+    if (EMPTY_RESET_SECS > 0 && game.dirty && game.emptySince && now - game.emptySince > EMPTY_RESET_SECS * 1000) { console.log('run reset: the party stayed empty'); lbSubmit({ daily: curLob.opts.daily || '', rid: lbNew(), depth: game.depth, secs: Math.round((now - game.runT0) / 1000), kills: game.kills, lvl: game.level, bosses: game.bossesSlain, team: [...parked.values()].filter((v) => v.name).map((v) => [v.name, v.cls, v.kills | 0]) }); resetRun(); }
     return;
   }
   if (game.endVotes.size && now - game.endVoteT > END_VOTE_MS) { game.endVotes.clear(); game.endVoteT = 0; ev({ k: 'msg', text: 'The vote to end the run expired.' }); broadcastAll(voteMsg()); }

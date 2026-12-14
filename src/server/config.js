@@ -149,3 +149,10 @@ export const SHADOW_CHAIN = 2.5;
 // Warrior: tap Q to bash as before; hold it for SHIELD_HOLD and the shield comes up. It soaks projectiles and cuts blows from the front (SHIELD_HALF either side of where you aim);
 // what it soaks fills a meter (SHIELD_CAP of your max health) and when that is full the shield breaks for SHIELD_LOCK seconds
 export const SHIELD_HOLD = 0.2, SHIELD_HALF = 1.05, SHIELD_MELEE = 0.3, SHIELD_PROJ = 0.5, SHIELD_SLOW = 0.6, SHIELD_KB = 0.3, SHIELD_CAP = 0.8, SHIELD_REGEN = 0.25, SHIELD_LOCK = 2;
+
+// Room goals: objectives that vary what a floor asks of the party (game/goals.js)
+export const GOAL_ODDS = 0.8, GOAL_MAX = 2, GOAL_MIN_DEPTH = 2;
+export const HOARD_R = 44, HOARD_OPEN = 1.2, HOARD_TIME = 40, HOARD_WAVE = 7; // the cursed hoard: stand by the chest, then survive
+export const CAPTIVE_R = 46, CAPTIVE_FREE = 3; // the captive: stand by the cage for this long, then the guards return
+export const SHARD_N = 3, SHARD_R = 24; // the shard hunt
+export const BOUNTY_HP = 3.4, BOUNTY_DMG = 1.35; // the bounty: a champion with this much more health and bite

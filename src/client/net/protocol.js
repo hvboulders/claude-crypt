@@ -53,7 +53,7 @@ function onMsg(m) {
     shopPos = m.sh; closeShop(); closeShrine(); closeChecks(); shopState = 0;
     shrines = []; for (let i = 0; i < W * H; i++) if (grid[i] === 4) shrines.push([((i % W) + .5) * TILE, (((i / W) | 0) + .5) * TILE]);
     pings = new Set(); for (const [px, py] of m.pg || []) pings.add(py * W + px);
-    puzDefs = m.pz || []; pzSt = new Map(); pzHint = new Set(); closeGive();
+    goalDefs = m.go || []; glSt = new Map(); puzDefs = m.pz || []; pzSt = new Map(); pzHint = new Set(); closeGive();
     enemies.clear(); loot = []; arrows = []; eshots = []; tele = []; bombs = []; stairsSeen = false; fx = []; floaters = [];
     pins = []; pinBorn.clear(); pinsSynced = false;
     bannerText = `Floor ${depth}${biome ? ' · ' + biome[1] : ''}${modList.length ? ' · ' + modList.map((q) => q[1]).join(' + ') : ''}`; bannerUntil = performance.now() + (modList.length || (biome && (depth - 1) % 3 === 0) ? 4000 : 2500);
@@ -123,6 +123,7 @@ function onMsg(m) {
     eshots = m.eb || []; eshotsT = performance.now(); tele = m.tg || []; // tele: boss ground attacks [x, y, r, progress, colour] and rush lanes [x, y, 0, progress, colour, angle, length, width]
     for (const id of [...enemies.keys()]) if (!eids.has(id)) enemies.delete(id);
     pzSt = new Map(); for (const [id, st, pr, mk2] of m.pz || []) pzSt.set(id, [st, pr, mk2]);
+    glSt = new Map(); for (const [id, st, pr, a, b] of m.gl || []) glSt.set(id, [st, pr, 0, a, b]);
     loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || []; hzState = new Map(); for (const [i, st, pr] of m.hs || []) hzState.set(i, [st, pr]);
     stairs = m.st ? { x: m.st[0], y: m.st[1], open: !!m.st[2] } : null; xvotes = m.xv || [0, 0, 0];
     shopState = m.sk || 0; drags = m.dr || []; draggable = new Set(m.dd || []); gadgets = m.gd || []; gadgetsT = performance.now(); { const seenG = new Set(); for (const g of gadgets) { seenG.add(g[0]); let v = gview.get(g[0]); if (!v) { v = { x: g[2], y: g[3] }; gview.set(g[0], v); } v.tx = g[2]; v.ty = g[3]; if (Math.hypot(v.tx - v.x, v.ty - v.y) > 160) { v.x = v.tx; v.y = v.ty; } } for (const id of [...gview.keys()]) if (!seenG.has(id)) gview.delete(id); } // gadgets: [id, type, x, y, life fraction, parts, owner, shell x, shell y, shell progress, aim]

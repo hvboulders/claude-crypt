@@ -1,5 +1,5 @@
 import { dismissRaiders, raidCancel } from './raid.js';
-import { game, parked, players } from '../core/state.js';
+import { curLob, game, parked, players } from '../core/state.js';
 import { bossNpMul } from '../data/shop.js';
 import { frame, sendRaw } from '../net/websocket.js';
 import { LB_MIN_DEPTH, LB_ON, lbNew, lbSubmit } from '../social/leaderboard.js';
@@ -28,6 +28,7 @@ export const AWARDS = [
   ['gift', '🎁', 'Generous Soul', (p) => p.stat.gifts, (v) => `${v} gift${v === 1 ? '' : 's'} to teammates`],
   ['rev', '👼', 'Guardian Angel', (p) => p.revived | 0, (v) => `${v} revive${v === 1 ? '' : 's'}`],
   ['mark', '📣', 'Shot Caller', (p) => p.stat.marks, (v) => `${v} target${v === 1 ? '' : 's'} marked`],
+  ['goal', '🗝️', 'Objective Hunter', (p) => p.stat.goals, (v) => `${v} floor objective${v === 1 ? '' : 's'} completed`],
   ['puz', '🧩', 'Puzzle Master', (p) => p.stat.puzzles, (v) => `${v} puzzle${v === 1 ? '' : 's'} solved`],
   ['song', '🎵', 'Maestro', (p) => p.stat.buffed, (v) => `${v} buff${v === 1 ? '' : 's'} given to the party`],
   ['built', '🔧', 'Master Tinkerer', (p) => p.stat.built, (v) => `${v} gadget${v === 1 ? '' : 's'} built`],
@@ -57,9 +58,10 @@ export function computeAwards(list) {
 export function endRun(reason) {
   const list = [...players.values()];
   const sum = {
-    t: 'runend', reason, depth: game.depth, secs: Math.round((Date.now() - game.runT0) / 1000), kills: game.kills, lvl: game.level, bosses: game.bossesSlain.slice(),
+    t: 'runend', daily: curLob.opts.daily || undefined, reason, depth: game.depth, secs: Math.round((Date.now() - game.runT0) / 1000), kills: game.kills, lvl: game.level, bosses: game.bossesSlain.slice(),
     team: list.map((p) => [p.name, p.cls, p.kills, p.revived | 0, p.downs | 0]), awards: computeAwards(list),
   };
+  if (curLob.opts.daily) sum.daily = curLob.opts.daily;
   sum.rid = lbNew(); sum.lb = LB_ON && sum.depth >= LB_MIN_DEPTH ? 1 : 0; lbSubmit(sum);
   const buf = frame(1, Buffer.from(JSON.stringify(sum))), clients = list.map((p) => p.client);
   for (const c of clients) { sendRaw(c, buf); c.player = null; c.ended = true; }

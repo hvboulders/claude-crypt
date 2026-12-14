@@ -77,6 +77,7 @@ function showRunEnd(m) {
   closeShop(); closeShrine(); closeChecks(); closeGive(); closeWheel();
   players.clear(); enemies.clear(); voteV = []; voteNeed = 0; bannerUntil = 0;
   for (const id of ['invite', 'endrun', 'reconn', 'ctlBtn']) $(id).style.display = 'none';
+  lastRunDaily = !!m.daily;
   $('reWhy').textContent = m.reason === 'idle' ? 'Nobody did anything for a while, so the run was ended and the server is free to sleep.' : 'The party voted to end the run.';
   const st = $('reStats'); st.textContent = '';
   for (const [v, l] of [[m.depth, 'Floor reached'], [fmtDur(m.secs), 'Time'], [m.kills, 'Kills'], [m.lvl, 'Party level']]) {
@@ -106,7 +107,7 @@ function showRunEnd(m) {
   }
   $('reRank').textContent = ''; lbMe = '';
   $('reLb').style.display = m.lb || lbOn ? '' : 'none';
-  if (m.lb && m.rid) { lbMe = String(m.rid); $('reRank').textContent = 'Recording your run on the leaderboard…'; lbRank(lbMe, 3); }
+  if (m.lb && m.rid) { lbMe = String(m.rid); $('reRank').textContent = 'Recording your run on the leaderboard…'; lbRank(lbMe, 3, !!m.daily); }
   $('runend').style.display = 'flex';
 }
 $('reNew').onclick = () => {

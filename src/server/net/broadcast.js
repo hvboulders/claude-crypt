@@ -13,6 +13,7 @@ import { raidInfo } from '../game/raid.js';
 import { statusBits } from '../game/raiders.js';
 import { frame, sendRaw } from './websocket.js';
 import { ventState } from '../world/hazards.js';
+import { glMsg } from '../world/goals.js';
 import { pzMsg } from '../world/puzzles.js';
 
 // ---------- networking: broadcast ----------
@@ -70,7 +71,7 @@ function buildSnap(team) {
     xv: !team && game.cross ? [...game.cross.votes, r2(game.cross.hold / XR_HOLD)] : undefined,
     d: game.depth, lv: game.level, xp: game.xp, xn: xpNext(), tm: team,
     ph: game.phase === 'trans' ? 1 : 0, pm: game.msg, ev: game.events,
-    pz: game.puzzles.length ? pzMsg() : undefined,
+    pz: game.puzzles.length ? pzMsg() : undefined, gl: game.goals.length ? glMsg() : undefined,
   };
 }
 export function broadcastState() {

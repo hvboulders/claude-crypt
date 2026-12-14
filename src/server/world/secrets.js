@@ -3,6 +3,7 @@ import { game } from '../core/state.js';
 import { N4, rnd, rr } from '../core/util.js';
 import { dropRelic } from '../game/relics.js';
 import { bfsDist } from './dungeon.js';
+import { goalRoom } from './goals.js';
 import { puzRoom } from './puzzles.js';
 
 // ---------- rocks, secret rooms ----------
@@ -49,7 +50,7 @@ export function pickHints(spawnRoom, shopRoom) {
   const { W, rooms, grid } = game, hints = game.secrets.map((x) => x.door.slice());
   const decoys = 3 + rnd(3), OUT = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (let tries = 0, got = 0; tries < 400 && got < decoys; tries++) {
-    const R = rooms[rnd(rooms.length)]; if (R === spawnRoom || R === shopRoom || puzRoom(R)) continue;
+    const R = rooms[rnd(rooms.length)]; if (R === spawnRoom || R === shopRoom || puzRoom(R) || goalRoom(R)) continue;
     const side = rnd(4);
     const x = side === 0 ? R.x + R.w : side === 1 ? R.x - 1 : R.x + 1 + rnd(R.w - 2);
     const y = side === 2 ? R.y + R.h : side === 3 ? R.y - 1 : R.y + 1 + rnd(R.h - 2);
@@ -67,7 +68,7 @@ export function shapeRooms(lid, spawnRoom, bossRoom, shopRoom) {
   if (lid === 'crypt') return;
   const { W, grid, rooms } = game;
   for (const R of rooms) {
-    if (R === spawnRoom || R === bossRoom || R === shopRoom || puzRoom(R)) continue;
+    if (R === spawnRoom || R === bossRoom || R === shopRoom || puzRoom(R) || goalRoom(R)) continue;
     const placed = [];
     const put = (x, y, v) => {
       if (x < R.x + 1 || x > R.x + R.w - 2 || y < R.y + 1 || y > R.y + R.h - 2) return;
@@ -97,7 +98,7 @@ export function shapeRooms(lid, spawnRoom, bossRoom, shopRoom) {
 export function placeRocks(spawnRoom, bossRoom, shopRoom) {
   const { W, grid, rooms } = game;
   for (const R of rooms) {
-    if (R === spawnRoom || R === bossRoom || R === shopRoom || puzRoom(R) || Math.random() < 0.12) continue;
+    if (R === spawnRoom || R === bossRoom || R === shopRoom || puzRoom(R) || goalRoom(R) || Math.random() < 0.12) continue;
     const placed = [], clusters = 2 + rnd(2) + (R.w * R.h > 80 ? 1 : 0);
     for (let c = 0; c < clusters; c++) {
       let x = R.x + 1 + rnd(R.w - 2), y = R.y + 1 + rnd(R.h - 2);

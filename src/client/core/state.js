@@ -33,6 +33,8 @@ let INVITE = '';
 let CAT = [], shopItems = [], shopStash = [], shopFightArm = 0, tele = [], shopPos = null, shopOpen = false, shopNote = '', shopNoteOk = true, shopNoteT = 0, myGold = 0;
 const SHOP_OPEN = 64, SHOP_KEEP = 76;
 let SHR_CAT = [], POT_MAX = 2, shrRows = [], shrBank = 0, shrOpen = false, shrNote = '', shrNoteOk = true, shrNoteT = 0, shrines = [], myPots = 0;
+let lastRunDaily = false, joinDaily = false, dailyKey = '', dailyInfo = null; // the Daily run: the day the server is on, and how the day's room looks right now
+let goalDefs = [], glSt = new Map(); // room goals: static layout (floor message) + live state [state, progress, a, b] (snapshots)
 let puzDefs = [], pzSt = new Map(), pzHint = new Set(); // co-op puzzles: static layout (floor message) + live state [state, progress, mask] (snapshots)
 const RITE_MIN = 2;
 const SHR_ICON = { skin: '🪨', luck: '🪙', phoenix: '🔥', rubbing: '🗺️', bless: '✨', spring: '⛲' };

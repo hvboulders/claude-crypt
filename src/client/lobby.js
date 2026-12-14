@@ -71,7 +71,7 @@ async function lbLoad() { // the server caches the boards for a minute, so askin
 const lbDate = (at) => at ? new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
 function lbRender(msg) {
   const body = $('lbBody'); body.textContent = '';
-  $('lbT0').classList.toggle('on', lbTab === 0); $('lbT1').classList.toggle('on', lbTab === 1); $('lbT2').classList.toggle('on', lbTab === 2); $('lbT3').classList.toggle('on', lbTab === 3);
+  $('lbT0').classList.toggle('on', lbTab === 0); $('lbT1').classList.toggle('on', lbTab === 1); $('lbT2').classList.toggle('on', lbTab === 2); $('lbT3').classList.toggle('on', lbTab === 3); $('lbT4').classList.toggle('on', lbTab === 4);
   const say = (t) => { const d = document.createElement('div'); d.className = 'empty'; d.textContent = t; body.appendChild(d); };
   if (msg) return say(msg);
   if (!lbData) return say('Loading…');
@@ -91,11 +91,12 @@ function lbRender(msg) {
     const nt = document.createElement('div'); nt.className = 'note'; nt.textContent = 'Ranked by raid score: gold lifted, hostages taken, heroes downed and damage dealt, with a bonus for stealing the strongbox. Gold is your share of what the raiders made off with.'; body.appendChild(nt);
     return;
   }
-  const rows = lbTab === 0 ? lbData.runs : lbTab === 2 ? lbData.speed || [] : lbData.heroes, party = lbTab !== 1; // tabs 0 and 2 list parties, tab 1 single heroes
+  const rows = lbTab === 0 ? lbData.runs : lbTab === 4 ? lbData.daily || [] : lbTab === 2 ? lbData.speed || [] : lbData.heroes, party = lbTab !== 1; // tabs 0 and 2 list parties, tab 1 single heroes
+  if (!rows.length && lbTab === 4) return say(`No Daily runs yet for ${lbData.day || 'today'}. Everyone gets the same dungeon: play it from the lobby and be first on the board.`);
   if (!rows.length) return say(`Nothing here yet. Reach floor ${lbData.min || 2} to get on the board.`);
   const tb = document.createElement('table');
   const hr = document.createElement('tr');
-  (lbTab === 2 ? [['#', 'l'], ['Party', 'l'], ['Floor', ''], ['Time', ''], ['Kills', ''], ['Date', '']] : lbTab === 0 ? [['#', 'l'], ['Party', 'l'], ['Floor', ''], ['Kills', ''], ['Time', ''], ['Date', '']] : [['#', 'l'], ['Hero', 'l'], ['Kills', ''], ['Floor', ''], ['Date', '']]).forEach(([h, c]) => { const th = document.createElement('th'); th.textContent = h; if (c) th.className = c; hr.appendChild(th); });
+  (lbTab === 2 ? [['#', 'l'], ['Party', 'l'], ['Floor', ''], ['Time', ''], ['Kills', ''], ['Date', '']] : lbTab === 0 || lbTab === 4 ? [['#', 'l'], ['Party', 'l'], ['Floor', ''], ['Kills', ''], ['Time', ''], ['Date', '']] : [['#', 'l'], ['Hero', 'l'], ['Kills', ''], ['Floor', ''], ['Date', '']]).forEach(([h, c]) => { const th = document.createElement('th'); th.textContent = h; if (c) th.className = c; hr.appendChild(th); });
   tb.appendChild(hr);
   rows.forEach((r, n) => {
     const tr = document.createElement('tr');
@@ -114,7 +115,7 @@ function lbRender(msg) {
     tb.appendChild(tr);
   });
   body.appendChild(tb);
-  const nt = document.createElement('div'); nt.className = 'note'; nt.textContent = lbTab === 0 ? 'Ranked by floor reached, then kills. Runs are recorded when a run ends or the party leaves.' : lbTab === 2 ? 'Ranked by floor reached, then the fastest time. The clock runs from the start of the run to its end, resting included.' : 'Ranked by kills in a single run.'; body.appendChild(nt);
+  const nt = document.createElement('div'); nt.className = 'note'; nt.textContent = lbTab === 4 ? `Daily run ${lbData.day || ''}: the same dungeon for everyone, ranked by floor reached then kills. The board starts fresh each day (UTC midnight), and Daily runs do not count towards the all-time boards.` : lbTab === 0 ? 'Ranked by floor reached, then kills. Runs are recorded when a run ends or the party leaves.' : lbTab === 2 ? 'Ranked by floor reached, then the fastest time. The clock runs from the start of the run to its end, resting included.' : 'Ranked by kills in a single run.'; body.appendChild(nt);
 }
 async function lbOpen(me) {
   if (typeof me === 'string') lbMe = me;
@@ -124,25 +125,27 @@ async function lbOpen(me) {
 }
 function lbClose() { $('lb').style.display = 'none'; }
 $('lbBtn').addEventListener('click', () => lbOpen());
-$('reLb').addEventListener('click', () => { lbTab = 0; lbOpen(); });
+$('reLb').addEventListener('click', () => { lbTab = lastRunDaily ? 4 : 0; lbOpen(); });
 $('lbClose').addEventListener('click', lbClose);
 $('lbT0').addEventListener('click', () => { lbTab = 0; lbRender(); });
 $('lbT1').addEventListener('click', () => { lbTab = 1; lbRender(); });
 $('lbT2').addEventListener('click', () => { lbTab = 2; lbRender(); });
 $('lbT3').addEventListener('click', () => { lbTab = 3; lbRender(); });
+$('lbT4').addEventListener('click', () => { lbTab = 4; lbRender(); });
 $('optRaids').addEventListener('change', () => { wantRaids = $('optRaids').checked; });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('lb').style.display === 'flex') { lbClose(); e.preventDefault(); } });
-async function lbRank(rid, tries) { // after a run ends the server writes to Redis in the background: look a few times for it
+async function lbRank(rid, tries, daily) { // after a run ends the server writes to Redis in the background: look a few times for it
   const out = $('reRank');
   for (let n = 0; n < tries; n++) {
     await new Promise((r) => setTimeout(r, [1500, 3000, 5000][n] || 5000));
     if (!runEnded || lbMe !== rid) return;
     try {
-      const j = await lbLoad(), i = j.runs.findIndex((r) => r.i === rid);
+      const j = await lbLoad(), i = (daily ? j.daily || [] : j.runs).findIndex((r) => r.i === rid);
+      if (i >= 0 && daily) { out.textContent = `🏆 Your run is #${i + 1} on today's Daily board`; return; }
       if (i >= 0) { const si = (j.speed || []).findIndex((r) => r.i === rid); out.textContent = `🏆 Your run is #${i + 1} on the all-time leaderboard` + (si >= 0 ? ` and #${si + 1} on the speed board` : ''); return; }
     } catch { /* try again */ }
   }
-  if (runEnded && lbMe === rid) out.textContent = 'Your run is not in the top 50 (yet).';
+  if (runEnded && lbMe === rid) out.textContent = daily ? 'Your run is not in the top 50 for today (yet).' : 'Your run is not in the top 50 (yet).';
 }
 function setCf(on, say) { // hide bad language in the chat I see (the server does the masking)
   cfOn = !!on; $('cf').checked = cfOn || cfLocked; try { localStorage.setItem('crypt_cf', cfOn ? '1' : '0'); } catch { /* private mode */ }
@@ -153,9 +156,18 @@ $('cf').addEventListener('change', () => { if (!cfLocked) setCf($('cf').checked)
 $('cf').checked = cfOn;
 const roomSlug = (n) => String(n == null ? '' : n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
 const roomWanted = () => { const raw = $('roomName').value.trim(); return raw ? roomSlug(raw) : 'main'; };
+function renderDaily() { // one button for the day's shared dungeon
+  const b = $('dailyBtn'), n = $('dailyNote');
+  if (!dailyKey) { b.style.display = n.style.display = 'none'; return; }
+  b.style.display = n.style.display = '';
+  b.textContent = `📅 Daily run · ${dailyKey}` + (dailyInfo && dailyInfo[2] ? ` · ${dailyInfo[2]} playing` : '');
+  const full = !dailyInfo && roomList.length >= roomMax;
+  b.disabled = full; n.textContent = full ? `All ${roomMax} rooms are in use, so today's Daily cannot open yet.` : 'The same dungeon for every party today, with its own leaderboard. Resets at UTC midnight.';
+}
 function renderRooms() {
   const want = roomWanted(), list = $('roomList'); list.textContent = '';
-  for (const [id, name, n, fl, , raidsOn, rmax, rn] of roomList) {
+  for (const [id, name, n, fl, , raidsOn, rmax, rn, rd] of roomList) {
+    if (rd) continue; // the Daily has its own button
     const b = document.createElement('button'); b.type = 'button'; b.className = id === want ? 'sel' : '';
     b.appendChild(document.createTextNode(name));
     const sm = document.createElement('small'); sm.textContent = `${n}/${rmax || partyMax || 8} players · floor ${fl}` + (raidsOn ? (rn ? ` · ${rn} raider${rn === 1 ? '' : 's'}` : ' · raids on') : ' · raids off'); b.appendChild(sm);
@@ -181,10 +193,11 @@ async function pollParty() { // while you are in the lobby, keep the class distr
     const j = await (await fetch(serverApi('/party?room=' + encodeURIComponent(wantNow.trim() ? roomSlug(wantNow) || 'main' : 'main')), { cache: 'no-store' })).json();
     cfAvail = !!j.cfa; cfLocked = !!j.cn; roomBad = !!j.bad;
     $('cfwrap').style.display = cfAvail ? '' : 'none'; $('cf').disabled = cfLocked; $('cf').checked = cfLocked || cfOn; $('cft').textContent = cfLocked ? 'Bad language is filtered on this server' : 'Hide bad language in chat';
+    dailyKey = typeof j.dy === 'string' ? j.dy : '';
     if (Array.isArray(j.rooms)) { roomList = j.rooms; roomMax = j.mr | 0 || 3; roomsSeen = true; }
     if (j.rs) raidOpts = j.rs;
     if (Array.isArray(j.n) && j.n.length === PARTY_N) { partyCnt = j.n; partyN = j.total | 0; partyMax = j.max | 0 || 8; renderLobby(); }
-    renderRooms(); renderLobby();
+    dailyInfo = roomList.find((r) => r[8]) || null; renderRooms(); renderLobby(); renderDaily();
     srvPw = !!j.pw; $('pw').style.display = srvPw ? '' : 'none';
     lbOn = !!j.lb; $('lbWrap').style.display = lbOn ? '' : 'none';
     const bits = [];
@@ -211,9 +224,10 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-function join() {
+function join(daily) { // daily === true: the Daily button; anything else (a click event, say) is an ordinary join
   if (joined || runEnded) return;
-  joinRoom = $('roomName').value.trim() || 'Main';
+  joinRoom = $('roomName').value.trim() || 'Main'; joinDaily = daily === true || (/^daily-\d{4}-\d\d-\d\d$/.test(roomSlug(joinRoom)) && roomSlug(joinRoom) === 'daily-' + dailyKey);
+  if (joinDaily) { joinRoom = 'Daily ' + (dailyKey || ''); joinAsRaider = false; }
   if (!roomSlug(joinRoom)) { $('err').textContent = 'Room names need at least one letter or digit.'; return; }
   joinName = $('name').value.trim() || 'Hero'; joinCls = selCls < 0 ? 'auto' : selCls; if (joinAsRaider) joinCls = selRcls; PW = $('pw').value; store.set('crypt_pw', PW);
   localStorage.setItem('crypt_name', joinName); localStorage.setItem('crypt_cls', selCls < 0 ? 'auto' : selCls);
@@ -226,7 +240,7 @@ function openSocket(rejoin) {
   if (ws) { try { ws.close(); } catch { /* already closed */ } }
   const s = new WebSocket(serverSocketUrl()); ws = s;
   // a rejoin keeps your class (the server hands your progress back for the same token); a first join sends what you picked
-  s.onopen = () => { if (my === sockGen) s.send(JSON.stringify({ t: 'join', name: joinName, cls: rejoin && myCls != null ? myCls : joinCls, tok: TOK, pw: PW, room: joinRoom, create: 1, cf: cfOn ? 1 : 0, raids: wantRaids ? 1 : 0, raider: joinAsRaider || myTeam ? 1 : 0 })); };
+  s.onopen = () => { if (my === sockGen) s.send(JSON.stringify({ t: 'join', name: joinName, cls: rejoin && myCls != null ? myCls : joinCls, tok: TOK, pw: PW, room: joinRoom, create: 1, cf: cfOn ? 1 : 0, raids: wantRaids ? 1 : 0, daily: joinDaily ? 1 : 0, raider: joinAsRaider || myTeam ? 1 : 0 })); };
   s.onerror = () => { if (my === sockGen && !joined && !reconnecting) $('err').textContent = 'Could not connect to the server.'; };
   s.onclose = () => { if (my === sockGen) onSockClose(); };
   s.onmessage = (e) => { if (my === sockGen) onMsg(JSON.parse(e.data)); };
@@ -259,6 +273,7 @@ function giveUpReconnect() {
   const btn = document.createElement('button'); btn.textContent = 'Back to the lobby'; btn.onclick = () => location.reload();
   $('reconn').append(a, b, btn);
 }
-$('go').onclick = join;
+$('go').onclick = () => join();
+$('dailyBtn').onclick = () => join(true);
 $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
 

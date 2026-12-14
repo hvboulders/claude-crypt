@@ -86,6 +86,8 @@
       <dt>I</dt><dd>copy the invite link</dd>
       <dt>Click a name</dt><dd>top left: vote to remove a teammate</dd>
       <dt>Raids</dt><dd>from floor 2 about every other floor may be raided. Keep the strongbox from the raiders and carry it down the stairs; a hostage can be freed by reviving them at the cage</dd>
+      <dt>Objectives</dt><dd>from floor 2 a floor may hold a side goal (listed under the map): a cursed hoard to defend, a captive to free, three shards to find, or a marked champion to slay. Each pays a relic or a reward and none are required</dd>
+      <dt>Daily run</dt><dd>the lobby's Daily button: everyone gets the same dungeon that day, with its own leaderboard</dd>
       <dt>K</dt><dd>this menu</dd>
     </dl></div>
   </div>
@@ -111,7 +113,7 @@
 
 <div id="raidres"><div class="rr"><b id="rrT"></b><span id="rrD"></span></div></div>
 <div id="raidgone"><div class="box"><h1>RAID OVER</h1><div class="why" id="rgWhy"></div><button id="rgNew" type="button">Back to the lobby</button></div></div>
-<div id="raidbar"></div><div id="raidwait"></div><div id="blind"></div>
+<div id="goalbar"></div><div id="raidbar"></div><div id="raidwait"></div><div id="blind"></div>
 
 <div id="guide"><div class="box">
   <h2>CLASS GUIDE</h2>
@@ -121,7 +123,7 @@
 
 <div id="lb"><div class="box">
   <h2>🏆 LEADERBOARD</h2>
-  <div class="tabs"><button id="lbT0" type="button" class="on">Deepest runs</button><button id="lbT2" type="button">Speed run</button><button id="lbT1" type="button">Top heroes</button><button id="lbT3" type="button">Raiders</button></div>
+  <div class="tabs"><button id="lbT0" type="button" class="on">Deepest runs</button><button id="lbT2" type="button">Speed run</button><button id="lbT1" type="button">Top heroes</button><button id="lbT3" type="button">Raiders</button><button id="lbT4" type="button">Daily</button></div>
   <div id="lbBody"></div>
   <button id="lbClose" type="button">Close</button>
 </div></div>
@@ -146,6 +148,8 @@
   <input id="pw" type="password" maxlength="64" placeholder="Room password" autocomplete="off" style="display:none;margin-top:8px">
   <label id="cfwrap" style="display:none"><input type="checkbox" id="cf"><span id="cft">Hide bad language in chat</span></label>
   <button id="go">Enter the crypt</button>
+  <button id="dailyBtn" type="button" class="alt" style="display:none"></button>
+  <div id="dailyNote" style="display:none"></div>
   <div class="err" id="err"></div>
   <div id="srvnote"></div>
   <div id="tmode"><a href="#" id="tmodeA"></a></div>
@@ -178,6 +182,7 @@
 <script src="/src/client/render/classes.js"></script>
 <script src="/src/client/render/drag.js"></script>
 <script src="/src/client/render/raid.js"></script>
+<script src="/src/client/render/goals.js"></script>
 <script src="/src/client/render/frame.js"></script>
 <script src="/src/client/render/minimap.js"></script>
 <script src="/src/client/render/hud.js"></script>

@@ -70,6 +70,7 @@ function frame(now) {
     ctx.globalAlpha = 1;
   }
   drawPuzzles(now);
+  drawGoals(now);
   drawTouchAim();
   // shopkeeper
   const nearShop = !myTeam && shopDist() < SHOP_OPEN;
@@ -481,7 +482,7 @@ function frame(now) {
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.72)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, innerWidth, innerHeight);
   drawPinArrows(scale);
-  drawRaidArrows(scale, now); updateRaidUi(me, now);
+  drawRaidArrows(scale, now); updateRaidUi(me, now); updateGoalBar();
   drawClassHud(me, now);
 
   drawMinimap(now);

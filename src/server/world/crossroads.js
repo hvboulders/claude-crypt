@@ -1,7 +1,7 @@
 import { DT, TILE } from '../config.js';
 import { clearDrags } from '../game/drag.js';
-import { ev, game, players } from '../core/state.js';
-import { rnd } from '../core/util.js';
+import { curLob, ev, game, players } from '../core/state.js';
+import { hashStr, rnd, seeded } from '../core/util.js';
 import { XR_HOLD, XR_R, actOf, crossroadsOptions } from '../data/biomes.js';
 import { modFx } from '../data/modifiers.js';
 import { sendChecks } from '../game/checks.js';
@@ -20,7 +20,11 @@ import { floorMsg, placePlayer } from './floor.js';
 const XW = 23, XH = 15;
 export const XR_TAG = 'Step into a portal to choose the next biome. The majority decides; a tie is left to fate.';
 
-export function startCrossroads(depth) {
+export function startCrossroads(depth) { // (the Daily offers everyone the same two biomes)
+  const day = curLob.opts.daily;
+  return day ? seeded(hashStr(`${day}|x|${depth}`), () => buildCrossroads(depth)) : buildCrossroads(depth);
+}
+function buildCrossroads(depth) {
   const opts = crossroadsOptions(depth), g = new Uint8Array(XW * XH).fill(1);
   const carve = (x, y, w, h) => { for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) g[yy * XW + xx] = 0; };
   carve(3, 6, 17, 7); carve(5, 3, 3, 3); carve(15, 3, 3, 3); // the hall, and one alcove for each portal
@@ -30,7 +34,7 @@ export function startCrossroads(depth) {
   game.mods = []; game.mod = modFx([]);
   game.biome = { id: 'crossroads', n: 'The Crossroads', pal: 3, tag: XR_TAG };
   game.hazards = []; game.gadgets = []; game.sanct = []; clearDrags(); game.fields.clear(); game.shrines = []; game.used = {}; game.bless = 0;
-  game.stairs = null; game.shop = null; game.shopRoom = null; game.puzzles = [];
+  game.stairs = null; game.shop = null; game.shopRoom = null; game.puzzles = []; game.goals = [];
   game.cross = { opts: opts.map((b, i) => ({ id: b.id, n: b.n, pal: b.pal, tag: b.tag, x: spots[i][0] * TILE, y: spots[i][1] * TILE })), votes: [0, 0], hold: 0, sig: '' };
   for (const p of players.values()) {
     placePlayer(p, false, room, true);
