@@ -417,3 +417,26 @@ body.touch #pmenu { left: 12px; top: auto !important; bottom: 40%; }
   body.skirmish #skleave { display: block; }
   body.skirmish #top { display: none; }
   body.skirmish #skleave { top: 70px; }
+  /* Testing ground */
+  #tstp { position: fixed; left: 12px; top: 120px; bottom: 56px; width: 262px; z-index: 7; display: none; overflow-y: auto; background: rgba(10,12,20,.9); border: 1px solid #3a4160; border-radius: 10px; padding: 8px 10px 10px; font-size: 12px; }
+  #tstp .th { display: flex; align-items: baseline; gap: 8px; } #tstp .th b { font-size: 14px; color: #ffd34d; } #tstp .th small { opacity: .55; flex: 1; }
+  #tstp .tx { background: none; border: 1px solid #3a4160; color: #cfd3e6; border-radius: 6px; width: 24px; cursor: pointer; }
+  #tstp h4 { margin: 10px 0 4px; font-size: 10px; letter-spacing: .14em; opacity: .6; font-weight: 600; text-transform: uppercase; }
+  #tstp .tcls { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 4px; }
+  #tstp button { font: inherit; cursor: pointer; }
+  #tstp .tcls button { padding: 4px 0; border: 1px solid #3a4160; background: #0f1220; color: var(--c); border-radius: 6px; font-size: 11px; font-weight: 700; }
+  #tstp .tcls button.on { background: #1d2238; border-color: var(--c); }
+  #tstp .thow { margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--c, #666); background: rgba(255,255,255,.04); border-radius: 0 6px 6px 0; }
+  #tstp .hn b { color: var(--c); } #tstp .hn span { opacity: .7; }
+  #tstp dl { margin: 6px 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; } #tstp dt { color: #ffd34d; white-space: nowrap; font-weight: 600; } #tstp dd { margin: 0; opacity: .9; }
+  #tstp .ht { font-weight: 700; margin-top: 4px; } #tstp ul { margin: 3px 0 6px; padding-left: 16px; } #tstp li { margin: 2px 0; opacity: .88; }
+  #tstp .tmeter { display: flex; gap: 6px; align-items: stretch; } #tstp .tmeter div { flex: 1; text-align: center; background: #0f1220; border-radius: 6px; padding: 4px 2px; }
+  #tstp .tmeter b { display: block; font-size: 17px; color: #ffd34d; } #tstp .tmeter small { font-size: 9px; opacity: .6; } #tstp .tmeter button { flex: 0 0 auto; }
+  #tstp .trow { display: flex; gap: 4px; margin: 3px 0; } #tstp select, #tstp input[type=number] { background: #0f1220; color: #e8eaf6; border: 1px solid #3a4160; border-radius: 6px; padding: 3px 4px; font: inherit; min-width: 0; }
+  #tstp .trow select:first-child { flex: 1; }
+  #tstp .tsm, #tstp .tgo { padding: 4px 8px; border: 1px solid #3a4160; background: #1a1f33; color: #e8eaf6; border-radius: 6px; } #tstp .tgo { border-color: #ffd34d; font-weight: 700; flex: 1; }
+  #tstp .tchk { display: block; margin: 3px 0; cursor: pointer; } #tstp .tdial { display: flex; justify-content: space-between; align-items: center; margin: 3px 0; } #tstp .tdial input { width: 54px; }
+  #tstp .tfoot { opacity: .6; font-size: 11px; margin: 8px 0 6px; } #tstp .tleave { width: 100%; }
+  #tstopen { position: fixed; left: 12px; top: 120px; z-index: 7; display: none; background: rgba(10,12,20,.85); border: 1px solid #3a4160; color: #e8eaf6; border-radius: 8px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+  body.testing #skleave, body.testing #invite, body.testing #goalbar, body.testing #endrun { display: none !important; }
+  body.touch #tstp { width: 200px; top: 90px; font-size: 11px; }

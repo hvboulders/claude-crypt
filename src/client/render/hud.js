@@ -6,7 +6,7 @@ const setCss = (id, prop, v) => { const e = _el(id), k = '_' + prop; if (e[k] !=
 let partySig = '';
 function updateHud(me, dt) {
   flash = Math.max(0, flash - dt * 2.5); setCss('flash', 'opacity', flash > .01 ? flash.toFixed(2) : '0');
-  setText('floor', skS ? `Arena · Round ${skS.rn}` : xroads ? 'The Crossroads' : `Floor ${depth}${biome ? ' · ' + biome[1] : ''}`); setText('lv', level); setCss('xpfill', 'width', Math.min(100, 100 * xp / xpn).toFixed(1) + '%');
+  setText('floor', tstMode ? 'Testing ground' : skS ? `Arena · Round ${skS.rn}` : xroads ? 'The Crossroads' : `Floor ${depth}${biome ? ' · ' + biome[1] : ''}`); setText('lv', level); setCss('xpfill', 'width', Math.min(100, 100 * xp / xpn).toFixed(1) + '%');
   if (me) {
     setCss('hpbar', 'width', (100 * me.hp / me.mh).toFixed(1) + '%'); setCss('hpbar', 'background', hpCol(me.hp / me.mh));
     setText('hptxt', `${me.hp} / ${me.mh}`);
@@ -25,7 +25,7 @@ function updateHud(me, dt) {
     const sn = SEC[me.cls][me.cls === 5 ? me.elem | 0 : 0], sr = 1 - (me.s2 || 0);
     setCss('sbbar', 'width', (100 * sr).toFixed(1) + '%'); setCss('sbbar', 'background', sr >= 1 ? '#8fd0ff' : '#4a5a70');
     setText('sbtxt', sr >= 1 ? `Q / middle-click: ${sn}` : `${sn} recharging`);
-    if (skS) setText('bombtxt', myTeamSk >= 0 ? `Team ${SK_NAMES[myTeamSk]}  ·  hold the shrine, revive your downed` : ''); else if (myTeam) setText('bombtxt', raidHint(me)); else setText('bombtxt', TOUCH ? `💣 ${me.bombs == null ? 0 : me.bombs}  ·  🧪 ${myPots}/${POT_MAX}` + (me.st ? '  ·  🥷 hidden' : '') : `💣 ${me.bombs == null ? 0 : me.bombs}  ·  B: bomb  ·  🧪 ${myPots}/${POT_MAX}  ·  R: potion  ·  C: checks  ·  T: give` + (me.st ? '  ·  🥷 hidden' : ''));
+    if (tstMode) setText('bombtxt', 'Testing ground · nothing here counts'); else if (skS) setText('bombtxt', myTeamSk >= 0 ? `Team ${SK_NAMES[myTeamSk]}  ·  hold the shrine, revive your downed` : ''); else if (myTeam) setText('bombtxt', raidHint(me)); else setText('bombtxt', TOUCH ? `💣 ${me.bombs == null ? 0 : me.bombs}  ·  🧪 ${myPots}/${POT_MAX}` + (me.st ? '  ·  🥷 hidden' : '') : `💣 ${me.bombs == null ? 0 : me.bombs}  ·  B: bomb  ·  🧪 ${myPots}/${POT_MAX}  ·  R: potion  ·  C: checks  ·  T: give` + (me.st ? '  ·  🥷 hidden' : ''));
     if (TOUCH) touchHud(me, abn, sn, ready, sr, me.qT0 != null);
   }
   let msg = '';
@@ -38,7 +38,7 @@ function updateHud(me, dt) {
   else if (me && me.state === 2) msg = 'You bled out — you will return on the next floor';
   setText('center', msg);
 
-  updateSkHud(me); document.body.classList.toggle('skirmish', !!skFlo);
+  updateSkHud(me); document.body.classList.toggle('skirmish', !!skFlo); document.body.classList.toggle('testing', tstMode); tstUpdate(me);
   partyT -= dt;
   if (partyT <= 0) {
     partyT = 0.15;

@@ -10,12 +10,13 @@ function onMsg(m) {
     $('err').textContent = m.why === 'off' ? 'Raiders are switched off in this room.' : m.why === 'party' ? 'Raiders need at least one hero in the room first.' : 'Raiders cannot join this room right now.';
     try { ws.close(); } catch { /* ignore */ } pollParty(); return;
   }
+  if (m.t === 'tstat') { tstStat(m); return; }
   if (m.t === 'skend') { showSkRes(m); return; }
   if (m.t === 'raidend') { showRaidRes(m); return; }
   if (m.t === 'raidgone') { showRaidGone(m); return; }
   if (m.t === 'noroom') {
     if (reconnecting) { try { ws.close(); } catch { /* ignore */ } return; } // the room cap may free up: keep trying
-    $('err').textContent = m.why === 'dungeon' ? 'That name is a dungeon room: switch to Dungeon co-op, or pick another name.' : m.why === 'skirmish' ? 'That name is a Skirmish arena: switch to Skirmish, or pick another name.' : m.why === 'max' ? `All ${m.max || roomMax} rooms are in use. Join one of the open rooms instead.` : m.why === 'name' ? 'Room names need at least one letter or digit.' : m.why === 'censor' ? 'That room name is not allowed on this server.' : 'That room has closed.';
+    $('err').textContent = m.why === 'testing' ? 'The testing ground is for heroes only: pick a hero class and leave Skirmish and raiding off.' : m.why === 'dungeon' ? 'That name is a dungeon room: switch to Dungeon co-op, or pick another name.' : m.why === 'skirmish' ? 'That name is a Skirmish arena: switch to Skirmish, or pick another name.' : m.why === 'max' ? `All ${m.max || roomMax} rooms are in use. Join one of the open rooms instead.` : m.why === 'name' ? 'Room names need at least one letter or digit.' : m.why === 'censor' ? 'That room name is not allowed on this server.' : 'That room has closed.';
     try { ws.close(); } catch { /* ignore */ } pollParty(); return;
   }
   if (m.t === 'badpw') {
@@ -35,7 +36,7 @@ function onMsg(m) {
   if (m.t === 'runend') { showRunEnd(m); return; }
   if (m.t === 'init') {
     if (reconnecting) { reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; } $('reconn').style.display = 'none'; bannerText = 'Reconnected'; bannerUntil = performance.now() + 2500; }
-    players.clear(); enemies.clear(); voteV = []; voteNeed = 0; myTeam = m.tm | 0; raid = null; raidWait = 0; smokes = []; snares = []; raidNote = null; hideRaidRes(); skS = null; skFlo = null; skRes = null; myTeamSk = -1; hideSkRes(); document.body.classList.toggle('raider', !!myTeam);
+    players.clear(); enemies.clear(); voteV = []; voteNeed = 0; myTeam = m.tm | 0; raid = null; raidWait = 0; smokes = []; snares = []; raidNote = null; hideRaidRes(); skS = null; skFlo = null; skRes = null; myTeamSk = -1; hideSkRes(); tstLeave(); document.body.classList.toggle('raider', !!myTeam);
     myId = m.id; if (shriekMsg) sendShout(); if (m.room) { joinRoom = m.room; myRid = m.rid || 'main'; $('roomName').value = m.room; document.title = 'Crypt — ' + m.room; try { history.replaceState(null, '', myRid === 'main' ? location.pathname : '?room=' + encodeURIComponent(myRid)); } catch { /* ignore */ } }
     kickD = m.kd | 0; idleL = []; kickV = null; FF = m.ff; if (TOUCH) touchFirstRun(); { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; SHR_CAT = m.shr || []; POT_MAX = m.pmax || 2; shrRows = []; shrBank = 0; myPots = 0; closeShrine(); CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
     // if the host opened the game via localhost, friends need the network address instead
@@ -49,7 +50,7 @@ function onMsg(m) {
     seen = new Uint8Array(W * H); vis = new Uint8Array(W * H);
     sizeMinimap();
     crack = new Set(); for (const [cx, cy] of m.cr || []) crack.add(cy * W + cx);
-    VIS_T = 8 * (m.vs || 1); modList = m.md || []; biome = m.bm || null; xroads = m.xr || null; xvotes = [0, 0, 0]; if (xroads) seen.fill(1); skFlo = m.ks || null; if (skFlo) { seen.fill(1); skRes = null; hideSkRes(); } hazards = m.hz || []; hzState = new Map();
+    VIS_T = 8 * (m.vs || 1); modList = m.md || []; biome = m.bm || null; xroads = m.xr || null; xvotes = [0, 0, 0]; if (xroads) seen.fill(1); if (m.ts) { tstMode = true; seen.fill(1); tstEnter(); } skFlo = m.ks || null; if (skFlo) { seen.fill(1); skRes = null; hideSkRes(); } hazards = m.hz || []; hzState = new Map();
     buildTorches(); resetRender(); renderMods();
     shopPos = m.sh; closeShop(); closeShrine(); closeChecks(); shopState = 0;
     shrines = []; for (let i = 0; i < W * H; i++) if (grid[i] === 4) shrines.push([((i % W) + .5) * TILE, (((i / W) | 0) + .5) * TILE]);
@@ -57,7 +58,7 @@ function onMsg(m) {
     goalDefs = m.go || []; glSt = new Map(); puzDefs = m.pz || []; pzSt = new Map(); pzHint = new Set(); closeGive();
     enemies.clear(); loot = []; arrows = []; eshots = []; tele = []; bombs = []; stairsSeen = false; fx = []; floaters = [];
     pins = []; pinBorn.clear(); pinsSynced = false;
-    bannerText = `Floor ${depth}${biome ? ' · ' + biome[1] : ''}${modList.length ? ' · ' + modList.map((q) => q[1]).join(' + ') : ''}`; bannerUntil = performance.now() + (modList.length || (biome && (depth - 1) % 3 === 0) ? 4000 : 2500);
+    bannerText = `Floor ${depth}${biome ? ' · ' + biome[1] : ''}${modList.length ? ' · ' + modList.map((q) => q[1]).join(' + ') : ''}`; bannerUntil = performance.now() + (modList.length || (biome && (depth - 1) % 3 === 0) ? 4000 : 2500); if (m.ts) bannerText = 'Testing ground'; else if (m.ks) bannerText = 'Skirmish arena';
     if (biome && (depth - 1) % 3 === 0 && biome[3]) { const d = document.createElement('div'); d.className = 'fm'; d.style.borderLeft = '3px solid ' + rgb(PALS[biome[2]].wl, 1.6); d.textContent = `${biome[1]}: ${biome[3]}`; addFeed(d, 9000); } // the first floor of each biome explains it
     if (xroads) { bannerText = 'The Crossroads · choose your path'; bannerUntil = performance.now() + 5000; const d = document.createElement('div'); d.className = 'fm'; d.style.borderLeft = '3px solid ' + rgb(PALS[3].wl, 1.8); d.textContent = biome[3]; addFeed(d, 12000); }
     for (const q of modList) { const d = document.createElement('div'); d.className = 'fm'; d.style.borderLeft = '3px solid ' + q[3]; d.textContent = `${q[1]}: ${q[2]}`; addFeed(d, 9000); }

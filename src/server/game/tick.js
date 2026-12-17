@@ -11,6 +11,7 @@ import { updatePlayers } from './players.js';
 import { addProxies, dropProxies, raidCancel, raidOnDescend, updateRaid } from './raid.js';
 import { updateRaiders } from './raiders.js';
 import { skTick } from './skirmish.js';
+import { tstTick } from './testing.js';
 import { broadcastAll, broadcastState } from '../net/broadcast.js';
 import { pinsMsg } from '../net/session.js';
 import { housekeeping } from '../social/housekeeping.js';
@@ -30,6 +31,7 @@ export function tick() {
     if (keep.length !== game.pins.length) { game.pins = keep; broadcastAll(pinsMsg()); }
   }
   if (game.sk) { if (players.size) skTick(); broadcastState(); return; } // a skirmish room: no floors, monsters or loot (game/skirmish.js)
+  if (game.test) { if (players.size) tstTick(); broadcastState(); return; } // the testing room: one flat yard, no floors (game/testing.js)
   if (game.phase === 'trans') {
     game.timer -= DT;
     if (game.timer <= 0) {

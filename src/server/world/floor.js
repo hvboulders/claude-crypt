@@ -129,7 +129,7 @@ export function floorMsg() {
   const g = Uint8Array.from(game.grid), { W } = game;
   for (let i = 0; i < g.length; i++) if (g[i] === 3) g[i] = 1;
   for (const s of game.secrets) if (!s.open) for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) g[y * W + x] = 1; // hidden from clients until bombed
-  return { t: 'floor', w: game.W, h: game.H, g: Array.from(g).join(''), d: game.depth, cr: game.hints, pg: game.pings.filter((d) => game.grid[d[1] * game.W + d[0]] === 3), pz: puzzleDefs(), go: goalDefs(), ks: skf, md: modNote().map((m) => [m.id, m.n, m.d, m.col]), vs: M().vis,
+  return { t: 'floor', w: game.W, h: game.H, g: Array.from(g).join(''), d: game.depth, cr: game.hints, pg: game.pings.filter((d) => game.grid[d[1] * game.W + d[0]] === 3), pz: puzzleDefs(), go: goalDefs(), ks: skf, ts: game.test ? 1 : undefined, md: modNote().map((m) => [m.id, m.n, m.d, m.col]), vs: M().vis,
     bm: game.biome ? [game.biome.id, game.biome.n, game.biome.pal, game.biome.tag] : null, hz: (game.hazards || []).map((h) => [h.k === 'mire' ? 0 : 1, Math.round(h.x), Math.round(h.y), h.r]),
     sh: game.shop ? [Math.round(game.shop.x), Math.round(game.shop.y)] : null,
     xr: game.cross ? game.cross.opts.map((o) => [o.id, o.n, o.pal, o.tag, Math.round(o.x), Math.round(o.y)]) : undefined };

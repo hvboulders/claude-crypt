@@ -102,8 +102,8 @@ function renderLobby() {
     rl.textContent = joinAsRaider ? `Raiders play against the party: they hit hard but have less health, and drop in on a floor (from floor 2, roughly every other floor) to steal the strongbox and take hostages. You watch the heroes until a raid starts. Raiders in this room: ${rs.raiders}.`
       : !rs.party ? 'Raiders can sign up once a hero is in the room.' : rs.raiders ? `${rs.raiders} raider${rs.raiders === 1 ? ' is' : 's are'} signed up in this room. Prefer to play against the party? Pick Raiders.` : 'Raids can hit this room from floor 2. Prefer to play against the party? Pick Raiders.';
     rCards.forEach((d, k) => { d.classList.toggle('sel', selRcls === 8 + k); const n = rs.rc[k] | 0, p = rPips[k]; p.textContent = ''; const lab = document.createElement('span'); lab.textContent = n ? 'Raiding:' : 'Raiding: none'; p.appendChild(lab); for (let q = 0; q < n; q++) p.appendChild(document.createElement('i')); p.style.opacity = n ? 1 : .55; });
-    $('go').textContent = joinAsRaider ? 'Join the raiding party' : 'Enter the crypt';
-    $('roomOpts').style.display = roomsSeen && !roomExists() ? '' : 'none';
+    $('go').textContent = joinAsRaider ? 'Join the raiding party' : roomWanted() === 'testing' ? 'Enter the testing ground' : 'Enter the crypt';
+    $('roomOpts').style.display = roomsSeen && !roomExists() && roomWanted() !== 'testing' ? '' : 'none';
   }
   $('partyline').textContent = partyN ? `In this room now: ${partyN} / ${partyMax} player${partyN === 1 ? '' : 's'}` : 'No one is in this room yet';
 }
@@ -213,11 +213,11 @@ function renderDaily() { // one button for the day's shared dungeon
 }
 function renderRooms() {
   const want = roomWanted(), list = $('roomList'); list.textContent = '';
-  for (const [id, name, n, fl, , raidsOn, rmax, rn, rd, skn] of roomList) {
+  for (const [id, name, n, fl, , raidsOn, rmax, rn, rd, skn, , , tstR] of roomList) {
     if (rd || !!skn !== skMode) continue; // the Daily has its own button; each mode lists its own rooms
     const b = document.createElement('button'); b.type = 'button'; b.className = id === want ? 'sel' : '';
     b.appendChild(document.createTextNode(name));
-    const sm = document.createElement('small'); sm.textContent = skn ? `${n}/${rmax || 16} fighters · ${skn} teams` : `${n}/${rmax || partyMax || 8} players · floor ${fl}` + (raidsOn ? (rn ? ` · ${rn} raider${rn === 1 ? '' : 's'}` : ' · raids on') : ' · raids off'); b.appendChild(sm);
+    const sm = document.createElement('small'); sm.textContent = tstR ? `${n}/${rmax || 8} testers · sandbox` : skn ? `${n}/${rmax || 16} fighters · ${skn} teams` : `${n}/${rmax || partyMax || 8} players · floor ${fl}` + (raidsOn ? (rn ? ` · ${rn} raider${rn === 1 ? '' : 's'}` : ' · raids on') : ' · raids off'); b.appendChild(sm);
     b.addEventListener('click', () => { $('roomName').value = name; renderRooms(); pollParty(); });
     list.appendChild(b);
   }
@@ -226,6 +226,7 @@ function renderRooms() {
   if (!roomsSeen) return;
   if (roomBad) { note.className = 'warn'; note.textContent = 'That room name is not allowed on this server.'; }
   else if (!want) { note.className = 'warn'; note.textContent = 'Room names need at least one letter or digit.'; }
+  else if (want === 'testing') { note.className = skMode ? 'warn' : ''; note.textContent = skMode ? 'The testing ground is a sandbox, not a Skirmish arena: switch to Dungeon co-op above to enter it.' : 'The testing ground: training dummies, a monster spawner, every hero class and a tools panel. Nothing there counts. Heroes only.'; }
   else if (other) { note.className = 'warn'; note.textContent = other[9] ? 'That name is a Skirmish arena: switch to Skirmish above to join it, or pick another name.' : 'That name is a dungeon room: switch to Dungeon co-op above to join it, or pick another name.'; }
   else if (exists) note.textContent = roomList.length > 1 ? 'Pick another room above, or type a new name to open one.' : 'Type a new name to open your own room.';
   else if (roomList.length >= roomMax) { note.className = 'warn'; note.textContent = `All ${roomMax} rooms are in use. Join one of the open rooms, or wait for one to close (empty rooms close after a few minutes).`; }
@@ -277,6 +278,7 @@ function join(daily) { // daily === true: the Daily button; anything else (a cli
   joinRoom = $('roomName').value.trim() || 'Main'; joinDaily = daily === true || (/^daily-\d{4}-\d\d-\d\d$/.test(roomSlug(joinRoom)) && roomSlug(joinRoom) === 'daily-' + dailyKey);
   if (joinDaily) { joinRoom = 'Daily ' + (dailyKey || ''); joinAsRaider = false; }
   if (!roomSlug(joinRoom)) { $('err').textContent = 'Room names need at least one letter or digit.'; return; }
+  if (skMode && roomWanted() === 'testing') { $('err').textContent = 'The testing ground is a sandbox, not a Skirmish arena. Switch to Dungeon co-op to enter it.'; return; }
   if (skMode && roomOtherKind()) { $('err').textContent = 'That name is a dungeon room. Pick another name for your arena.'; return; }
   if (!skMode && roomOtherKind()) { $('err').textContent = 'That name is a Skirmish arena. Switch to Skirmish, or pick another name.'; return; }
   if (skMode) joinDaily = false;

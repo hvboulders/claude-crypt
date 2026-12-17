@@ -387,6 +387,7 @@ export function updateEnemies() {
       if (e.burn.t <= 0 || e.frozen > 0) e.burn = null;
       if (!e.alive) continue;
     }
+    if (e.dummy) { e.wind = 0; e.charge = null; e.sp = null; e.x += (e.hx - e.x) * 0.08; e.y += (e.hy - e.y) * 0.08; continue; } // a testing-room dummy: it stands where it was put (and drifts back after a shove) and never fights
     if (e.frozen > 0) { e.frozen -= DT; e.wind = 0; e.charge = null; e.sp = null; if (e.awake) awakeList.push(e); continue; } // frost nova: no moving, no attacking
     if (e.stun > 0) { e.stun -= DT; e.sp = null; if (e.awake) awakeList.push(e); continue; } // a Boar that hit a wall
     if (e.charge) { // mid-charge: a straight line at speed, ended by a wall (stun), a player (hit) or running out of time

@@ -5,6 +5,7 @@ import { tick } from '../game/tick.js';
 import { housekeeping } from '../social/housekeeping.js';
 import { startFloor } from '../world/floor.js';
 import { skStart } from '../game/skirmish.js';
+import { testStart } from '../game/testing.js';
 
 // ---------- state ----------
 export let players = new Map();
@@ -12,7 +13,7 @@ export let raiders = new Map(); // the raiding party of this room (see game/raid
 let nextPid = 1;
 export const allocPid = () => nextPid++;
 export const newGame = () => ({
-  grid: null, W: 0, H: 0, depth: 0, rooms: [], stairs: null,
+  test: null, grid: null, W: 0, H: 0, depth: 0, rooms: [], stairs: null,
   enemies: [], loot: [], arrows: [], eshots: [], bombs: [], flasks: [], pools: [], tele: [], bossAt: {}, lastBoss: 0, actBiome: {}, cross: null, gadgets: [], sanct: [], smoke: [], snares: [], rshots: [], raid: null, raidFloor: 0, goals: [], sk: null, secrets: [], hints: [], pings: [], pins: [], nextEid: 1, fields: new Map(),
   phase: 'play', timer: 0, trans: '', msg: '',
   level: 1, xp: 0, events: [], tickN: 0,
@@ -26,7 +27,7 @@ export let parked = new Map(); // progress of players who dropped, kept for a fe
 // and enter(room) points those names at one room. Everything is synchronous, so a room is entered before its tick, message or disconnect is handled.
 export const MAX_ROOMS = Math.max(1, Math.min(8, envNum('MAX_ROOMS', 3))), ROOM_IDLE_MS = Math.max(0.5, envNum('ROOM_IDLE_MINUTES', 5)) * 60000;
 export const lobbies = new Map(); // id -> { id, name, perm, game, players, raiders, parked, busyT, opts: { raids } }
-export const defaultOpts = () => ({ raids: true, daily: '', skirmish: 0 });
+export const defaultOpts = () => ({ raids: true, daily: '', skirmish: 0, testing: false });
 export let curLob = { id: 'main', name: 'Main', perm: true, game, players, raiders, parked, busyT: Date.now(), opts: defaultOpts() };
 lobbies.set('main', curLob);
 export function enter(lob) { curLob = lob; game = lob.game; players = lob.players; raiders = lob.raiders; parked = lob.parked; }
@@ -35,7 +36,7 @@ export const cleanRoomName = (n) => String(n == null ? '' : n).replace(/[^\w \-.
 export function makeLobby(name, id, opts) {
   const lob = { id, name, perm: false, game: newGame(), players: new Map(), raiders: new Map(), parked: new Map(), busyT: Date.now(), opts: Object.assign(defaultOpts(), opts || {}) };
   lobbies.set(id, lob); enter(lob);
-  if (lob.opts.skirmish) skStart(lob.opts.skirmish); else startFloor(1, true); // (a skirmish room is an arena, not a dungeon)
+  if (lob.opts.testing) testStart(); else if (lob.opts.skirmish) skStart(lob.opts.skirmish); else startFloor(1, true); // (a skirmish room is an arena, not a dungeon)
   console.log(`room opened: ${name} (${lobbies.size}/${MAX_ROOMS})`);
   return lob;
 }

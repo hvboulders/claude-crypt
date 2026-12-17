@@ -6,6 +6,7 @@ import { LB_MIN_DEPTH, LB_ON, lbNew, lbSubmit } from '../social/leaderboard.js';
 import { isBossLike } from '../world/dungeon.js';
 import { startFloor } from '../world/floor.js';
 import { skStart } from './skirmish.js';
+import { testStart } from './testing.js';
 
 // ---------- runs ----------
 // A run lasts until the party ends it (a vote), everyone goes idle, or the party stays empty for a while. Ending one resets the dungeon, party level and
@@ -20,6 +21,7 @@ export function rescaleBosses(newNp) {
   }
 }
 export function resetRun() {
+  if (curLob.opts.testing) { testStart(); return; }
   if (curLob.opts.skirmish) { skStart(curLob.opts.skirmish); return; } // an arena just starts over
   Object.assign(game, { level: 1, xp: 0, bossAt: {}, lastBoss: 0, actBiome: {}, cross: null, kills: 0, bossesSlain: [], pins: [], events: [], phase: 'play', timer: 0, trans: '', msg: '', runT0: Date.now(), emptySince: 0, dirty: false, bank: 0 });
   game.endVotes.clear(); game.endVoteT = 0; game.kick = null; game.kickCool = 0; game.fields.clear(); parked.clear();

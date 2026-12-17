@@ -73,7 +73,7 @@ export function hurtEnemy(e, amt, p, kb, ang, crit) {
   const k = resists(e) ? kb * 0.25 : kb;
   e.kbx += Math.cos(ang) * k; e.kby += Math.sin(ang) * k;
   wake(e);
-  p.dmgDone += amt;
+  p.dmgDone += amt; if (e.dummy) e.idle = 0;
   ev({ k: 'dmg', x: r1(e.x), y: r1(e.y - 10), v: amt, t: 0, c: crit ? 1 : 0 });
   if (e.hp > 0 && hasRelic(p, 'frost') && !resists(e) && Math.random() < 0.12) e.frozen = 1.5; // Frostbite
   if (e.hp <= 0) killEnemy(e, p);
@@ -96,6 +96,7 @@ export function killEnemy(e, p) {
     const add = Math.min(3, maxHp(p) - p.hp); p.hp += add;
     ev({ k: 'dmg', x: r1(p.x), y: r1(p.y - 10), v: add, t: 2 });
   }
+  if (game.test) { game.test.kills++; return; } // the testing room: nothing drops and nothing levels the floor
   game.loot.push({ kind: 0, x: e.x, y: e.y, v: Math.round(rr(T.gold[0], T.gold[1]) * game.depth * M().gold) });
   if (partyHasArtificer()) { if (isFloorBoss(e)) dropScrap(e.x, e.y, 3); else if (Math.random() < SCRAP_RATE * M().pick) dropScrap(e.x, e.y, 1); } // scrap, but only when someone can use it
   if (e.type === 3 && Math.random() < 0.05 && dropRelic(e.x, e.y - 12)) ev({ k: 'msg', text: 'The orc was carrying a relic!' });

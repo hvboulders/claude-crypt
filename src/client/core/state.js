@@ -41,4 +41,5 @@ const SHR_ICON = { skin: '🪨', luck: '🪙', phoenix: '🔥', rubbing: '🗺�
 let myTeam = 0, raid = null, raidWait = 0, smokes = [], snares = [], raidNote = null; // my team (0 heroes, 1 raiders), the raid in progress [see rd in the snapshot], whether I am waiting for a raid, smoke clouds, snares (raiders only), the end-of-raid result
 let raidOpts = { on: 1, party: 0, raiders: 0, open: 0, rc: [0, 0, 0, 0] }, wantRaids = true, joinAsRaider = false, selRcls = 8; // the lobby's raid slot info and room options
 
+let tstMode = false, tstS = null; // the testing room: are we in it, and the latest meter message
 let skMode = false, skCls = -1, skTeamSel = -1, skNew = 2, myTeamSk = -1, skS = null, skFlo = null, skRes = null; // Skirmish: the lobby's mode, my class pick (-1 auto, 0-11), preferred team (-1 auto), team count for a new room, my team, latest snapshot ks, floor ks (arena), round result
