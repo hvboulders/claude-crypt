@@ -7,7 +7,7 @@ let partyCnt = CLS.slice(0, PARTY_N).map(() => 0), partyN = 0, partyMax = 8;
 function autoPick(cnt) { let best = AUTO_ORDER[0]; for (const k of AUTO_ORDER) if (cnt[k] < cnt[best]) best = k; return best; }
 const clsCards = [], pipEls = [];
 let autoCard, autoPickEl;
-function selectCls(i) { selCls = i; renderLobby(); }
+function selectCls(i) { if (skMode) skCls = i; else selCls = i; renderLobby(); }
 {
   autoCard = document.createElement('div'); autoCard.className = 'cls auto';
   const b = document.createElement('b'); b.textContent = 'Autoselect';
@@ -26,26 +26,73 @@ CLS.forEach((c, i) => {
   if (!c.raider) return;
   const d = document.createElement('div'); d.className = 'cls'; d.style.setProperty('--c', c.col);
   const pips = document.createElement('div'); pips.className = 'pips';
-  d.append(classHead(i, 52), pips); d.onclick = () => { selRcls = i; renderLobby(); };
+  d.append(classHead(i, 52), pips); d.onclick = () => { if (skMode) skCls = i; else selRcls = i; renderLobby(); };
   $('rclasses').appendChild(d); rCards.push(d); rPips.push(pips);
 });
 function setTeam(r) { joinAsRaider = !!r && raidOpts.on && raidOpts.open > 0; renderLobby(); }
 $('tmHero').addEventListener('click', () => setTeam(false));
 $('tmRaid').addEventListener('click', () => setTeam(true));
-const roomExists = () => roomList.some((r) => r[0] === roomWanted());
+const roomExists = () => roomList.some((r) => r[0] === roomWanted() && !!r[9] === skMode);
+const roomOtherKind = () => roomList.find((r) => r[0] === roomWanted() && !!r[9] !== skMode); // same name, but the other game mode
+const skRoom = () => roomList.find((r) => r[0] === roomWanted() && r[9]) || null;
+function setMode(sk) {
+  if (skMode === sk) return; skMode = sk;
+  const cur = $('roomName').value.trim().toLowerCase();
+  if (!cur || cur === 'main' || cur === 'arena') $('roomName').value = sk ? 'Arena' : 'Main';
+  renderRooms(); renderLobby(); clearTimeout(roomPollT); roomPollT = setTimeout(pollParty, 100);
+}
+$('mdCoop').addEventListener('click', () => setMode(false));
+$('mdSk').addEventListener('click', () => setMode(true));
+$('optSkN').addEventListener('change', () => { skNew = Number($('optSkN').value) || 2; renderLobby(); });
+function renderSkTeams() { // the team buttons: Auto plus one per team, with how many are on each
+  const box = $('skTeams'); box.textContent = '';
+  const rm = skRoom(), n = rm ? rm[9] : skNew, cnt = rm && Array.isArray(rm[11]) ? rm[11] : [], mx = rm ? rm[10] : 16, tot = cnt.reduce((a, b) => a + b, 0);
+  const lab = document.createElement('div'); lab.className = 'lab'; lab.textContent = 'TEAM'; box.appendChild(lab);
+  const small = Math.min(...Array.from({ length: n }, (_, t) => cnt[t] | 0));
+  if (skTeamSel >= n || (skTeamSel >= 0 && (cnt[skTeamSel] | 0) > small)) skTeamSel = -1; // that team filled up: fall back to auto
+  const mk = (t) => {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.team = t;
+    if (t < 0) { b.textContent = 'Auto'; const sm = document.createElement('small'); sm.textContent = 'smallest team'; b.appendChild(sm); }
+    else { b.style.setProperty('--c', SK_COLS[t]); b.style.color = SK_COLS[t]; b.textContent = SK_NAMES[t]; const sm = document.createElement('small'); sm.textContent = (cnt[t] | 0) + ' in team'; sm.style.color = '#e8eaf6'; b.appendChild(sm); b.disabled = (cnt[t] | 0) > small; }
+    b.classList.toggle('on', skTeamSel === t); b.addEventListener('click', () => { skTeamSel = t; renderLobby(); }); box.appendChild(b);
+  };
+  mk(-1); for (let t = 0; t < n; t++) mk(t);
+  box.title = `${tot} / ${mx} in this arena`;
+}
 $('guideBtn').addEventListener('click', () => openGuide(selCls));
 function renderLobby() {
   const pick = autoPick(partyCnt);
   autoCard.classList.toggle('sel', selCls < 0);
   autoPickEl.textContent = 'Right now this would pick: ' + CLS[pick].n;
   autoPickEl.style.color = CLS[pick].col;
+  const curCls = skMode ? skCls : selCls;
+  autoCard.classList.toggle('sel', curCls < 0);
+  autoCard.querySelector('small').textContent = skMode ? 'Picks the class your team has the fewest of, so every team ends up with a mix.' : 'Picks the class your party needs most: the one with the fewest players, then by priority Cleric, Warrior, Lancer, Ranger, Rogue, Mage, Bard, Artificer.';
+  autoPickEl.style.display = skMode ? 'none' : '';
   clsCards.forEach((d, i) => {
-    d.classList.toggle('sel', i === selCls);
+    d.classList.toggle('sel', i === curCls);
     const n = partyCnt[i], p = pipEls[i]; p.textContent = '';
     const lab = document.createElement('span'); lab.textContent = n ? 'In party:' : 'In party: none'; p.appendChild(lab);
     for (let k = 0; k < n; k++) p.appendChild(document.createElement('i'));
-    p.style.opacity = n ? 1 : .55;
+    p.style.opacity = n ? 1 : .55; p.style.display = skMode ? 'none' : '';
   });
+  if (skMode) { // Skirmish: every class on one screen, a team pick, no raid options
+    joinAsRaider = false;
+    $('modePick').querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.id === 'mdSk') === skMode));
+    $('skInfo').style.display = ''; $('teamPick').style.display = 'none'; $('raidLine').style.display = 'none'; $('skTeams').style.display = '';
+    $('classes').style.display = ''; $('rclasses').style.display = '';
+    rCards.forEach((d, k) => { d.classList.toggle('sel', skCls === 8 + k); rPips[k].style.display = 'none'; });
+    $('optRaidsWrap').style.display = 'none'; $('optSkWrap').style.display = '';
+    renderSkTeams();
+    $('go').textContent = 'Enter the arena'; $('guideBtn').style.display = '';
+    $('roomOpts').style.display = roomsSeen && !roomExists() ? '' : 'none';
+    $('partyline').textContent = partyN ? `In this arena now: ${partyN} / ${(skRoom() || [])[10] || 16} fighters` : 'No one is in this arena yet';
+    $('dailyBtn').style.display = $('dailyNote').style.display = 'none';
+    return;
+  }
+  $('modePick').querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.id === 'mdSk') === skMode));
+  $('skInfo').style.display = 'none'; $('skTeams').style.display = 'none'; $('optRaidsWrap').style.display = ''; $('optSkWrap').style.display = 'none';
+  rPips.forEach((p) => { p.style.display = ''; });
   { // heroes or raiders: the raider side only shows when this room allows raids and has a party of three
     const rs = raidOpts, can = rs.on && rs.open > 0 && roomExists();
     if (joinAsRaider && !can) joinAsRaider = false;
@@ -166,22 +213,23 @@ function renderDaily() { // one button for the day's shared dungeon
 }
 function renderRooms() {
   const want = roomWanted(), list = $('roomList'); list.textContent = '';
-  for (const [id, name, n, fl, , raidsOn, rmax, rn, rd] of roomList) {
-    if (rd) continue; // the Daily has its own button
+  for (const [id, name, n, fl, , raidsOn, rmax, rn, rd, skn] of roomList) {
+    if (rd || !!skn !== skMode) continue; // the Daily has its own button; each mode lists its own rooms
     const b = document.createElement('button'); b.type = 'button'; b.className = id === want ? 'sel' : '';
     b.appendChild(document.createTextNode(name));
-    const sm = document.createElement('small'); sm.textContent = `${n}/${rmax || partyMax || 8} players · floor ${fl}` + (raidsOn ? (rn ? ` · ${rn} raider${rn === 1 ? '' : 's'}` : ' · raids on') : ' · raids off'); b.appendChild(sm);
+    const sm = document.createElement('small'); sm.textContent = skn ? `${n}/${rmax || 16} fighters · ${skn} teams` : `${n}/${rmax || partyMax || 8} players · floor ${fl}` + (raidsOn ? (rn ? ` · ${rn} raider${rn === 1 ? '' : 's'}` : ' · raids on') : ' · raids off'); b.appendChild(sm);
     b.addEventListener('click', () => { $('roomName').value = name; renderRooms(); pollParty(); });
     list.appendChild(b);
   }
-  const note = $('roomNote'), exists = roomList.some((r) => r[0] === want);
+  const note = $('roomNote'), exists = roomList.some((r) => r[0] === want && !!r[9] === skMode), other = roomOtherKind();
   note.className = ''; note.textContent = '';
   if (!roomsSeen) return;
   if (roomBad) { note.className = 'warn'; note.textContent = 'That room name is not allowed on this server.'; }
   else if (!want) { note.className = 'warn'; note.textContent = 'Room names need at least one letter or digit.'; }
+  else if (other) { note.className = 'warn'; note.textContent = other[9] ? 'That name is a Skirmish arena: switch to Skirmish above to join it, or pick another name.' : 'That name is a dungeon room: switch to Dungeon co-op above to join it, or pick another name.'; }
   else if (exists) note.textContent = roomList.length > 1 ? 'Pick another room above, or type a new name to open one.' : 'Type a new name to open your own room.';
   else if (roomList.length >= roomMax) { note.className = 'warn'; note.textContent = `All ${roomMax} rooms are in use. Join one of the open rooms, or wait for one to close (empty rooms close after a few minutes).`; }
-  else note.textContent = `This opens a new room (${roomList.length + 1} of ${roomMax}). Friends can join it by typing the same name or with the invite link.`;
+  else note.textContent = `This opens a new ${skMode ? 'arena' : 'room'} (${roomList.length + 1} of ${roomMax}). Friends can join it by typing the same name or with the invite link.`;
 }
 $('roomName').addEventListener('input', () => { renderRooms(); renderLobby(); clearTimeout(roomPollT); roomPollT = setTimeout(pollParty, 350); });
 let roomPollT = 0;
@@ -229,8 +277,11 @@ function join(daily) { // daily === true: the Daily button; anything else (a cli
   joinRoom = $('roomName').value.trim() || 'Main'; joinDaily = daily === true || (/^daily-\d{4}-\d\d-\d\d$/.test(roomSlug(joinRoom)) && roomSlug(joinRoom) === 'daily-' + dailyKey);
   if (joinDaily) { joinRoom = 'Daily ' + (dailyKey || ''); joinAsRaider = false; }
   if (!roomSlug(joinRoom)) { $('err').textContent = 'Room names need at least one letter or digit.'; return; }
-  joinName = $('name').value.trim() || 'Hero'; joinCls = selCls < 0 ? 'auto' : selCls; if (joinAsRaider) joinCls = selRcls; PW = $('pw').value; store.set('crypt_pw', PW);
-  localStorage.setItem('crypt_name', joinName); localStorage.setItem('crypt_cls', selCls < 0 ? 'auto' : selCls);
+  if (skMode && roomOtherKind()) { $('err').textContent = 'That name is a dungeon room. Pick another name for your arena.'; return; }
+  if (!skMode && roomOtherKind()) { $('err').textContent = 'That name is a Skirmish arena. Switch to Skirmish, or pick another name.'; return; }
+  if (skMode) joinDaily = false;
+  joinName = $('name').value.trim() || 'Hero'; joinCls = selCls < 0 ? 'auto' : selCls; if (joinAsRaider) joinCls = selRcls; if (skMode) joinCls = skCls < 0 ? 'auto' : skCls; PW = $('pw').value; store.set('crypt_pw', PW);
+  localStorage.setItem('crypt_name', joinName); if (!skMode) localStorage.setItem('crypt_cls', selCls < 0 ? 'auto' : selCls);
   $('err').textContent = '';
   openSocket(false);
 }
@@ -240,7 +291,7 @@ function openSocket(rejoin) {
   if (ws) { try { ws.close(); } catch { /* already closed */ } }
   const s = new WebSocket(serverSocketUrl()); ws = s;
   // a rejoin keeps your class (the server hands your progress back for the same token); a first join sends what you picked
-  s.onopen = () => { if (my === sockGen) s.send(JSON.stringify({ t: 'join', name: joinName, cls: rejoin && myCls != null ? myCls : joinCls, tok: TOK, pw: PW, room: joinRoom, create: 1, cf: cfOn ? 1 : 0, raids: wantRaids ? 1 : 0, daily: joinDaily ? 1 : 0, raider: joinAsRaider || myTeam ? 1 : 0 })); };
+  s.onopen = () => { if (my === sockGen) s.send(JSON.stringify({ t: 'join', name: joinName, cls: rejoin && myCls != null ? myCls : joinCls, tok: TOK, pw: PW, room: joinRoom, create: 1, cf: cfOn ? 1 : 0, raids: wantRaids ? 1 : 0, daily: joinDaily ? 1 : 0, raider: joinAsRaider || myTeam ? 1 : 0, ...(skMode ? { sk: 1, skn: skNew, skteam: rejoin && myTeamSk >= 0 ? myTeamSk : skTeamSel } : {}) })); };
   s.onerror = () => { if (my === sockGen && !joined && !reconnecting) $('err').textContent = 'Could not connect to the server.'; };
   s.onclose = () => { if (my === sockGen) onSockClose(); };
   s.onmessage = (e) => { if (my === sockGen) onMsg(JSON.parse(e.data)); };

@@ -5,6 +5,7 @@ import { ETYPES, SHOPKEEPER } from '../data/enemies.js';
 import { finishPrayer } from './abilities.js';
 import { shieldFacing, shieldTake } from './classmoves.js';
 import { damagePlayer, hurtEnemy } from './combat.js';
+import { sameSide } from './teams.js';
 
 // ---------- the raiding party: their moves ----------
 // Raiders are a second team. They move, fight and go down like heroes (and are revived by each other), but live in `raiders`, not `players`, so none of the party's rules touch them.
@@ -13,7 +14,7 @@ export const STATUS = ['root', 'slow', 'silence', 'hex', 'blind', 'stun'];
 export function tickStatus(p) { for (const k of STATUS) if (p[k] > 0) p[k] = Math.max(0, p[k] - DT); if (p.cloak > 0) p.cloak = Math.max(0, p.cloak - DT); }
 export const statusBits = (p) => (p.root > 0 ? 1 : 0) | (p.slow > 0 ? 2 : 0) | (p.silence > 0 ? 4 : 0) | (p.hex > 0 ? 8 : 0) | (p.blind > 0 ? 16 : 0) | (p.boxed ? 32 : 0) | (p.cap ? 64 : 0) | (p.stun > 0 ? 128 : 0) | (p.cloak > 0 ? 256 : 0);
 const bossish = (e) => !!ETYPES[e.type].boss || e.type === SHOPKEEPER; // raiders leave the floor's boss to the heroes (killing it would leave the stairs shut)
-const foesOf = (r) => [...players.values()].filter((q) => q.state === 0);
+const foesOf = (r) => [...players.values()].filter((q) => q.state === 0 && (!game.sk || q.sk !== r.sk)); // (a skirmish: everyone on another team)
 const lookAt = (r, x, y, arc) => Math.abs(angDiff(Math.atan2(y - r.y, x - r.x), r.a)) <= arc / 2;
 const slowBy = (r) => (r.slow > 0 ? ROOT_SLOW : 1) * (r.boxed ? (r.cls === CLS_CUTPURSE ? BOX_SLOW_THIEF : BOX_SLOW) : 1) * (r.hostage ? DRAG_SLOW : 1);
 
@@ -56,12 +57,12 @@ function ability(r, c) { // E
   const cs = Math.cos(r.a), sn = Math.sin(r.a);
   if (r.cls === CLS_CUTPURSE) { // Smoke Bomb: a cloud that blinds heroes inside it and hides raiders
     r.abcd = c.abcd; const [x, y] = clearPoint(...aimPoint(r, 150), r.x, r.y);
-    game.smoke.push({ x, y, r: SMOKE_R, t: SMOKE_T, max: SMOKE_T }); ev({ k: 'smoke', x: r1(x), y: r1(y), r: SMOKE_R });
+    game.smoke.push({ x, y, r: SMOKE_R, t: SMOKE_T, max: SMOKE_T, sk: r.sk }); ev({ k: 'smoke', x: r1(x), y: r1(y), r: SMOKE_R });
   } else if (r.cls === CLS_BRIGAND) { // Grapple Chain: hooks the first hero along the line and reels them in; a fallen one is grabbed and dragged
     let hit = null, hx = r.x, hy = r.y;
     for (let d = 10; d <= 180 && !hit; d += 6) {
       hx = r.x + cs * d; hy = r.y + sn * d; if (wallAt(hx, hy)) break;
-      for (const q of players.values()) if (q.state <= 1 && Math.hypot(q.x - hx, q.y - hy) <= PLAYER_R + 5 && !q.cap) { hit = q; break; }
+      for (const q of players.values()) if (q.state <= (game.sk ? 0 : 1) && Math.hypot(q.x - hx, q.y - hy) <= PLAYER_R + 5 && !q.cap && (!game.sk || q.sk !== r.sk)) { hit = q; break; }
     }
     r.abcd = hit ? c.abcd : 2.5; ev({ k: 'chain', x: r1(r.x), y: r1(r.y), tx: r1(hx), ty: r1(hy) });
     if (hit) {
@@ -100,7 +101,7 @@ function secondary(r, c) { // Q
     ev({ k: 'net', x: r1(x), y: r1(y), r: NET_R }); if (!n) r.cd2 = 2.5;
   } else if (r.cls === CLS_SABOTEUR) { // Jam: gadgets near the point go dead for a while
     const [x, y] = clearPoint(...aimPoint(r, 150), r.x, r.y); let n = 0;
-    for (const g of game.gadgets) if (Math.hypot(g.x - x, g.y - y) <= JAM_R) { g.jam = JAM_T; n++; }
+    for (const g of game.gadgets) if (Math.hypot(g.x - x, g.y - y) <= JAM_R && (!game.sk || g.owner.sk !== r.sk)) { g.jam = JAM_T; n++; }
     ev({ k: 'jam', x: r1(x), y: r1(y), r: JAM_R, n }); if (!n) r.cd2 = 2;
   } else if (r.cls === CLS_HEXER) { // Wail: breaks prayers, flames, drawn bows and songs, and silences abilities for a moment
     let n = 0;
@@ -122,7 +123,7 @@ export function updateRaidThings() {
       s.x += cs * sl; s.y += sn * sl;
       if (wallAt(s.x, s.y)) { dead = true; break; }
       for (const q of players.values()) {
-        if (q.state !== 0 || Math.hypot(q.x - s.x, q.y - s.y) > PLAYER_R + s.r) continue;
+        if (q.state !== 0 || (game.sk && q.sk === s.owner.sk) || Math.hypot(q.x - s.x, q.y - s.y) > PLAYER_R + s.r) continue;
         dead = true;
         if (shieldFacing(q, s.x - cs * 10, s.y - sn * 10)) { shieldTake(q, s.dmg * PVP, true); break; }
         if (hitHero(s.owner, q, s.dmg) && s.kind === 0) q.slow = Math.max(q.slow || 0, 1.2); // a thrown knife slows
@@ -139,6 +140,10 @@ export function updateRaidThings() {
   game.rshots = keep;
   game.smoke = game.smoke.filter((z) => (z.t -= DT) > 0);
   for (const z of game.smoke) {
+    if (game.sk) { // a skirmish: the cloud blinds the other teams and hides its own
+      for (const q of players.values()) if (q.state === 0 && Math.hypot(q.x - z.x, q.y - z.y) <= z.r) { if (q.sk === z.sk) q.cloak = 0.4; else q.blind = Math.max(q.blind || 0, 0.4); }
+      continue;
+    }
     for (const q of players.values()) if (q.state === 0 && Math.hypot(q.x - z.x, q.y - z.y) <= z.r) q.blind = Math.max(q.blind || 0, 0.4);
     for (const r of raiders.values()) if (!r.wait && Math.hypot(r.x - z.x, r.y - z.y) <= z.r) r.cloak = 0.4;
   }
@@ -146,7 +151,7 @@ export function updateRaidThings() {
     s.t -= DT; if (s.t <= 0 || !s.owner || s.owner.wait) return false;
     if (s.arm > 0) { s.arm -= DT; return true; }
     for (const q of players.values()) {
-      if (q.state !== 0 || Math.hypot(q.x - s.x, q.y - s.y) > s.r + PLAYER_R * 0.6) continue;
+      if (q.state !== 0 || (game.sk && q.sk === s.owner.sk) || Math.hypot(q.x - s.x, q.y - s.y) > s.r + PLAYER_R * 0.6) continue;
       q.root = Math.max(q.root || 0, SNARE_ROOT); q.slow = Math.max(q.slow || 0, SNARE_SLOW);
       ev({ k: 'snare', x: r1(s.x), y: r1(s.y) }); ev({ k: 'pick', x: r1(q.x), y: r1(q.y - 22), txt: 'Snared!', col: '#9aa4b8' });
       hitHero(s.owner, q, 10);
@@ -157,26 +162,30 @@ export function updateRaidThings() {
 }
 
 // ---------- the update ----------
+// one raider's turn (a raid's raiders, or a skirmish fighter of a raider class)
+export function actRaider(r, live) {
+  const c = CLASSES[r.cls];
+  r.cd = Math.max(0, r.cd - DT); r.abcd = Math.max(0, r.abcd - DT); r.cd2 = Math.max(0, (r.cd2 || 0) - DT); r.hurt = Math.max(0, r.hurt - DT); r.invuln = Math.max(0, r.invuln - DT);
+  r.calm = (r.calm || 0) + DT; tickStatus(r);
+  if (r.state !== 0) { r.abTap = 0; r.sTap = 0; return; }
+  if (Math.abs(r.kbx) > 1 || Math.abs(r.kby) > 1) { moveCircle(r, r.kbx * DT, r.kby * DT, PLAYER_R); r.kbx *= 0.8; r.kby *= 0.8; }
+  const held = r.root > 0 || r.stun > 0, { mx, my } = r.input, len = Math.hypot(mx, my);
+  const horn = live.some((q) => q.cls === CLS_HEXER && sameSide(r, q) && Math.hypot(q.x - r.x, q.y - r.y) <= HORN_R); // the Hexer's Warhorn (covers the Hexer too)
+  if (len > 0 && !held) { const sp = c.spd * (horn ? HORN_SPD : 1) * slowBy(r); moveCircle(r, (mx / len) * sp * DT, (my / len) * sp * DT, PLAYER_R); }
+  r.a = r.input.a;
+  const busy = r.stun > 0;
+  if (r.input.f && r.cd <= 0 && !busy && !r.hostage) { r.cd = c.cd; if (c.ranged) shoot(r, c, r.cls === CLS_HEXER ? 1 : 0); else melee(r, c); }
+  if ((r.input.ab || r.abTap) && r.abcd <= 0 && !(r.silence > 0) && !busy && !r.hostage) { r.abcd = c.abcd; ability(r, c); }
+  r.abTap = 0;
+  if ((r.input.s || r.sTap) && r.cd2 <= 0 && !(r.silence > 0) && !busy && !r.hostage) secondary(r, c);
+  r.sTap = 0;
+}
 export function updateRaiders() {
   if (!raiders.size) return;
   const live = [...raiders.values()].filter((q) => !q.wait && q.state === 0);
   for (const r of raiders.values()) {
     if (r.wait) { follow(r); continue; }
-    const c = CLASSES[r.cls];
-    r.cd = Math.max(0, r.cd - DT); r.abcd = Math.max(0, r.abcd - DT); r.cd2 = Math.max(0, (r.cd2 || 0) - DT); r.hurt = Math.max(0, r.hurt - DT); r.invuln = Math.max(0, r.invuln - DT);
-    r.calm = (r.calm || 0) + DT; tickStatus(r);
-    if (r.state !== 0) { r.abTap = 0; r.sTap = 0; continue; }
-    if (Math.abs(r.kbx) > 1 || Math.abs(r.kby) > 1) { moveCircle(r, r.kbx * DT, r.kby * DT, PLAYER_R); r.kbx *= 0.8; r.kby *= 0.8; }
-    const held = r.root > 0 || r.stun > 0, { mx, my } = r.input, len = Math.hypot(mx, my);
-    const horn = live.some((q) => q.cls === CLS_HEXER && Math.hypot(q.x - r.x, q.y - r.y) <= HORN_R); // the Hexer's Warhorn (covers the Hexer too)
-    if (len > 0 && !held) { const sp = c.spd * (horn ? HORN_SPD : 1) * slowBy(r); moveCircle(r, (mx / len) * sp * DT, (my / len) * sp * DT, PLAYER_R); }
-    r.a = r.input.a;
-    const busy = r.stun > 0;
-    if (r.input.f && r.cd <= 0 && !busy && !r.hostage) { r.cd = c.cd; if (c.ranged) shoot(r, c, r.cls === CLS_HEXER ? 1 : 0); else melee(r, c); }
-    if ((r.input.ab || r.abTap) && r.abcd <= 0 && !(r.silence > 0) && !busy && !r.hostage) { r.abcd = c.abcd; ability(r, c); }
-    r.abTap = 0;
-    if ((r.input.s || r.sTap) && r.cd2 <= 0 && !(r.silence > 0) && !busy && !r.hostage) secondary(r, c);
-    r.sTap = 0;
+    actRaider(r, live);
   }
   // fallen raiders: another raider standing over them revives them; otherwise they bleed out and are out for the raid
   for (const d of raiders.values()) {

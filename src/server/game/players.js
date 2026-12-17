@@ -1,4 +1,4 @@
-import { CLASSES, BOX_SLOW, ROOT_SLOW, SKEWER_CD_LEFT, SKEWER_CRASH, SKEWER_RELEASE_STUN, SKEWER_STUN, CLS_ARTIFICER, CLS_BARD, DRAG_SLOW, DRAW_SLOW, SHIELD_SLOW, DT, SONG_HASTE, LUNGE_MAX, LUNGE_PER_HIT, LUNGE_SPD, LUNGE_TURN, PLAYER_R, QTE_DUR } from '../config.js';
+import { PARTY_CLASSES, CLASSES, BOX_SLOW, ROOT_SLOW, SKEWER_CD_LEFT, SKEWER_CRASH, SKEWER_RELEASE_STUN, SKEWER_STUN, CLS_ARTIFICER, CLS_BARD, DRAG_SLOW, DRAW_SLOW, SHIELD_SLOW, DT, SONG_HASTE, LUNGE_MAX, LUNGE_PER_HIT, LUNGE_SPD, LUNGE_TURN, PLAYER_R, QTE_DUR } from '../config.js';
 import { adrenaline, angDiff, circleHitsWall, ev, game, maxHp, moveCircle, players } from '../core/state.js';
 import { r1, r2 } from '../core/util.js';
 import { HZ } from '../data/biomes.js';
@@ -10,7 +10,8 @@ import { updateBuild } from './gadgets.js';
 import { inSanct, updateDraw, updateShield } from './classmoves.js';
 import { finishPrayer, flameTick, secondaryAttack, useAbility } from './abilities.js';
 import { tickBard } from './songs.js';
-import { tickStatus } from './raiders.js';
+import { actRaider, tickStatus } from './raiders.js';
+import { sameSide } from './teams.js';
 import { placeBomb } from './bombs.js';
 import { CHECK_RUN, rollCheck } from './checks.js';
 import { basicAttack, hurtEnemy } from './combat.js';
@@ -27,7 +28,12 @@ function skewerCrash(p, L, e) {
   ev({ k: 'pick', x: r1(p.x), y: r1(p.y - 22), txt: 'Impaled!', col: '#ffa24d' });
 }
 export function updatePlayers() {
+  const sk = !!game.sk, all = sk ? game.enemies : null, live = sk ? [...players.values()].filter((q) => q.state === 0) : null;
   for (const p of players.values()) {
+    if (sk) { // a skirmish: raider classes take their own turn, and each fighter's attacks see only the other teams' stand-ins (so a friend is never struck, stunned or rooted by them)
+      if (p.cls >= PARTY_CLASSES) { actRaider(p, live); continue; }
+      game.enemies = all.filter((e) => !e.px || e.px.sk !== p.sk);
+    }
     p.cd = Math.max(0, p.cd - DT); p.abcd = Math.max(0, p.abcd - DT); p.cd2 = Math.max(0, (p.cd2 || 0) - DT);
     p.hurt = Math.max(0, p.hurt - DT); p.invuln = Math.max(0, p.invuln - DT); p.bombCd = Math.max(0, p.bombCd - DT);
     p.stealth = Math.max(0, p.stealth - DT); if (p.chainT > 0) p.chainT -= DT;
@@ -105,11 +111,12 @@ export function updatePlayers() {
     p.sTap = 0;
     if (wantBomb && p.bombCd <= 0) placeBomb(p);
   }
+  if (sk) game.enemies = all;
   // downed players: bleed out unless someone is reviving them
   for (const d of players.values()) {
     if (d.state !== 1) continue;
     let helper = false;
-    for (const q of players.values()) if (q.state === 0 && Math.hypot(q.x - d.x, q.y - d.y) < 30) { helper = true; break; }
+    for (const q of players.values()) if (q.state === 0 && sameSide(q, d) && Math.hypot(q.x - d.x, q.y - d.y) < 30) { helper = true; break; }
     if (helper) {
       d.rev += DT / 3;
       if (d.rev >= 1) {
@@ -119,7 +126,7 @@ export function updatePlayers() {
     } else {
       d.rev = Math.max(0, d.rev - DT / 6);
       if (!inSanct(d) && !d.cap && !d.captor) d.downT -= DT; // consecrated ground holds off bleeding out, and a hostage does not bleed
-      if (d.downT <= 0) { d.state = 2; d.hp = 0; ev({ k: 'msg', text: `${d.name} bled out (returns next floor)` }); }
+      if (d.downT <= 0) { d.state = 2; d.hp = 0; if (!sk) ev({ k: 'msg', text: `${d.name} bled out (returns next floor)` }); }
     }
   }
 }

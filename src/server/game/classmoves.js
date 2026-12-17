@@ -5,6 +5,7 @@ import { r1, r2 } from '../core/util.js';
 import { takeSneak } from './checks.js';
 import { basicAttack } from './combat.js';
 import { secondaryAttack } from './abilities.js';
+import { sameSide } from './teams.js';
 
 // ---------- Warrior: the raised shield ----------
 export const shieldCap = (p) => maxHp(p) * SHIELD_CAP;
@@ -71,7 +72,7 @@ export function updateSanct() {
       z.tk += 0.5;
       const heal = Math.max(1, Math.round((SANCT_HEAL + SANCT_HEAL_LVL * game.level) * 0.5));
       for (const q of players.values()) {
-        if (q.state !== 0 || q.hp >= maxHp(q) || Math.hypot(q.x - z.x, q.y - z.y) > z.r) continue;
+        if (q.state !== 0 || q.hp >= maxHp(q) || !sameSide(z.owner, q) || Math.hypot(q.x - z.x, q.y - z.y) > z.r) continue;
         const add = Math.min(maxHp(q) - q.hp, Math.round(heal * hexMul(q))); q.hp += add; if (q !== z.owner) z.owner.stat.healed += add;
         ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: add, t: 2 });
       }

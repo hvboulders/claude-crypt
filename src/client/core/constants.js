@@ -16,6 +16,7 @@ const CLS = [
 ];
 const CLS_BARD = 6, CLS_ARTIFICER = 7, PARTY_N = 8, CLS_CUTPURSE = 8, CLS_BRIGAND = 9, CLS_SABOTEUR = 10, CLS_HEXER = 11; // indexes into CLS (mirrors the server): the first eight are the party's, the rest raiders'
 const isRaider = (c) => c >= PARTY_N;
+const SK_COLS = ['#ff5a5a', '#4da3ff', '#5fdc7a', '#ffd34d'], SK_NAMES = ['Red', 'Blue', 'Green', 'Gold']; // Skirmish team colours and names (mirror the server)
 let bardHold = 0; // touch: the Bard's notepad stays open until this time (performance.now())
 const ECOL = ['#6bd36b', '#d8d8e0', '#9b6bd3', '#4f8f3a', '#c0392b', '#7a4fb0'];
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');

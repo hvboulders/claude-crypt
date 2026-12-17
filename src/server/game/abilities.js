@@ -9,6 +9,7 @@ import { takeSneak } from './checks.js';
 import { gather, salvage } from './gadgets.js';
 import { damagePlayer, hurtEnemy, meleeHit } from './combat.js';
 import { raiseDowned, spawnSanct } from './classmoves.js';
+import { hostileProxy, sameSide } from './teams.js';
 
 // ---------- secondary attacks ----------
 export function shot(p, a, o) { // a projectile leaving the player (the same list the Ranger's arrows live in)
@@ -110,7 +111,7 @@ export function updateFlasks() {
     ev({ k: 'shatter', x: r1(f.tx), y: r1(f.ty), r: POOL_R });
     for (const e of game.enemies) {
       const d = Math.hypot(e.x - f.tx, e.y - f.ty);
-      if (!e.alive || d > POOL_R + ETYPES[e.type].r || !los(f.tx, f.ty, e.x, e.y)) continue;
+      if (!e.alive || d > POOL_R + ETYPES[e.type].r || !los(f.tx, f.ty, e.x, e.y) || !hostileProxy(e, f.owner)) continue;
       hurtEnemy(e, f.dmg * FLASK_DMG, f.owner, 70, Math.atan2(e.y - f.ty, e.x - f.tx), false);
       ignite(e, f.dmg * POOL_DMG, POOL_BURN, f.owner);
     }
@@ -123,7 +124,7 @@ export function updateFlasks() {
     if (q.t <= 0) continue;
     if (q.tk <= 0) { // everything standing in the fire keeps burning
       q.tk += POOL_TICK;
-      for (const e of game.enemies) if (e.alive && Math.hypot(e.x - q.x, e.y - q.y) <= q.r + ETYPES[e.type].r) ignite(e, q.dmg, POOL_BURN, q.owner);
+      for (const e of game.enemies) if (e.alive && hostileProxy(e, q.owner) && Math.hypot(e.x - q.x, e.y - q.y) <= q.r + ETYPES[e.type].r) ignite(e, q.dmg, POOL_BURN, q.owner);
     }
     live.push(q);
   }
@@ -181,7 +182,7 @@ export function finishPrayer(p, res) {
   const mult = { perfect: 1.6, good: 1, poor: 0.5, fizzle: 0.35 }[res], r = res === 'perfect' ? 130 : 110;
   const heal = (40 + 4 * game.level) * mult;
   for (const q of players.values()) {
-    if (q.state !== 0 || Math.hypot(q.x - p.x, q.y - p.y) > r) continue;
+    if (q.state !== 0 || !sameSide(p, q) || Math.hypot(q.x - p.x, q.y - p.y) > r) continue;
     const add = Math.min(maxHp(q) - q.hp, Math.round(heal * hexMul(q)));
     q.hp += add; if (q !== p) p.stat.healed += add;
     ev({ k: 'dmg', x: r1(q.x), y: r1(q.y - 10), v: Math.round(add), t: 2 });
@@ -244,7 +245,7 @@ export function ignite(e, dmg, time, owner) {
 export function explodeFire(b, x, y) {
   ev({ k: 'blast', x: r1(x), y: r1(y), r: FIRE_R });
   for (const e of game.enemies) {
-    if (!e.alive) continue;
+    if (!e.alive || !hostileProxy(e, b.owner)) continue;
     const d = Math.hypot(e.x - x, e.y - y), T = ETYPES[e.type];
     if (d > FIRE_R + T.r) continue;
     const ang = Math.atan2(e.y - y, e.x - x), dm = b.dmg * (1 - 0.4 * Math.min(1, d / (FIRE_R + T.r)));
@@ -273,7 +274,7 @@ export function updateArrows() {
       b.y += Math.sin(b.a) * stepLen;
       if (wallAt(b.x, b.y)) { if (b.fire) explodeFire(b, px, py); dead = true; break; }
       for (const e of game.enemies) {
-        if (!e.alive || Math.hypot(e.x - b.x, e.y - b.y) > ETYPES[e.type].r + (b.fire ? 6 : 3) || (b.hit && b.hit.has(e.id))) continue;
+        if (!e.alive || Math.hypot(e.x - b.x, e.y - b.y) > ETYPES[e.type].r + (b.fire ? 6 : 3) || (b.hit && b.hit.has(e.id)) || !hostileProxy(e, b.owner)) continue;
         if (b.fire) { explodeFire(b, b.x, b.y); dead = true; break; }
         hurtEnemy(e, b.dmg, b.owner, 60, b.a, !!b.crit);
         if (e.alive && b.owner.cls === 3 && !b.bolt && (!b.kind || b.kind === 8)) lodge(e, b.owner, b.lodgeN || 1); // a Ranger's arrow stays stuck in what it hit
@@ -282,7 +283,7 @@ export function updateArrows() {
           if (e.cold >= CHILL_HITS) { e.cold = 0; e.frozen = resists(e) ? 0.6 : 1.2; e.burn = null; ev({ k: 'ring', x: r1(e.x), y: r1(e.y), r: 16, c: '#9be9ff' }); }
         }
         if (b.bolt) { // arcane bolts burst on impact, hurting everything close to the target
-          for (const o of game.enemies) if (o !== e && o.alive && Math.hypot(o.x - e.x, o.y - e.y) <= BOLT_SPLASH + ETYPES[o.type].r) hurtEnemy(o, b.dmg * 0.55, b.owner, 40, Math.atan2(o.y - e.y, o.x - e.x), false);
+          for (const o of game.enemies) if (o !== e && o.alive && hostileProxy(o, b.owner) && Math.hypot(o.x - e.x, o.y - e.y) <= BOLT_SPLASH + ETYPES[o.type].r) hurtEnemy(o, b.dmg * 0.55, b.owner, 40, Math.atan2(o.y - e.y, o.x - e.x), false);
           ev({ k: 'burst', x: r1(b.x), y: r1(b.y), r: BOLT_SPLASH });
         }
         if (b.pierce > 0) { (b.hit || (b.hit = new Set())).add(e.id); b.pierce--; continue; } // a note passes through its first target
@@ -291,6 +292,7 @@ export function updateArrows() {
       }
       if (!dead && b.holy) { // the holy bolt heals the first hurt ally it touches
         for (const q of players.values()) {
+          if (!sameSide(b.owner, q)) continue;
           if (q !== b.owner && q.state === 1 && Math.hypot(q.x - b.x, q.y - b.y) <= PLAYER_R + 8) { raiseDowned(b.owner, q); dead = true; break; } // it reaches a downed ally: up they get
           if (q === b.owner || q.state !== 0 || q.hp >= maxHp(q) || Math.hypot(q.x - b.x, q.y - b.y) > PLAYER_R + 8) continue;
           const add = Math.min(maxHp(q) - q.hp, Math.round(b.heal * hexMul(q))); q.hp += add; b.owner.stat.healed += add;

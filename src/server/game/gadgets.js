@@ -3,6 +3,7 @@ import { abMax, angDiff, ev, game, los, moveCircle, pdm, players, wallAt } from 
 import { r1 } from '../core/util.js';
 import { ETYPES, resists } from '../data/enemies.js';
 import { hurtEnemy } from './combat.js';
+import { hostileProxy, sameSide } from './teams.js';
 
 // ---------- the Artificer ----------
 // Kills drop scrap (Cogs, Coils, Crystals) whenever an Artificer is in the party; only the Artificer can pick it up. The satchel (p.bag = [cogs, coils, crystals]) holds
@@ -143,7 +144,7 @@ export function updateGadgets() {
     if (g.type === 0) { // Sentry
       if (g.cdT <= 0) {
         let tgt = null, bd = SENTRY_RANGE;
-        for (const e of game.enemies) { if (!e.alive || !e.awake) continue; const d = Math.hypot(e.x - g.x, e.y - g.y); if (d < bd && los(g.x, g.y, e.x, e.y)) { tgt = e; bd = d; } }
+        for (const e of game.enemies) { if (!e.alive || !e.awake || !hostileProxy(e, o)) continue; const d = Math.hypot(e.x - g.x, e.y - g.y); if (d < bd && los(g.x, g.y, e.x, e.y)) { tgt = e; bd = d; } }
         if (tgt) {
           const a = Math.atan2(tgt.y - g.y, tgt.x - g.x), twin = g.n >= 6;
           for (const off of twin ? [-0.09, 0.09] : [0]) game.arrows.push({ x: g.x + Math.cos(a) * 10, y: g.y + Math.sin(a) * 10, a: a + off, owner: o, dmg: dmg * SENTRY_DMG, life: 0.55, spd: 440, kind: 7 });
@@ -154,7 +155,7 @@ export function updateGadgets() {
       if (g.cdT <= 0) {
         const pts = [];
         for (const e of game.enemies) {
-          if (!e.alive || Math.hypot(e.x - g.x, e.y - g.y) > COIL_R + ETYPES[e.type].r || !los(g.x, g.y, e.x, e.y)) continue;
+          if (!e.alive || !hostileProxy(e, o) || Math.hypot(e.x - g.x, e.y - g.y) > COIL_R + ETYPES[e.type].r || !los(g.x, g.y, e.x, e.y)) continue;
           pts.push([r1(e.x), r1(e.y)]);
           hurtEnemy(e, dmg * COIL_DMG, o, 40, Math.atan2(e.y - g.y, e.x - g.x), false);
           if (e.alive && !resists(e)) { e.stun = Math.max(e.stun || 0, COIL_STUN); e.wind = 0; e.charge = null; }
@@ -162,7 +163,7 @@ export function updateGadgets() {
         if (pts.length) { g.cdT = COIL_GAP; ev({ k: 'coil', x: r1(g.x), y: r1(g.y), r: COIL_R, pts: pts.slice(0, 6) }); } else g.cdT = 0.15;
       }
     } else if (g.type === 2) { // Ward Pylon: allies inside take less damage, and enemy projectiles that fly in are shot down
-      for (const q of players.values()) if (q.state === 0 && Math.hypot(q.x - g.x, q.y - g.y) <= PYLON_R) q.ward = Math.max(q.ward, 0.25);
+      for (const q of players.values()) if (q.state === 0 && sameSide(o, q) && Math.hypot(q.x - g.x, q.y - g.y) <= PYLON_R) q.ward = Math.max(q.ward, 0.25);
       const before = game.eshots.length;
       game.eshots = game.eshots.filter((s) => { if (Math.hypot(s.x - g.x, s.y - g.y) > PYLON_R) return true; ev({ k: 'ring', x: r1(s.x), y: r1(s.y), r: 10, c: '#9be9ff' }); return false; });
       g.blocked = before - game.eshots.length;
@@ -172,10 +173,10 @@ export function updateGadgets() {
         if (g.shell.t <= 0) {
           const s = g.shell; g.shell = null;
           ev({ k: 'blast', x: r1(s.x), y: r1(s.y), r: MORTAR_R });
-          for (const e of game.enemies) { const d = Math.hypot(e.x - s.x, e.y - s.y); if (e.alive && d <= MORTAR_R + ETYPES[e.type].r) hurtEnemy(e, dmg * MORTAR_DMG, o, 110, Math.atan2(e.y - s.y, e.x - s.x), false); }
+          for (const e of game.enemies) { const d = Math.hypot(e.x - s.x, e.y - s.y); if (e.alive && hostileProxy(e, o) && d <= MORTAR_R + ETYPES[e.type].r) hurtEnemy(e, dmg * MORTAR_DMG, o, 110, Math.atan2(e.y - s.y, e.x - s.x), false); }
         }
       } else if (g.cdT <= 0) {
-        const cand = game.enemies.filter((e) => e.alive && e.awake && Math.hypot(e.x - g.x, e.y - g.y) <= MORTAR_RANGE);
+        const cand = game.enemies.filter((e) => e.alive && e.awake && hostileProxy(e, o) && Math.hypot(e.x - g.x, e.y - g.y) <= MORTAR_RANGE);
         if (cand.length) { const e = cand[Math.floor(Math.random() * cand.length)]; g.shell = { x: e.x, y: e.y, t: MORTAR_FUSE }; g.cdT = MORTAR_GAP; } else g.cdT = 0.3;
       }
     }

@@ -156,3 +156,10 @@ export const HOARD_R = 44, HOARD_OPEN = 1.2, HOARD_TIME = 40, HOARD_WAVE = 7; //
 export const CAPTIVE_R = 46, CAPTIVE_FREE = 3; // the captive: stand by the cage for this long, then the guards return
 export const SHARD_N = 3, SHARD_R = 24; // the shard hunt
 export const BOUNTY_HP = 3.4, BOUNTY_DMG = 1.35; // the bounty: a champion with this much more health and bite
+
+// Skirmish: team versus team in an arena, any of the twelve classes (game/skirmish.js)
+export const SK_MAX = 16, SK_LEVEL = 4, SK_TIME = 480, SK_COUNTDOWN = 5, SK_OVER = 14; // players per room, the fixed level everyone fights at, round length (s), countdown (s) and how long the result stays up (s)
+export const SK_LIMIT = [0, 0, 30, 36, 42]; // points to win, by number of teams
+export const SK_DOWN = 5, SK_RESPAWN = 3, SK_SAFE = 2.2; // a fallen fighter can be picked up for SK_DOWN seconds, then returns at their base after SK_RESPAWN (and is untouchable for SK_SAFE)
+export const SK_CP_R = 66, SK_CP_RATE = 2, SK_REGEN_AFTER = 4, SK_REGEN = 0.025, SK_PART_EVERY = 4; // the control point: its radius and seconds per point; out-of-combat regeneration; the Artificer's scrap trickle
+export const SK_COLS = ['#ff5a5a', '#4da3ff', '#5fdc7a', '#ffd34d'], SK_NAMES = ['Red', 'Blue', 'Green', 'Gold'];

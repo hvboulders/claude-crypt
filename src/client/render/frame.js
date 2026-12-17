@@ -71,6 +71,7 @@ function frame(now) {
   }
   drawPuzzles(now);
   drawGoals(now);
+  if (skFlo) drawSkWorld(now);
   drawTouchAim();
   // shopkeeper
   const nearShop = !myTeam && shopDist() < SHOP_OPEN;
@@ -372,12 +373,14 @@ function frame(now) {
       ctx.globalAlpha = .45; ctx.fillStyle = '#9a9ab0'; ctx.fillRect(p.x - 2, p.y - 9, 4, 18); ctx.fillRect(p.x - 7, p.y - 4, 14, 4); ctx.globalAlpha = 1;
       continue;
     }
+    const tc = p.sk >= 0 && skFlo ? SK_COLS[p.sk] : null; // Skirmish: the team's colour
+    if (tc && p.state <= 1) { ctx.save(); ctx.strokeStyle = tc; ctx.globalAlpha = .75; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(p.x, p.y + 8, 15, 7, 0, 0, 6.283); ctx.stroke(); ctx.restore(); }
     if (p.state === 1) {
       ctx.globalAlpha = .6; ctx.fillStyle = c.col; ctx.beginPath(); ctx.ellipse(p.x, p.y + 3, 11, 6, 0, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
       ctx.strokeStyle = `rgba(255,80,80,${.5 + .4 * Math.sin(now / 150)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, 20, 0, 6.283); ctx.stroke();
       if (p.rev > 0) { ctx.strokeStyle = '#7dffa0'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(p.x, p.y, 20, -1.57, -1.57 + 6.283 * p.rev); ctx.stroke(); }
-      ctx.fillStyle = '#ff6b6b'; ctx.fillText('DOWN', p.x, p.y - 26);
-      ctx.fillStyle = '#fff'; ctx.fillText(nameOf.get(id) || '', p.x, p.y - 36);
+      ctx.fillStyle = '#ff6b6b'; ctx.fillText(skFlo && skS ? 'DOWN ' + Math.ceil((skS.dn.find((q) => q[0] === id) || [0, 0, 0])[2]) + 's' : 'DOWN', p.x, p.y - 26);
+      ctx.fillStyle = tc || '#fff'; ctx.fillText(nameOf.get(id) || '', p.x, p.y - 36);
       continue;
     }
     ctx.globalAlpha = p.st || (p.sfx & 256) ? .42 : 1; // hidden (Stealth, or in the Cutpurse's smoke)
@@ -414,9 +417,9 @@ function frame(now) {
     }
     drawBuffAuras(p, now);
     ctx.fillStyle = c.col; ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, 6.283); ctx.fill();
-    ctx.lineWidth = id === myId ? 2.5 : isRaider(p.cls) ? 2.2 : 1.5; ctx.strokeStyle = id === myId ? '#fff' : isRaider(p.cls) ? '#d6704a' : 'rgba(0,0,0,.6)'; ctx.stroke();
+    ctx.lineWidth = id === myId ? 2.5 : isRaider(p.cls) ? 2.2 : 1.5; ctx.strokeStyle = id === myId ? '#fff' : tc || (isRaider(p.cls) ? '#d6704a' : 'rgba(0,0,0,.6)'); ctx.stroke();
     drawStatus(p, now); ctx.fillStyle = '#fff';
-    ctx.fillStyle = '#fff'; ctx.fillText(nameOf.get(id) || (isRaider(p.cls) ? c.n : ''), p.x, p.y - 17);
+    ctx.fillStyle = tc || '#fff'; ctx.fillText(nameOf.get(id) || (isRaider(p.cls) ? c.n : ''), p.x, p.y - 17);
     if (idleL.length && idleL.some((q) => q[0] === id)) { ctx.font = '12px system-ui'; ctx.fillText('\u{1F4A4}', p.x + 16, p.y - 24 + Math.sin(now / 500) * 2); ctx.font = '600 10px system-ui'; }
     if (p.hp < p.mh) {
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(p.x - 11, p.y + 12, 22, 3);

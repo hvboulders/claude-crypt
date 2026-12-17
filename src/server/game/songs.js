@@ -3,6 +3,7 @@ import { ev, game, players } from '../core/state.js';
 import { r1 } from '../core/util.js';
 import { ETYPES } from '../data/enemies.js';
 import { hasRelic } from '../data/relics.js';
+import { hostile, sameSide } from './teams.js';
 
 // ---------- the Bard ----------
 // Hold the ability key to play: the arrow keys (or WASD) become notes instead of movement, and you stand still while you do. Play a song's four notes in order
@@ -31,10 +32,16 @@ export function castSong(p, i) {
   let n = 0; const key = BUFF_OF[S.id];
   if (key) {
     for (const q of players.values()) {
-      if (q.state !== 0 || Math.hypot(q.x - p.x, q.y - p.y) > BARD_R) continue;
+      if (q.state !== 0 || !sameSide(p, q) || Math.hypot(q.x - p.x, q.y - p.y) > BARD_R) continue;
       q.buff[key] = Math.max(q.buff[key], S.dur);
       if (q !== p) n++;
       ev({ k: 'ring', x: r1(q.x), y: r1(q.y), r: 20, c: S.col });
+    }
+  } else if (game.sk) { // Discord in a skirmish: the other teams' fighters near you are slowed
+    for (const q of players.values()) {
+      if (q.state !== 0 || !hostile(p, q) || Math.hypot(q.x - p.x, q.y - p.y) > BARD_R) continue;
+      q.slow = Math.max(q.slow || 0, S.dur * 0.5); n++;
+      ev({ k: 'ring', x: r1(q.x), y: r1(q.y), r: 16, c: S.col });
     }
   } else { // Discord: the enemies near you slow down and take more damage
     for (const e of game.enemies) {

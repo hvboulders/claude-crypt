@@ -1,4 +1,4 @@
-import { BOMB_START, CHAT_MAX, PARTY_CLASSES, SHRIEK_MSG_MAX, CLASSES, SONGS, EMOTE_COUNT, FRIENDLY_FIRE, KICK_IDLE_SECS, MAX_PLAYERS, PARK_MS, PASSWORD, PIN_MAX, PLAYER_R, TILE, VIS, VIS2, allocPinId, kickBans } from '../config.js';
+import { SK_MAX, SK_NAMES, BOMB_START, CHAT_MAX, PARTY_CLASSES, SHRIEK_MSG_MAX, CLASSES, SONGS, EMOTE_COUNT, FRIENDLY_FIRE, KICK_IDLE_SECS, MAX_PLAYERS, PARK_MS, PASSWORD, PIN_MAX, PLAYER_R, TILE, VIS, VIS2, allocPinId, kickBans } from '../config.js';
 import { CENSOR_ON, isBad, maskBad } from '../core/censor.js';
 import { MAX_ROOMS, allocPid, circleHitsWall, cleanRoomName, curLob, enter, ev, game, lobbies, los, makeLobby, maxHp, parked, players, raiders, roomSlug } from '../core/state.js';
 import { dayKey } from '../core/util.js';
@@ -10,6 +10,7 @@ import { POTION_MAX, SHOP_ITEMS, SHRINE_ITEMS, newSh, newUps } from '../data/sho
 import { MARK_BONUS, MARK_GAP, MARK_SECS, newStat } from '../data/teamwork.js';
 import { qtePress } from '../game/abilities.js';
 import { newRaider, raidOpen } from '../game/raid.js';
+import { skAutoClass, skInit, skPick, skRespawn, skStart } from '../game/skirmish.js';
 import { bardNote } from '../game/songs.js';
 import { buildAdjust, giveStarter } from '../game/gadgets.js';
 import { angerShopkeeper, doCheck, nearShop, sendChecks } from '../game/checks.js';
@@ -76,16 +77,20 @@ export function onMessage(client, text) {
     if (!lob) {
       if (!m.create && !day) { send(client, { t: 'noroom', why: 'gone' }); return; }
       if (lobbies.size >= MAX_ROOMS) { send(client, { t: 'noroom', why: 'max', max: MAX_ROOMS }); return; }
-      lob = makeLobby(cleanRoomName(rawRoom) || want, want, { raids: m.raids === 0 || m.raids === false ? false : true, daily: day || '' }); // (the room's creator sets whether raiding parties are allowed, and how many may play)
+      lob = makeLobby(cleanRoomName(rawRoom) || want, want, { raids: m.raids === 0 || m.raids === false ? false : true, daily: day || '', skirmish: m.sk && !day ? Math.max(2, Math.min(4, Number(m.skn) | 0 || 2)) : 0 }); // (the room's creator sets whether raiding parties are allowed, and how many may play)
     }
     enter(lob); client.lob = lob;
-    if (players.size >= MAX_PLAYERS) { send(client, { t: 'full' }); return; }
-    if (m.raider) { joinRaider(client, m, lob); return; }
-    const tok = typeof m.tok === 'string' && /^[\w-]{8,40}$/.test(m.tok) && ![...players.values()].some((q) => q.tok === m.tok) ? m.tok : '';
+    const SKM = !!game.sk; // a skirmish room: any of the twelve classes, on a team
+    if (SKM !== !!m.sk) { send(client, { t: 'noroom', why: SKM ? 'skirmish' : 'dungeon' }); return; }
+    if (players.size >= (SKM ? SK_MAX : MAX_PLAYERS)) { send(client, { t: 'full' }); return; }
+    if (SKM && !players.size) { skStart(game.sk.n); game.sk.round = 1; } // (an empty room starts fresh)
+    if (m.raider && !SKM) { joinRaider(client, m, lob); return; }
+    const tok = !SKM && typeof m.tok === 'string' && /^[\w-]{8,40}$/.test(m.tok) && ![...players.values()].some((q) => q.tok === m.tok) ? m.tok : '';
     const back = tok && parked.get(tok);
     const resume = back && Date.now() - back.t < PARK_MS && (m.cls === 'auto' || Number(m.cls) === back.cls) ? back : null;
     if (back) parked.delete(tok);
-    const cls = resume ? resume.cls : m.cls === 'auto' ? autoClass() : Math.max(0, Math.min(PARTY_CLASSES - 1, Number(m.cls) | 0));
+    const skTeam = SKM ? skPick(Number.isInteger(m.skteam) ? m.skteam : -1) : 0;
+    const cls = SKM ? (m.cls === 'auto' ? skAutoClass(skTeam) : Math.max(0, Math.min(CLASSES.length - 1, Number(m.cls) | 0))) : resume ? resume.cls : m.cls === 'auto' ? autoClass() : Math.max(0, Math.min(PARTY_CLASSES - 1, Number(m.cls) | 0));
     const p = {
       id: allocPid(), client, name: cleanName(m.name), cls,
       x: 0, y: 0, a: 0, hp: 1, state: 0, cd: 0, abcd: 0, hurt: 0, invuln: 0, downT: 0, rev: 0,
@@ -100,6 +105,13 @@ export function onMessage(client, text) {
       p.hp = Math.max(Math.ceil(maxHp(p) * 0.25), Math.round(maxHp(p) * resume.hpf));
     } else p.hp = maxHp(p);
     game.dirty = true; game.emptySince = 0;
+    if (SKM) { // into the arena at their team's base (no shop, shrines, relics or gear here: everyone fights at the same level)
+      client.player = p; players.set(p.id, p); skInit(p, skTeam); skRespawn(p, true);
+      send(client, initMsg(p, lob)); send(client, floorMsg()); send(client, pinsMsg());
+      ev({ k: 'msg', text: `${p.name} (${CLASSES[cls].name}) joined the ${SK_NAMES[skTeam]} team` });
+      send(client, { t: 'chat', pid: 0, name: '', c: 0, text: `You are on the ${SK_NAMES[skTeam]} team. Take down the other teams and hold the shrine in the middle alone for points. A fallen fighter can be picked up by a teammate for a few seconds, then returns at the base.`, sys: 1 });
+      sendRoster(); return;
+    }
     // join next to a living party member if there is one
     const buddy = [...players.values()].find((q) => q.state === 0);
     placePlayer(p, !resume);
@@ -128,6 +140,7 @@ export function onMessage(client, text) {
   if (client.lob && client.lob !== curLob) enter(client.lob);
   if (m.t !== 'in') p.activeT = Date.now(); // anything but the constant stream of input packets counts as being here
   if (p.team && m.t !== 'in' && m.t !== 'chat' && m.t !== 'cf') return; // raiders only move, fight and talk (to each other)
+  if (game.sk && (m.t === 'endrun' || m.t === 'kick' || m.t === 'buy' || m.t === 'shrine' || m.t === 'give' || m.t === 'potion' || m.t === 'bomb' || m.t === 'shopfight' || m.t === 'check')) return; // none of those exist in an arena
   if (m.t === 'endrun') {
     if (game.endVotes.has(p.id)) game.endVotes.delete(p.id);
     else { game.endVotes.add(p.id); if (game.endVotes.size === 1) game.endVoteT = Date.now(); }

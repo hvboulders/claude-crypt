@@ -10,6 +10,7 @@ import { updateDrag } from './drag.js';
 import { updatePlayers } from './players.js';
 import { addProxies, dropProxies, raidCancel, raidOnDescend, updateRaid } from './raid.js';
 import { updateRaiders } from './raiders.js';
+import { skTick } from './skirmish.js';
 import { broadcastAll, broadcastState } from '../net/broadcast.js';
 import { pinsMsg } from '../net/session.js';
 import { housekeeping } from '../social/housekeeping.js';
@@ -28,6 +29,7 @@ export function tick() {
     const now = Date.now(), keep = game.pins.filter((q) => now - q.t < PIN_LIFE);
     if (keep.length !== game.pins.length) { game.pins = keep; broadcastAll(pinsMsg()); }
   }
+  if (game.sk) { if (players.size) skTick(); broadcastState(); return; } // a skirmish room: no floors, monsters or loot (game/skirmish.js)
   if (game.phase === 'trans') {
     game.timer -= DT;
     if (game.timer <= 0) {

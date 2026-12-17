@@ -111,6 +111,9 @@
   <button id="reLb" type="button" style="display:none">🏆 Leaderboard</button>
 </div></div>
 
+<div id="skbar"></div>
+<button id="skleave" type="button" title="Leave the arena and go back to the lobby">Leave arena</button>
+<div id="skres"><div class="rr"><b id="skT"></b><span id="skD"></span><table id="skTb"></table><small id="skN"></small></div></div>
 <div id="raidres"><div class="rr"><b id="rrT"></b><span id="rrD"></span></div></div>
 <div id="raidgone"><div class="box"><h1>RAID OVER</h1><div class="why" id="rgWhy"></div><button id="rgNew" type="button">Back to the lobby</button></div></div>
 <div id="goalbar"></div><div id="raidbar"></div><div id="raidwait"></div><div id="blind"></div>
@@ -132,14 +135,18 @@
   <h1>CRYPT</h1>
   <p>Fight your way down through the dungeon as a party. Slay each floor's boss, gather everyone at the stairs, and descend. Bombs (B) break rocks — and something may be hiding behind a cracked wall.
   <b id="ffwarn" style="color:#ff9f43;display:none">Careful — friendly fire is ON, so your attacks can hurt your friends too.</b></p>
+  <div id="modePick"><button type="button" id="mdCoop" class="on">🗡 Dungeon co-op</button><button type="button" id="mdSk">⚔ Skirmish</button></div>
+  <p id="skInfo" style="display:none">Team deathmatch in a walled arena: 2 to 4 teams, any hero or raider class on any team. Take enemies down, revive your own, and hold the central shrine to score. First team to the point limit wins the round.</p>
   <div id="rooms"><div class="rh">ROOM</div>
     <input id="roomName" maxlength="20" placeholder="Room name" autocomplete="off" value="Main">
     <div id="roomList"></div><div id="roomNote"></div></div>
   <div id="roomOpts" style="display:none"><div class="rh">NEW ROOM</div>
-    <label><input type="checkbox" id="optRaids" checked><span>Allow raiding parties <small>(other players can sign up as raiders against the party)</small></span></label>
+    <label id="optSkWrap" style="display:none"><span>Teams <small>(fighters are balanced across them)</small></span><select id="optSkN"><option value="2">2 teams</option><option value="3">3 teams</option><option value="4">4 teams</option></select></label>
+    <label id="optRaidsWrap"><input type="checkbox" id="optRaids" checked><span>Allow raiding parties <small>(other players can sign up as raiders against the party)</small></span></label>
 </div>
   <div id="partyline"></div>
   <div id="teamPick" style="display:none"><button type="button" id="tmHero" class="on">⚔ Heroes</button><button type="button" id="tmRaid">🏴 Raiders</button></div>
+  <div id="skTeams" style="display:none"></div>
   <div id="raidLine" style="display:none"></div>
   <div id="classes"></div>
   <div id="rclasses" style="display:none"></div>
@@ -183,6 +190,7 @@
 <script src="/src/client/render/drag.js"></script>
 <script src="/src/client/render/raid.js"></script>
 <script src="/src/client/render/goals.js"></script>
+<script src="/src/client/render/skirmish.js"></script>
 <script src="/src/client/render/frame.js"></script>
 <script src="/src/client/render/minimap.js"></script>
 <script src="/src/client/render/hud.js"></script>

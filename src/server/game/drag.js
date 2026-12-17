@@ -1,4 +1,5 @@
 import { gadgetNearest } from './gadgets.js';
+import { sameSide } from './teams.js';
 import { CLS_ARTIFICER, DT, DRAG_BREAK, DRAG_GAP, DRAG_IDLE_SECS, DRAG_REACH, DRAG_SPEED, PLAYER_R } from '../config.js';
 import { ev, game, moveCircle, players } from '../core/state.js';
 
@@ -31,7 +32,7 @@ export function updateDrag() {
     if (!p.input.dg || p.state !== 0 || p.qte || p.flame || p.carry) continue; // (an Artificer carrying a gadget has its hands full)
     let best = null, bd = DRAG_REACH;
     for (const q of players.values()) {
-      if (q === p || q.draggedBy || !draggable(q, now)) continue;
+      if (q === p || q.draggedBy || !sameSide(p, q) || !draggable(q, now)) continue;
       const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { best = q; bd = d; }
     }
     if (best && p.cls === CLS_ARTIFICER && gadgetNearest(p) <= bd) best = null; // one of your own gadgets is closer: the carry key picks that up instead (updateCarry)

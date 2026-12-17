@@ -6,7 +6,7 @@ const setCss = (id, prop, v) => { const e = _el(id), k = '_' + prop; if (e[k] !=
 let partySig = '';
 function updateHud(me, dt) {
   flash = Math.max(0, flash - dt * 2.5); setCss('flash', 'opacity', flash > .01 ? flash.toFixed(2) : '0');
-  setText('floor', xroads ? 'The Crossroads' : `Floor ${depth}${biome ? ' · ' + biome[1] : ''}`); setText('lv', level); setCss('xpfill', 'width', Math.min(100, 100 * xp / xpn).toFixed(1) + '%');
+  setText('floor', skS ? `Arena · Round ${skS.rn}` : xroads ? 'The Crossroads' : `Floor ${depth}${biome ? ' · ' + biome[1] : ''}`); setText('lv', level); setCss('xpfill', 'width', Math.min(100, 100 * xp / xpn).toFixed(1) + '%');
   if (me) {
     setCss('hpbar', 'width', (100 * me.hp / me.mh).toFixed(1) + '%'); setCss('hpbar', 'background', hpCol(me.hp / me.mh));
     setText('hptxt', `${me.hp} / ${me.mh}`);
@@ -25,11 +25,12 @@ function updateHud(me, dt) {
     const sn = SEC[me.cls][me.cls === 5 ? me.elem | 0 : 0], sr = 1 - (me.s2 || 0);
     setCss('sbbar', 'width', (100 * sr).toFixed(1) + '%'); setCss('sbbar', 'background', sr >= 1 ? '#8fd0ff' : '#4a5a70');
     setText('sbtxt', sr >= 1 ? `Q / middle-click: ${sn}` : `${sn} recharging`);
-    if (myTeam) setText('bombtxt', raidHint(me)); else setText('bombtxt', TOUCH ? `💣 ${me.bombs == null ? 0 : me.bombs}  ·  🧪 ${myPots}/${POT_MAX}` + (me.st ? '  ·  🥷 hidden' : '') : `💣 ${me.bombs == null ? 0 : me.bombs}  ·  B: bomb  ·  🧪 ${myPots}/${POT_MAX}  ·  R: potion  ·  C: checks  ·  T: give` + (me.st ? '  ·  🥷 hidden' : ''));
+    if (skS) setText('bombtxt', myTeamSk >= 0 ? `Team ${SK_NAMES[myTeamSk]}  ·  hold the shrine, revive your downed` : ''); else if (myTeam) setText('bombtxt', raidHint(me)); else setText('bombtxt', TOUCH ? `💣 ${me.bombs == null ? 0 : me.bombs}  ·  🧪 ${myPots}/${POT_MAX}` + (me.st ? '  ·  🥷 hidden' : '') : `💣 ${me.bombs == null ? 0 : me.bombs}  ·  B: bomb  ·  🧪 ${myPots}/${POT_MAX}  ·  R: potion  ·  C: checks  ·  T: give` + (me.st ? '  ·  🥷 hidden' : ''));
     if (TOUCH) touchHud(me, abn, sn, ready, sr, me.qT0 != null);
   }
   let msg = '';
-  if (phase && phaseMsg) msg = phaseMsg;
+  if (skS) msg = skCenter(me);
+  else if (phase && phaseMsg) msg = phaseMsg;
   else if (performance.now() < bannerUntil) msg = bannerText;
   else if (myTeam && me && me.state === 4) msg = '';
   else if (me && me.state === 1 && myTeam) msg = 'You are down — a fellow raider can pick you up. If nobody does you are out of this raid.';
@@ -37,21 +38,22 @@ function updateHud(me, dt) {
   else if (me && me.state === 2) msg = 'You bled out — you will return on the next floor';
   setText('center', msg);
 
+  updateSkHud(me); document.body.classList.toggle('skirmish', !!skFlo);
   partyT -= dt;
   if (partyT <= 0) {
     partyT = 0.15;
     let sig = '';
-    for (const [id, p] of players) if (isRaider(p.cls) === !!myTeam) sig += id + ':' + p.hp + '/' + p.mh + ':' + p.state + ':' + p.cls + '|';
+    for (const [id, p] of players) if (skS ? p.sk === myTeamSk : isRaider(p.cls) === !!myTeam) sig += id + ':' + p.hp + '/' + p.mh + ':' + p.state + ':' + p.cls + '|';
     for (const r of roster) sig += r[0] + r[1] + ':' + r[3] + ':' + r[4] + '|';
     if (sig === partySig) return; // nothing visible changed: leave the panel alone
     partySig = sig;
     const el = $('party'); el.innerHTML = '';
     const info = new Map(roster.map((r) => [r[0], r]));
     for (const [id, p] of [...players].sort((a, b) => a[0] - b[0])) {
-      if (isRaider(p.cls) !== !!myTeam || p.state === 4) continue;
+      if ((skS ? p.sk !== myTeamSk : isRaider(p.cls) !== !!myTeam) || p.state === 4) continue;
       const r = info.get(id), c = CLS[p.cls];
       const row = document.createElement('div'); row.className = 'row' + (id === myId ? ' me' : ' pick');
-      if (id !== myId && !myTeam) { row.title = 'Click for options: vote to remove this player'; row.onclick = () => openPartyMenu(id, row); }
+      if (id !== myId && !myTeam && !skS) { row.title = 'Click for options: vote to remove this player'; row.onclick = () => openPartyMenu(id, row); }
       const nm = document.createElement('div'); nm.className = 'nm';
       const a = document.createElement('span'); a.textContent = (r ? r[1] : '?') + ' · ' + c.n; a.style.color = c.col;
       const b = document.createElement('span'); b.className = 'st';
@@ -64,7 +66,8 @@ function updateHud(me, dt) {
       bar.appendChild(i); row.append(nm, bar); el.appendChild(row);
     }
     const bd = document.createElement('div'); bd.id = 'ffbadge';
-    if (myTeam) { bd.textContent = 'Raiding party'; bd.style.color = '#d6704a'; }
+    if (skS) { bd.textContent = `Team ${SK_NAMES[myTeamSk] || ''}`; bd.style.color = SK_COLS[myTeamSk] || '#fff'; }
+    else if (myTeam) { bd.textContent = 'Raiding party'; bd.style.color = '#d6704a'; }
     else { bd.textContent = FF ? '⚠ FRIENDLY FIRE: ON' : 'Friendly fire: off'; bd.style.color = FF ? '#ff9f43' : '#8a90a8'; }
     el.appendChild(bd);
   }

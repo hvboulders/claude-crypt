@@ -10,11 +10,12 @@ function onMsg(m) {
     $('err').textContent = m.why === 'off' ? 'Raiders are switched off in this room.' : m.why === 'party' ? 'Raiders need at least one hero in the room first.' : 'Raiders cannot join this room right now.';
     try { ws.close(); } catch { /* ignore */ } pollParty(); return;
   }
+  if (m.t === 'skend') { showSkRes(m); return; }
   if (m.t === 'raidend') { showRaidRes(m); return; }
   if (m.t === 'raidgone') { showRaidGone(m); return; }
   if (m.t === 'noroom') {
     if (reconnecting) { try { ws.close(); } catch { /* ignore */ } return; } // the room cap may free up: keep trying
-    $('err').textContent = m.why === 'max' ? `All ${m.max || roomMax} rooms are in use. Join one of the open rooms instead.` : m.why === 'name' ? 'Room names need at least one letter or digit.' : m.why === 'censor' ? 'That room name is not allowed on this server.' : 'That room has closed.';
+    $('err').textContent = m.why === 'dungeon' ? 'That name is a dungeon room: switch to Dungeon co-op, or pick another name.' : m.why === 'skirmish' ? 'That name is a Skirmish arena: switch to Skirmish, or pick another name.' : m.why === 'max' ? `All ${m.max || roomMax} rooms are in use. Join one of the open rooms instead.` : m.why === 'name' ? 'Room names need at least one letter or digit.' : m.why === 'censor' ? 'That room name is not allowed on this server.' : 'That room has closed.';
     try { ws.close(); } catch { /* ignore */ } pollParty(); return;
   }
   if (m.t === 'badpw') {
@@ -34,7 +35,7 @@ function onMsg(m) {
   if (m.t === 'runend') { showRunEnd(m); return; }
   if (m.t === 'init') {
     if (reconnecting) { reconnecting = false; if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; } $('reconn').style.display = 'none'; bannerText = 'Reconnected'; bannerUntil = performance.now() + 2500; }
-    players.clear(); enemies.clear(); voteV = []; voteNeed = 0; myTeam = m.tm | 0; raid = null; raidWait = 0; smokes = []; snares = []; raidNote = null; hideRaidRes(); document.body.classList.toggle('raider', !!myTeam);
+    players.clear(); enemies.clear(); voteV = []; voteNeed = 0; myTeam = m.tm | 0; raid = null; raidWait = 0; smokes = []; snares = []; raidNote = null; hideRaidRes(); skS = null; skFlo = null; skRes = null; myTeamSk = -1; hideSkRes(); document.body.classList.toggle('raider', !!myTeam);
     myId = m.id; if (shriekMsg) sendShout(); if (m.room) { joinRoom = m.room; myRid = m.rid || 'main'; $('roomName').value = m.room; document.title = 'Crypt — ' + m.room; try { history.replaceState(null, '', myRid === 'main' ? location.pathname : '?room=' + encodeURIComponent(myRid)); } catch { /* ignore */ } }
     kickD = m.kd | 0; idleL = []; kickV = null; FF = m.ff; if (TOUCH) touchFirstRun(); { const w = document.getElementById('ffwarn'); if (w) w.style.display = FF ? '' : 'none'; } ET = m.et; CAT = m.shop || []; SHR_CAT = m.shr || []; POT_MAX = m.pmax || 2; shrRows = []; shrBank = 0; myPots = 0; closeShrine(); CKS = m.ck || []; RELIC_DEF = {}; RELIC_ORDER = []; for (const [id, n, d, c, ic] of m.rl || []) { RELIC_DEF[id] = { n, d, c, ic }; RELIC_ORDER.push(id); }
     // if the host opened the game via localhost, friends need the network address instead
@@ -48,7 +49,7 @@ function onMsg(m) {
     seen = new Uint8Array(W * H); vis = new Uint8Array(W * H);
     sizeMinimap();
     crack = new Set(); for (const [cx, cy] of m.cr || []) crack.add(cy * W + cx);
-    VIS_T = 8 * (m.vs || 1); modList = m.md || []; biome = m.bm || null; xroads = m.xr || null; xvotes = [0, 0, 0]; if (xroads) seen.fill(1); hazards = m.hz || []; hzState = new Map();
+    VIS_T = 8 * (m.vs || 1); modList = m.md || []; biome = m.bm || null; xroads = m.xr || null; xvotes = [0, 0, 0]; if (xroads) seen.fill(1); skFlo = m.ks || null; if (skFlo) { seen.fill(1); skRes = null; hideSkRes(); } hazards = m.hz || []; hzState = new Map();
     buildTorches(); resetRender(); renderMods();
     shopPos = m.sh; closeShop(); closeShrine(); closeChecks(); shopState = 0;
     shrines = []; for (let i = 0; i < W * H; i++) if (grid[i] === 4) shrines.push([((i % W) + .5) * TILE, (((i / W) | 0) + .5) * TILE]);
@@ -99,11 +100,11 @@ function onMsg(m) {
     if (shopOpen) renderShop();
   } else if (m.t === 's') {
     const ids = new Set();
-    for (const [id, x, y, a, hp, mh, state, cls, abf, rev, nb, stl, qv, el, s2, bf, ex, sfx] of m.p) {
+    for (const [id, x, y, a, hp, mh, state, cls, abf, rev, nb, stl, qv, el, s2, bf, ex, sfx, skt] of m.p) {
       ids.add(id);
       let p = players.get(id);
       if (!p) { p = { x, y, a }; players.set(id, p); }
-      Object.assign(p, { tx: x, ty: y, ta: a, hp, mh, state, cls, abf, rev, bombs: nb, st: stl, elem: el | 0, s2: s2 || 0, bf: bf | 0, ex: ex || 0, sfx: sfx | 0 }); // bf: song buffs (1 dmg, 2 haste, 4 guard), pylon ward (8), Bard playing (16); ex: the Bard's [notes so far, song cooldown fractions...] or the Artificer's satchel [cogs, coils, crystals]
+      Object.assign(p, { tx: x, ty: y, ta: a, hp, mh, state, cls, abf, rev, bombs: nb, st: stl, elem: el | 0, s2: s2 || 0, bf: bf | 0, ex: ex || 0, sfx: sfx | 0, sk: skt == null ? -1 : skt }); // bf: song buffs (1 dmg, 2 haste, 4 guard), pylon ward (8), Bard playing (16); ex: the Bard's [notes so far, song cooldown fractions...] or the Artificer's satchel [cogs, coils, crystals]
       const nowT = performance.now();
       if (qv >= 0) { // praying: keep a local clock for the timing ring, set once and nudged by later snapshots
         const implied = nowT - qv * QTE_MS;
@@ -127,11 +128,11 @@ function onMsg(m) {
     loot = m.l; arrows = m.ar || []; arrowsT = performance.now(); bombs = m.bm || []; bombsT = arrowsT; flasks = m.fk || []; pools = m.pl || []; hzState = new Map(); for (const [i, st, pr] of m.hs || []) hzState.set(i, [st, pr]);
     stairs = m.st ? { x: m.st[0], y: m.st[1], open: !!m.st[2] } : null; xvotes = m.xv || [0, 0, 0];
     shopState = m.sk || 0; drags = m.dr || []; draggable = new Set(m.dd || []); gadgets = m.gd || []; gadgetsT = performance.now(); { const seenG = new Set(); for (const g of gadgets) { seenG.add(g[0]); let v = gview.get(g[0]); if (!v) { v = { x: g[2], y: g[3] }; gview.set(g[0], v); } v.tx = g[2]; v.ty = g[3]; if (Math.hypot(v.tx - v.x, v.ty - v.y) > 160) { v.x = v.tx; v.y = v.ty; } } for (const id of [...gview.keys()]) if (!seenG.has(id)) gview.delete(id); } // gadgets: [id, type, x, y, life fraction, parts, owner, shell x, shell y, shell progress, aim]
-    level = m.lv; xp = m.xp; xpn = m.xn; phase = m.ph; phaseMsg = m.pm;
+    level = m.lv; xp = m.xp; xpn = m.xn; phase = m.ph; phaseMsg = m.pm; skS = m.ks || null;
     for (const e of m.ev) onEvent(e);
     const me = players.get(myId);
     if (me) {
-      myCls = me.cls;
+      myCls = me.cls; if (me.sk >= 0) myTeamSk = me.sk;
       if (lastHp !== null && me.hp < lastHp) flash = 1;
       lastHp = me.hp;
     }

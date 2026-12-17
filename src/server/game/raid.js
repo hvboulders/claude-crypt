@@ -39,30 +39,33 @@ export function dismissRaiders(msg) { // the party is gone: so is the raid
 // ---------- the stand-ins ----------
 // While a tick's attacks run, each fighting raider has a stand-in in game.enemies. Every attack that goes looking for enemies (arrows, swings, bombs, gadgets, pools...) finds it and calls hurtEnemy,
 // which hands the blow to hurtRaider. The stand-ins are taken out again before the monsters' turn, so monsters never see them (they hunt the real raiders instead).
+const proxyOwners = () => (game.sk ? players.values() : raiders.values()); // (in a skirmish every fighter, hero or raider class, gets a stand-in)
 export function addProxies() {
-  for (const r of raiders.values()) {
+  for (const r of proxyOwners()) {
     if (r.wait || r.state !== 0) continue;
     const e = r.px || (r.px = { id: -r.id, type: PXT, hp: 1, maxhp: 1, np: 1, dmg: 0, alive: true, awake: true, wind: 0, cd: 0, kbx: 0, kby: 0, a: 0, px: r });
     e.x = r.x; e.y = r.y; e.a = r.a; e.hp = r.hp; e.maxhp = maxHp(r); e.alive = true; game.enemies.push(e);
   }
 }
 export function dropProxies() {
-  if (!raiders.size) return;
+  if (!raiders.size && !game.sk) return;
   game.enemies = game.enemies.filter((e) => !e.px);
-  for (const r of raiders.values()) { // what the heroes' tricks did to the stand-in carries over: pinned and frozen raiders cannot move, stunned ones cannot act
+  for (const r of proxyOwners()) { // what the heroes' tricks did to the stand-in carries over: pinned and frozen raiders cannot move, stunned ones cannot act
     const e = r.px; if (!e) continue;
     if (e.pin > 0) { r.root = Math.max(r.root || 0, e.pin); e.pin = 0; }
     if (e.frozen > 0) { r.root = Math.max(r.root || 0, e.frozen); r.slow = Math.max(r.slow || 0, e.frozen + 1); e.frozen = 0; }
     if (e.stun > 0) { r.stun = Math.max(r.stun || 0, e.stun * 0.5); e.stun = 0; }
+    if (e.burn && game.sk) r.burn = { t: Math.max(e.burn.t, r.burn ? r.burn.t : 0), dmg: Math.max(e.burn.dmg, r.burn ? r.burn.dmg : 0), tk: r.burn ? r.burn.tk : 0.5, owner: e.burn.owner }; // set alight: it burns the fighter itself (see game/skirmish.js)
     e.burn = null; e.skew = null;
   }
 }
 export function hurtRaider(e, amt, src, kb, ang) {
-  const r = e.px; if (!src || src.team || r.state !== 0) return;
+  const r = e.px; if (!src || r.state !== 0) return;
+  if (game.sk ? src.sk === r.sk : src.team) return; // (a raid: only the party can hurt a raider. A skirmish: only the other teams can)
   const was = r.hp; damagePlayer(r, Math.max(1, amt * PVP), src.x, src.y, true, true);
   if (r.hp < was) {
     src.dmgDone += was - r.hp; r.lastHitBy = src; r.kbx += Math.cos(ang) * kb * 0.6; r.kby += Math.sin(ang) * kb * 0.6;
-    if (r.state === 1) { src.stat.raiderDowns = (src.stat.raiderDowns | 0) + 1; ev({ k: 'msg', text: `${src.name} took down the raider ${r.name}!` }); }
+    if (r.state === 1) { if (game.sk) ev({ k: 'msg', text: `${src.name} (${CLASSES[src.cls].name}) took down ${r.name}!` }); else { src.stat.raiderDowns = (src.stat.raiderDowns | 0) + 1; ev({ k: 'msg', text: `${src.name} took down the raider ${r.name}!` }); } }
   }
 }
 

@@ -6,6 +6,7 @@ import { hasRelic } from '../data/relics.js';
 import { damagePlayer, hurtEnemy } from './combat.js';
 import { makeEnemy, pickType } from './enemies.js';
 import { shrineMsg } from './shrine.js';
+import { hostileProxy } from './teams.js';
 import { broadcastAll } from '../net/broadcast.js';
 import { send } from '../net/websocket.js';
 
@@ -39,7 +40,7 @@ export function explodeBomb(b) {
   const o = b.owner, dmg = BOMB_DMG * pdm(o) * (hasRelic(o, 'fuse') ? 2 : 1);
   ev({ k: 'boom', x: r1(b.x), y: r1(b.y) });
   for (const e of game.enemies) {
-    if (!e.alive || Math.hypot(e.x - b.x, e.y - b.y) > BOMB_R + ETYPES[e.type].r || !los(b.x, b.y, e.x, e.y)) continue;
+    if (!e.alive || !hostileProxy(e, o) || Math.hypot(e.x - b.x, e.y - b.y) > BOMB_R + ETYPES[e.type].r || !los(b.x, b.y, e.x, e.y)) continue;
     hurtEnemy(e, dmg, o, 260, Math.atan2(e.y - b.y, e.x - b.x), false);
   }
   if (FRIENDLY_FIRE) {
